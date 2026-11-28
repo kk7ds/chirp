@@ -34,11 +34,7 @@ TXPOWER_LOW = 0x02
 
 
 def _clean_buffer(radio):
-    radio.pipe.timeout = 0.005
-    junk = radio.pipe.read(256)
-    radio.pipe.timeout = STIMEOUT
-    if junk:
-        LOG.debug("Got %i bytes of junk before starting" % len(junk))
+    radio.pipe.reset_input_buffer()
 
 
 def _rawrecv(radio, amount):

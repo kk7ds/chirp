@@ -200,11 +200,6 @@ class BaofengDigital(chirp_common.CloneModeRadio,
                 raise errors.RadioError(
                     f'Radio replied incorrectly to preamble step {step}')
 
-    def _clean_buffer(self):
-        self.pipe.timeout = 0.001
-        self.pipe.read(256)
-        self.pipe.timeout = 0.1
-
     def _exit_programming(self):
         try:
             self.pipe.write(CMD_EXIT)

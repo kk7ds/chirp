@@ -346,14 +346,6 @@ POWER_LEVELS = [chirp_common.PowerLevel("Low", watts=5),
 UV50X3_id = b"VGC6600MD"
 
 
-def _clean_buffer(radio):
-    radio.pipe.timeout = 0.005
-    junk = radio.pipe.read(256)
-    radio.pipe.timeout = STIMEOUT
-    if junk:
-        LOG.debug("Got %i bytes of junk before starting" % len(junk))
-
-
 def _check_for_double_ack(radio):
     radio.pipe.timeout = 0.005
     c = radio.pipe.read(1)
@@ -439,7 +431,7 @@ def _do_ident(radio):
     radio.pipe.timeout = STIMEOUT
 
     # flush input buffer
-    _clean_buffer(radio)
+    radio.pipe.reset_input_buffer()
 
     magic = b"V66LINK"
 
