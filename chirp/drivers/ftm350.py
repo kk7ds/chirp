@@ -106,13 +106,6 @@ def aprs_call_to_str(_call):
     return call
 
 
-def _safe_read(radio, length):
-    data = ""
-    while len(data) < length:
-        data += radio.pipe.read(length - len(data))
-    return data
-
-
 def _clone_in(radio):
     data = ""
 
