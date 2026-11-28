@@ -57,23 +57,6 @@ def to_ihex(addr, kind, data):
     return rec
 
 
-def reset_buffer(pipe):
-    pipe.reset_input_buffer()
-    timeout = pipe.timeout
-    pipe.timeout = 0.05
-    junk = pipe.read(32)
-    count = len(junk)
-    if count > 0:
-        LOG.debug("reset_buffer: discarded %d bytes" % count)
-        LOG.debug(util.hexprint(junk))
-        junk = pipe.read(1)
-        count = len(junk)
-    pipe.timeout = timeout
-    if count > 0:
-        raise errors.RadioError("Unable to clean serial buffer. "
-                                "Please check your serial port selection.")
-
-
 class HF90StyleRadio(chirp_common.CloneModeRadio,
                      chirp_common.ExperimentalRadio):
     """Base class for HF-90 radio variants"""
@@ -102,7 +85,7 @@ class HF90StyleRadio(chirp_common.CloneModeRadio,
         return data
 
     def _serial_prompt(self):
-        reset_buffer(self.pipe)
+        self.pipe.reset_input_buffer()
         self._send(b'\r')
         resp = self._read(3)
         if not resp:
@@ -566,7 +549,6 @@ if __name__ == "__main__":
     import sys
     import serial
     s = serial.Serial(port=sys.argv[1], baudrate=4800, timeout=0.1)
-    reset_buffer(s)
     s.write(b"\r")
     print(s.read(32))
     print(s.out_waiting)
