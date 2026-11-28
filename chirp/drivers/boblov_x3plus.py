@@ -164,6 +164,8 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
     def sync_in(self):
         "Initiate a radio-to-PC clone operation"
 
+        self.pipe.timeout = 3
+
         LOG.debug('Cloning from radio')
         status = chirp_common.Status()
         status.msg = 'Cloning from radio'
@@ -191,6 +193,8 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
 
     def sync_out(self):
         "Initiate a PC-to-radio clone operation"
+
+        self.pipe.timeout = 3
 
         LOG.debug('Upload to radio')
         status = chirp_common.Status()
@@ -432,30 +436,6 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
         if resp != data:
             raise errors.RadioError('Echoed response did not match sent data')
 
-    def _read(self, length, timeout=3):
-        """Read data from the serial port"""
-
-        resp = b''
-        serial = self.pipe
-        remaining = length
-        start = datetime.now()
-
-        if not remaining:
-            return resp
-
-        while True:
-            rbytes = serial.read(remaining)
-            resp += rbytes
-            remaining -= len(rbytes)
-            if not remaining:
-                break
-            if (datetime.now() - start).seconds > timeout:
-                raise errors.RadioError('Timeout while reading from radio')
-            time.sleep(0.1)
-
-        # LOG.debug('READ(%02d):  %s', length, util.hexprint(resp).rstrip())
-        return resp
-
     def _read_block(self, block_addr, block_size):
 
         LOG.debug('Reading block %04x...', block_addr)
@@ -470,7 +450,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
 
             msg = ('Failed to read response from radio for block '
                    'read at %04x' % block_addr)
-            response = self._read(len(cmd) + block_size)
+            response = self.pipe.read(len(cmd) + block_size)
 
             if response[:len(cmd)] != resp_prefix:
                 raise errors.RadioError('Error reading block %04x, '
@@ -482,7 +462,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
 
             msg = ('Failed to read ACK from radio after block read at '
                    '%04x' % block_addr)
-            ack = self._read(1)
+            ack = self.pipe.read(1)
         except Exception:
             LOG.debug(msg, exc_info=True)
             raise errors.RadioError(msg)
@@ -503,7 +483,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
 
         try:
             self._write(cmd + data)
-            if self._read(1) != self.CMD_ACK:
+            if self.pipe.read(1) != self.CMD_ACK:
                 raise Exception('No ACK')
         except Exception:
             msg = 'Failed to send block to radio at %04x' % block_addr
@@ -517,7 +497,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
             msg = 'Error communicating with radio entering programming mode.'
             self._write(self.CMD_PROGRAM_ENTER)
             time.sleep(0.5)
-            ack = self._read(1)
+            ack = self.pipe.read(1)
 
             if not ack:
                 raise errors.RadioNoResponse()
@@ -527,7 +507,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
 
             msg = 'Error communicating with radio during identification'
             self._write(self.CMD_IDENTIFY)
-            ident = self._read(8)
+            ident = self.pipe.read(8)
 
             if not ident.startswith(b'SMP558'):
                 LOG.debug(util.hexprint(ident))
@@ -538,7 +518,7 @@ class BoblovX3Plus(chirp_common.CloneModeRadio,
             self._write(self.CMD_ACK)
 
             msg = 'Error communicating with radio on final handshake'
-            ack = self._read(1)
+            ack = self.pipe.read(1)
 
             if ack != self.CMD_ACK:
                 raise errors.RadioError('Radio refused to enter programming '
