@@ -171,25 +171,6 @@ class BoristoneBR3(tdxone_tdq8a.TDXoneTDQ8A):
         except Exception:
             pass
 
-    def _recv_exact(self, count, timeout=1.0):
-        """Read exactly @count bytes or raise"""
-        deadline = time.monotonic() + timeout
-        buf = bytearray()
-        while len(buf) < count:
-            try:
-                chunk = self.pipe.read(count - len(buf))
-            except Exception as e:
-                raise errors.RadioError(
-                    "Error reading from radio: %s" % e)
-            if chunk:
-                buf += chunk
-                continue
-            if time.monotonic() > deadline:
-                raise errors.RadioError(
-                    "No response from radio (wanted %i bytes)" % count)
-            time.sleep(0.01)
-        return bytes(buf)
-
     def _send(self, data):
         try:
             self.pipe.write(data)
@@ -207,17 +188,17 @@ class BoristoneBR3(tdxone_tdq8a.TDXoneTDQ8A):
             self._clone_prepare()
             try:
                 self._send(self.CLONE_MAGIC)
-                if self._recv_exact(1) != self.ACK:
+                if self.pipe.read(1) != self.ACK:
                     raise errors.RadioError(
                         "Unexpected response from radio to the handshake")
                 self._send(b"\x02")
-                ident = self._recv_exact(8)
+                ident = self.pipe.read(8)
                 if not ident.startswith(self.IDENT_PREFIX):
                     raise errors.RadioError(
                         "Unexpected ident response %r" % ident)
                 LOG.debug("Ident response: %r", ident)
                 self._send(self.ACK)
-                if self._recv_exact(1) != self.ACK:
+                if self.pipe.read(1) != self.ACK:
                     raise errors.RadioError(
                         "Radio refused to enter clone mode")
                 return ident
@@ -229,26 +210,27 @@ class BoristoneBR3(tdxone_tdq8a.TDXoneTDQ8A):
     def _read_block(self, addr):
         self._send(struct.pack(">BHB", ord("R"), addr,
                                self._recv_block_size))
-        cmd, got_addr, length = struct.unpack(">BHB", self._recv_exact(4))
+        cmd, got_addr, length = struct.unpack(">BHB", self.pipe.read(4))
         if cmd != ord("W") or got_addr != addr or \
                 length != self._recv_block_size:
             raise errors.RadioError(
                 "Invalid answer for block 0x%04x: %02x %04x %02x" % (
                     addr, cmd, got_addr, length))
-        data = self._recv_exact(self._recv_block_size)
+        data = self.pipe.read(self._recv_block_size)
         self._send(self.ACK)
-        if self._recv_exact(1) != self.ACK:
+        if self.pipe.read(1) != self.ACK:
             raise errors.RadioError(
                 "Radio refused to send block 0x%04x" % addr)
         return data
 
     def _write_block(self, addr, data):
         self._send(struct.pack(">BHB", ord("W"), addr, len(data)) + data)
-        if self._recv_exact(1) != self.ACK:
+        if self.pipe.read(1) != self.ACK:
             raise errors.RadioError("Bad ack writing block 0x%04x" % addr)
 
     def sync_in(self):
         """Download from the radio"""
+        self.pipe.timeout = 1.0
         self._ident()
         status = chirp_common.Status()
         status.msg = "Cloning from radio"
@@ -265,6 +247,7 @@ class BoristoneBR3(tdxone_tdq8a.TDXoneTDQ8A):
 
     def sync_out(self):
         """Upload to the radio"""
+        self.pipe.timeout = 1.0
         self._ident()
         # the vendor CPS always reads one block back before it starts writing
         self._read_block(0x0F80)
