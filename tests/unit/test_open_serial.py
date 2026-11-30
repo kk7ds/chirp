@@ -5,6 +5,7 @@ from unittest import mock
 # clone.py imports wx at module level. Stub it the same way as
 # test_wxui_radiothread so this test does not need wxPython installed.
 sys.modules['wx'] = wx = mock.MagicMock()
+sys.modules['wx.html'] = mock.MagicMock()
 sys.modules['wx.lib'] = mock.MagicMock()
 sys.modules['wx.lib.scrolledpanel'] = mock.MagicMock()
 sys.modules['wx.lib.sized_controls'] = mock.MagicMock()

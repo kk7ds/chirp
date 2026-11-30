@@ -15,17 +15,15 @@
 
 import collections
 import logging
-import os
 import platform
 import re
-import textwrap
 import threading
 import webbrowser
 
 import serial
 from serial.tools import list_ports
 import wx
-import wx.lib.sized_controls
+import wx.html
 
 from chirp import chirp_common
 from chirp import directory
@@ -69,6 +67,60 @@ def get_fakes():
         'Fake AT778': developer.FakeAT778,
         'Fake Open Error': developer.FakeErrorOpenSerial,
     }
+
+
+def htmlify_prompt(text):
+    # This supports enums either in format '`1. ` or '1 - ' as both of these
+    # exist in the tree. The former is preferred, but both are widespread.
+    enum = re.compile(r'[0-9]+(?:\.| -) (.*)')
+    bullets = re.compile(r'- (.*)')
+
+    # Split to lines
+    lines = [x.replace('\r', '') for x in text.split('\n')]
+    tmp_lines = []
+
+    # Join lines that are manually wrapped. We determine they are wrapped
+    # if they start with whitespace, in which case they are joined with a
+    # space to the previous line.
+    line_buffer = ''
+    for line in reversed(lines):
+        if line.startswith(' '):
+            line_buffer = ' ' + line.strip() + line_buffer
+            continue
+        tmp_lines.insert(0, line.strip() + line_buffer)
+        line_buffer = ''
+    lines = tmp_lines
+
+    # Create ordered lists from manual numberings
+    tmp_lines = []
+    in_list = None
+    for line in lines:
+        is_enum = re.match(enum, line)
+        is_list = re.match(bullets, line)
+        list_type = is_enum or is_list
+        if is_enum and not in_list:
+            tmp_lines.append('<ol>')
+            in_list = '</ol>'
+        elif is_list and not in_list:
+            tmp_lines.append('<ul>')
+            in_list = '</ul>'
+
+        if in_list and list_type:
+            tmp_lines.append('<li>%s</li>' % list_type.group(1).strip())
+        elif in_list:
+            tmp_lines.append(in_list)
+            tmp_lines.append("%s<br/>" % line)
+            in_list = None
+        else:
+            tmp_lines.append("%s<br/>" % line)
+    if in_list:
+        # Ended on a list item, close it
+        tmp_lines.append(in_list)
+        in_list = None
+
+    lines = tmp_lines
+
+    return '\n'.join(lines)
 
 
 class CloneThread(threading.Thread):
@@ -204,30 +256,14 @@ class ChirpRadioPromptDialog(wx.Dialog):
         prompts = self.radio.get_prompts()
         self.message = getattr(prompts, self.prompt)
 
-        try:
-            prompt_style = wx.ST_WRAP
-            manual_wrap = False
-        except AttributeError:
-            # Older Linux distros will use wxWidgets 3.0 and thus do not
-            # have built-in wrapping
-            prompt_style = 0
-            manual_wrap = True
-
-        if '\n' not in self.message and manual_wrap:
-            self.message = os.linesep.join(textwrap.wrap(self.message))
-        else:
-            # wxPython >4.3.x seems to freak out with newlines in this text
-            # on msw. Filter this out (since it shouldn't be controlled by
-            # the driver anyway) for now.
-            self.message = self.message.replace('\n', ' ')
-
         bs = self.CreateButtonSizer(buttons)
         vbox = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(vbox)
-        instructions = wx.StaticText(self, style=prompt_style)
-        if prompt_style:
-            instructions.Wrap(500)
-        instructions.SetLabelMarkup(self.message)
+        instructions = wx.html.HtmlWindow(self, size=(400, 200),
+                                          style=wx.html.HW_NO_SELECTION)
+        bg_hex = self.GetBackgroundColour().GetAsString(wx.C2S_HTML_SYNTAX)
+        instructions.SetPage('<body bgcolor="%s">%s' % (
+            bg_hex, htmlify_prompt(self.message)))
         vbox.Add(instructions,
                  border=20, flag=wx.ALL)
         if self.prompt == 'experimental':

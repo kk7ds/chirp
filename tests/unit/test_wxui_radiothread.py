@@ -1,11 +1,14 @@
 import os
 import sys
+import textwrap
 import time
+import unittest
 from unittest import mock
 
 import ddt
 
 sys.modules['wx'] = wx = mock.MagicMock()
+sys.modules['wx.html'] = mock.MagicMock()
 sys.modules['wx.lib'] = mock.MagicMock()
 sys.modules['wx.lib.scrolledpanel'] = mock.MagicMock()
 sys.modules['wx.lib.sized_controls'] = mock.MagicMock()
@@ -234,3 +237,61 @@ class TestStartup(base.BaseTest):
         os.path.exists.return_value = True
         self.maybe_install_desktop(self.args, None)
         self.assertFalse(os.makedirs.called)
+
+
+class TestPrompt(unittest.TestCase):
+    def test_complex(self):
+        prompt = textwrap.dedent("""
+        This is a list:
+        1. foo
+           continued
+        2. bar
+        3. Baz
+        this is a list of bullets:
+        - foo
+        - bar
+        and this is a final line
+        """)
+        expected = ["<br/>",
+                    "This is a list:<br/>",
+                    "<ol>",
+                    "<li>foo continued</li>",
+                    "<li>bar</li>",
+                    "<li>Baz</li>",
+                    "</ol>",
+                    "this is a list of bullets:<br/>",
+                    "<ul>",
+                    "<li>foo</li>",
+                    "<li>bar</li>",
+                    "</ul>",
+                    "and this is a final line<br/>",
+                    "<br/>"]
+        self.assertEqual('\n'.join(expected), clone.htmlify_prompt(prompt))
+
+    def test_list(self):
+        prompt = textwrap.dedent("""
+        1. foo
+           continued
+        2. bar
+        3. Baz""")
+        expected = ["<ol>",
+                    "<li>foo continued</li>",
+                    "<li>bar</li>",
+                    "<li>Baz</li>",
+                    "</ol>"]
+        self.assertEqual('\n'.join(expected),
+                         clone.htmlify_prompt(prompt.strip()))
+
+    def test_numbers_dashes(self):
+        prompt = textwrap.dedent("""
+        1 - foo
+            continued
+        2 - bar
+        3 - Baz""")
+        expected = ["<ol>",
+                    "<li>foo continued</li>",
+                    "<li>bar</li>",
+                    "<li>Baz</li>",
+                    "</ol>"]
+        self.assertEqual('\n'.join(expected),
+                         clone.htmlify_prompt(prompt.strip()))
