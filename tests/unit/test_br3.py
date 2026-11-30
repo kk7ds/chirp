@@ -5,9 +5,11 @@
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 
+import struct
+
 import pytest
 
-from chirp import chirp_common
+from chirp import chirp_common, errors
 from chirp.drivers import br3, tdxone_tdq8a
 from tests.unit import base
 
@@ -206,3 +208,56 @@ def test_clone_frames():
     assert br3.BoristoneBR3._recv_block_size == 0x40
     assert br3.BoristoneBR3._send_block_size == 0x10
     assert br3.BoristoneBR3._mem_size == 0x2000
+
+
+class _SilentRadio:
+    """Answers nothing at all, like a radio that has gone to sleep"""
+
+    timeout = 1.0
+
+    def __init__(self):
+        self.written = []
+
+    def write(self, data):
+        self.written.append(bytes(data))
+
+    def read(self, count):
+        return b""
+
+    def flush(self):
+        pass
+
+
+class _ShortBlockRadio(_SilentRadio):
+    """Answers a block request with the header and a short data block"""
+
+    def __init__(self, data_len):
+        super().__init__()
+        self.buf = bytearray()
+        self.data_len = data_len
+
+    def write(self, data):
+        super().write(data)
+        _cmd, addr, length = struct.unpack(">BHB", data)
+        self.buf += struct.pack(">BHB", ord("W"), addr, length)
+        self.buf += bytes(self.data_len)
+
+    def read(self, count):
+        out = bytes(self.buf[:count])
+        del self.buf[:count]
+        return out
+
+
+def test_silent_radio_is_an_error():
+    radio = br3.BoristoneBR3(_SilentRadio())
+    with pytest.raises(errors.RadioError):
+        radio._read_block(0x0000)
+
+
+def test_short_block_is_an_error():
+    # a radio that stops in the middle of a block must not leave an image
+    # behind that looks like a successful read
+    for data_len in (0, br3.BoristoneBR3._recv_block_size - 1):
+        radio = br3.BoristoneBR3(_ShortBlockRadio(data_len))
+        with pytest.raises(errors.RadioError):
+            radio._read_block(0x0000)
