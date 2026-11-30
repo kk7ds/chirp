@@ -206,13 +206,20 @@ class BoristoneBR3(tdxone_tdq8a.TDXoneTDQ8A):
     def _read_block(self, addr):
         self._send(struct.pack(">BHB", ord("R"), addr,
                                self._recv_block_size))
-        cmd, got_addr, length = struct.unpack(">BHB", self.pipe.read(4))
+        header = self.pipe.read(4)
+        if len(header) != 4:
+            raise errors.RadioError(
+                "No response from radio for block 0x%04x" % addr)
+        cmd, got_addr, length = struct.unpack(">BHB", header)
         if cmd != ord("W") or got_addr != addr or \
                 length != self._recv_block_size:
             raise errors.RadioError(
                 "Invalid answer for block 0x%04x: %02x %04x %02x" % (
                     addr, cmd, got_addr, length))
         data = self.pipe.read(self._recv_block_size)
+        if len(data) != self._recv_block_size:
+            raise errors.RadioError(
+                "Short read for block 0x%04x" % addr)
         self._send(self.ACK)
         if self.pipe.read(1) != self.ACK:
             raise errors.RadioError(
