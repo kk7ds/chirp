@@ -204,22 +204,29 @@ class ChirpRadioPromptDialog(wx.Dialog):
         prompts = self.radio.get_prompts()
         self.message = getattr(prompts, self.prompt)
 
-        try:
-            prompt_style = wx.ST_WRAP
-            manual_wrap = False
-        except AttributeError:
-            # Older Linux distros will use wxWidgets 3.0 and thus do not
-            # have built-in wrapping
-            prompt_style = 0
-            manual_wrap = True
-
-        if '\n' not in self.message and manual_wrap:
-            self.message = os.linesep.join(textwrap.wrap(self.message))
+        # wxGTK can leave the modal prompt invisible with native wrapping.
+        use_gtk_layout = wx.Platform == '__WXGTK__'
+        prompt_style = 0
+        if use_gtk_layout:
+            if '\n' not in self.message:
+                self.message = '\n'.join(textwrap.wrap(self.message))
         else:
-            # wxPython >4.3.x seems to freak out with newlines in this text
-            # on msw. Filter this out (since it shouldn't be controlled by
-            # the driver anyway) for now.
-            self.message = self.message.replace('\n', ' ')
+            try:
+                prompt_style = wx.ST_WRAP
+                manual_wrap = False
+            except AttributeError:
+                # Older Linux distros will use wxWidgets 3.0 and thus do not
+                # have built-in wrapping
+                prompt_style = 0
+                manual_wrap = True
+
+            if '\n' not in self.message and manual_wrap:
+                self.message = os.linesep.join(textwrap.wrap(self.message))
+            else:
+                # wxPython >4.3.x seems to freak out with newlines in this text
+                # on msw. Filter this out (since it shouldn't be controlled by
+                # the driver anyway) for now.
+                self.message = self.message.replace('\n', ' ')
 
         bs = self.CreateButtonSizer(buttons)
         vbox = wx.BoxSizer(wx.VERTICAL)
@@ -239,7 +246,8 @@ class ChirpRadioPromptDialog(wx.Dialog):
                 '%s %s' % (self.radio.VENDOR, self.radio.MODEL)))
         vbox.Add(self.cb, border=20, flag=wx.ALL)
         vbox.Add(bs, flag=wx.ALL, border=10)
-        self.Layout()
+        if not use_gtk_layout:
+            self.Layout()
         self.Fit()
         self.Centre()
 
