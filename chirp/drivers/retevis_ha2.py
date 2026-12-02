@@ -465,10 +465,10 @@ def _set_memory(radio, mem, _mem, ch_index, isvfo=False):
         retevis_ha1g.set_ch_index(radio, ch_index_dict)
 
     _mem.fill_raw(b"\x00")
+    _mem.dtmfsignalinglist = DTMF_SIGNALINGLIST_DISABLED
+    _mem.tottime = TOTTIME_DISABLED
+    _mem.rxsqlmode = SQUELCHLEVEL_DISABLED
     if mem.empty:
-        _mem.dtmfsignalinglist = DTMF_SIGNALINGLIST_DISABLED
-        _mem.tottime = TOTTIME_DISABLED
-        _mem.rxsqlmode = SQUELCHLEVEL_DISABLED
         return
 
     _mem.rxfreq = mem.freq
