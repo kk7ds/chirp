@@ -223,6 +223,16 @@ MEM_SETTINGS_FORMAT = """
     volume:5;               // # VOL and Dial  Adjust the volume level
     } scan_settings_2;
 
+    // The VFO A state (0x064A-0x06C9) has a spare copy at 0x06CA-0x0749.
+    // Each copy ends with a sum of its first 127 bytes. At power-on the
+    // radio loads the spare copy whenever its sum is right, and rewrites
+    // the first copy from it: a change to the first copy alone is lost.
+    #seekto 0x0736;
+    struct {
+    u8 unknown1:3,
+    volume:5;
+    } scan_settings_2_spare;
+
     //#seekto 0x0690;         // Memory or VFO Settings Map?
     //struct {
     //u8 unknown[48];         // Array cannot be 64 elements!
@@ -614,6 +624,18 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         return [yaesu_clone.YaesuChecksum(0x0000, 0xFEC9)]  # The whole file -2 bytes
 
     @staticmethod
+    def _vfo_checksums():
+        # The VFO A state and its spare copy, each with its own sum. These
+        # are not checked on download, only kept consistent on upload.
+        return [yaesu_clone.YaesuChecksum(0x064A, 0x06C8),
+                yaesu_clone.YaesuChecksum(0x06CA, 0x0748)]
+
+    def update_checksums(self):
+        for checksum in self._vfo_checksums():
+            checksum.update(self._mmap)
+        super().update_checksums()
+
+    @staticmethod
     def _add_ff_pad(val, length):
         return val.ljust(length, "\xFF")[:length]
 
@@ -964,6 +986,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._VOLUME,
             current_index=scan_settings_2.volume)
         rs = RadioSetting("scan_settings_2.volume", "Volume", val)
+        rs.set_apply_callback(self.apply_volume)
         menu.append(rs)
 
         # Squelch       F key, Hold Monitor, Dial to adjust squelch level
@@ -1204,10 +1227,11 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                 LOG.debug(element.get_name())
                 raise
 
-    def apply_volume(cls, setting, vfo):
-        val = setting.value.get_value()
-        cls._memobj.vfo_info[(vfo * 2)].volume = val
-        cls._memobj.vfo_info[(vfo * 2) + 1].volume = val
+    def apply_volume(self, setting):
+        # Both copies of the VFO A state must agree (see _vfo_checksums)
+        val = int(setting.value)
+        self._memobj.scan_settings_2.volume = val
+        self._memobj.scan_settings_2_spare.volume = val
 
     def apply_dtmf(cls, setting, i):
         rawval = setting.value.get_value().upper().rstrip()
