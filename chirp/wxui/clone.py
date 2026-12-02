@@ -403,17 +403,18 @@ class ChirpCloneDialog(wx.Dialog):
                      proportion=1, border=10,
                      flag=wx.EXPAND | wx.RIGHT | wx.LEFT)
 
-        self._port = wx.Choice(self, choices=[])
+        self._port = wx.ComboBox(self, choices=[], style=wx.CB_READONLY)
         self._port.SetMaxSize((50, -1))
         self.set_ports()
-        self.Bind(wx.EVT_CHOICE, self._selected_port, self._port)
+        self.Bind(wx.EVT_COMBOBOX, self._selected_port, self._port)
         _add_grid(_('Port'), self._port)
 
         panel = wx.Panel(self)
         hbox = wx.BoxSizer(wx.HORIZONTAL)
         panel.SetSizer(hbox)
-        self._vendor = wx.Choice(panel, choices=['Icom', 'Yaesu'])
-        self.Bind(wx.EVT_CHOICE, self._selected_vendor, self._vendor)
+        self._vendor = wx.ComboBox(
+            panel, choices=['Icom', 'Yaesu'], style=wx.CB_READONLY)
+        self.Bind(wx.EVT_COMBOBOX, self._selected_vendor, self._vendor)
         self._recent = wx.Button(panel, ID_RECENT, label=_('Recent...'))
         self._recent.Enable(bool(CONF.get('recent_models', 'state')))
         hbox.Add(self._vendor, proportion=1, border=10, flag=wx.RIGHT)
@@ -421,9 +422,10 @@ class ChirpCloneDialog(wx.Dialog):
         _add_grid(_('Vendor'), panel)
 
         self._model_choices = []
-        self._model = wx.Choice(self, choices=self._model_choices)
+        self._model = wx.ComboBox(
+            self, choices=self._model_choices, style=wx.CB_READONLY)
         _add_grid(_('Model'), self._model)
-        self.Bind(wx.EVT_CHOICE, self._selected_model, self._model)
+        self.Bind(wx.EVT_COMBOBOX, self._selected_model, self._model)
 
         self.gauge = wx.Gauge(self)
 
