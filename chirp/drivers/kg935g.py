@@ -1331,6 +1331,54 @@ def str2callid(val):
     return blk
 
 
+# Serial framing shared with other Wouxun drivers (e.g. kguv96g).
+# Frames are: start, cmd, 0xFF, len, payload, checksum. The payload and
+# checksum are scrambled with a chained XOR seeded with 0x57.
+
+def encrypt(data):
+    result = bytes([0x57 ^ data[0]])
+    for i in range(1, len(data)):
+        result += bytes([result[i - 1] ^ data[i]])
+    return result
+
+
+def decrypt(data):
+    result = b''
+    for i in range(len(data) - 1, 0, -1):
+        result += bytes([data[i] ^ data[i - 1]])
+    result += bytes([data[0] ^ 0x57])
+    return result[::-1]
+
+
+def write_record(pipe, cmd, payload=b'', record_start=0x7C):
+    _packet = struct.pack('BBBB', record_start, cmd, 0xFF, len(payload))
+    cs = bytes([checksum.checksum_8bit(_packet[1:] + payload)])
+    _packet += encrypt(payload + cs)
+    LOG.debug("Sent:\n%s" % util.hexprint(_packet))
+    pipe.write(_packet)
+
+
+def read_record(pipe):
+    """Read one frame. Returns (checksum_error, payload)."""
+    # read 4 chars for the header
+    _header = pipe.read(4)
+    if not _header:
+        raise errors.RadioNoResponse()
+    if len(_header) != 4:
+        raise errors.RadioError('Radio sent short header')
+    _length = struct.unpack('xxxB', _header)[0]
+    _packet = pipe.read(_length)
+    _rcs_xor = _packet[-1]
+    _packet = decrypt(_packet)
+    _cs = checksum.checksum_8bit(_header[1:])
+    _cs += checksum.checksum_8bit(_packet)
+    _cs %= 256
+    _rcs = pipe.read(1)[0] ^ _rcs_xor
+    LOG.debug("_cs =%x", _cs)
+    LOG.debug("_rcs=%x", _rcs)
+    return (_rcs != _cs, _packet)
+
+
 @directory.register
 class KG935GRadio(chirp_common.CloneModeRadio,
                   chirp_common.ExperimentalRadio):
@@ -1380,44 +1428,16 @@ class KG935GRadio(chirp_common.CloneModeRadio,
         return
 
     def _write_record(self, cmd, payload=b''):
-        _packet = struct.pack('BBBB', self._record_start, cmd, 0xFF,
-                              len(payload))
-        cs = bytes([checksum.checksum_8bit(_packet[1:] + payload)])
-        _packet += self.encrypt(payload + cs)
-        LOG.debug("Sent:\n%s" % util.hexprint(_packet))
-        self.pipe.write(_packet)
+        write_record(self.pipe, cmd, payload, self._record_start)
 
     def _read_record(self):
-        # read 4 chars for the header
-        _header = self.pipe.read(4)
-        if not _header:
-            raise errors.RadioNoResponse()
-        if len(_header) != 4:
-            raise errors.RadioError('Radio sent short header')
-        _length = struct.unpack('xxxB', _header)[0]
-        _packet = self.pipe.read(_length)
-        _rcs_xor = _packet[-1]
-        _packet = self.decrypt(_packet)
-        _cs = checksum.checksum_8bit(_header[1:])
-        _cs += checksum.checksum_8bit(_packet)
-        _cs %= 256
-        _rcs = self.strxor(self.pipe.read(1)[0], _rcs_xor)[0]
-        LOG.debug("_cs =%x", _cs)
-        LOG.debug("_rcs=%x", _rcs)
-        return (_rcs != _cs, _packet)
+        return read_record(self.pipe)
 
     def decrypt(self, data):
-        result = b''
-        for i in range(len(data)-1, 0, -1):
-            result += self.strxor(data[i], data[i - 1])
-        result += self.strxor(data[0], 0x57)
-        return result[::-1]
+        return decrypt(data)
 
     def encrypt(self, data):
-        result = self.strxor(0x57, data[0])
-        for i in range(1, len(data), 1):
-            result += self.strxor(result[i - 1], data[i])
-        return result
+        return encrypt(data)
 
     def strxor(self, xora, xorb):
         return bytes([xora ^ xorb])
