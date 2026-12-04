@@ -25,8 +25,12 @@ def _key_index_from_send(frame):
 class FakeRT950(object):
     """Simulates the radio side of the RT-950 Pro clone protocol."""
 
+    IDENT = bytes(range(0x30, 0x40))
+
     def __init__(self, image):
-        self.mem = bytearray(image)
+        self.mem = bytearray(image[:radtel_rt950pro.RADIO_MEM_END])
+        self.aprs = bytearray(image[radtel_rt950pro.APRS_OFFSET:
+                                    radtel_rt950pro.IDENT_OFFSET])
         self.inbuf = b""
         self.outbuf = b""
         self.key = None
@@ -55,7 +59,7 @@ class FakeRT950(object):
                 self.outbuf += b"\x06"
             elif buf[:1] == b"F":
                 self.inbuf = buf[1:]
-                self.outbuf += b"\x00" * 16
+                self.outbuf += self.IDENT
             elif buf[:1] == b"M":
                 self.inbuf = buf[1:]
                 self.outbuf += b"RT-950".ljust(12, b"\x00")
@@ -65,20 +69,22 @@ class FakeRT950(object):
                 self.key = _key_index_from_send(buf[:25])
                 self.inbuf = buf[25:]
                 self.outbuf += b"\x06"
-            elif buf[:1] == b"R":
+            elif buf[:1] in (b"R", b"T"):
                 if len(buf) < 4:
                     return
-                _, addr, size = struct.unpack(">cHB", buf[:4])
+                cmd, addr, size = struct.unpack(">cHB", buf[:4])
+                mem = self.mem if cmd == b"R" else self.aprs
                 self.inbuf = buf[4:]
                 self.outbuf += buf[:4] + self._crypt(
-                    bytes(self.mem[addr:addr + size]))
-            elif buf[:1] == b"W":
+                    bytes(mem[addr:addr + size]))
+            elif buf[:1] in (b"W", b"X"):
                 if len(buf) < 4:
                     return
-                _, addr, size = struct.unpack(">cHB", buf[:4])
+                cmd, addr, size = struct.unpack(">cHB", buf[:4])
                 if len(buf) < 4 + size:
                     return
-                self.mem[addr:addr + size] = self._crypt(buf[4:4 + size])
+                mem = self.mem if cmd == b"W" else self.aprs
+                mem[addr:addr + size] = self._crypt(buf[4:4 + size])
                 self.inbuf = buf[4 + size:]
                 self.outbuf += b"\x06"
             elif buf[:1] == b"E":
@@ -92,11 +98,14 @@ class TestRT950ProProtocol(unittest.TestCase):
     def _image(self):
         rnd = random.Random(950)
         img = bytearray(b"\xFF" * radtel_rt950pro.MEM_SIZE)
-        for start, end in radtel_rt950pro.MEM_RANGES:
+        ranges = radtel_rt950pro.MEM_RANGES + [
+            (radtel_rt950pro.APRS_OFFSET, radtel_rt950pro.IDENT_OFFSET)]
+        for start, end in ranges:
             if start == 0:
                 continue
             for i in range(start, end):
                 img[i] = rnd.randrange(256)
+        img[radtel_rt950pro.IDENT_OFFSET:] = FakeRT950.IDENT
         return img
 
     def test_send_frame_selects_key_1(self):
@@ -119,15 +128,39 @@ class TestRT950ProProtocol(unittest.TestCase):
         mem.rtone = 88.5
         radio.set_memory(mem)
 
+        aprs_off = radtel_rt950pro.APRS_OFFSET
+        radio.get_mmap()[aprs_off] = b"\x42"
         fake.ended = False
         radio.sync_out()
         self.assertTrue(fake.ended)
-        self.assertEqual(radio.get_mmap().get_packed(), bytes(fake.mem))
+        packed = radio.get_mmap().get_packed()
+        self.assertEqual(packed[:aprs_off], bytes(fake.mem))
+        self.assertEqual(packed[aprs_off:radtel_rt950pro.IDENT_OFFSET],
+                         bytes(fake.aprs))
+        self.assertEqual(0x42, fake.aprs[0])
 
         raw = bytes(fake.mem[41 * 32:42 * 32])
         self.assertEqual(b"\x00\x20\x65\x14", raw[0:4])   # 146.52000 BCD
         self.assertEqual(struct.pack("<H", 885), raw[10:12])
         self.assertEqual(b"TEST" + b"\xFF" * 8, raw[20:32])
+
+    def test_old_image_does_not_write_aprs(self):
+        from chirp import memmap
+        img = self._image()
+        fake = FakeRT950(img)
+        before = bytes(fake.aprs)
+        radio = radtel_rt950pro.RT950Pro(None)
+        radio._mmap = memmap.MemoryMapBytes(
+            bytes(img[:radtel_rt950pro.RADIO_MEM_END]))
+        radio.process_mmap()
+        self.assertFalse(radio._has_aprs)
+        self.assertEqual(radtel_rt950pro.MEM_SIZE,
+                         len(radio.get_mmap().get_packed()))
+        radio.pipe = fake
+        radio.status_fn = lambda s: None
+        radio.sync_out()
+        self.assertEqual(before, bytes(fake.aprs))
+        self.assertTrue(fake.ended)
 
     def test_wrong_model_rejected(self):
         fake = FakeRT950(self._image())
@@ -186,6 +219,53 @@ class TestRT950ProSettings(unittest.TestCase):
         self.assertEqual(b"\x01\x02\x03\xFF\xFF", img[0xA000:0xA005])
         self.assertEqual(b"\x0A\x0E\x0F\xFF\xFF\xFF", img[0xA030:0xA036])
         self.assertEqual(b"HOME" + b"\x00" * 8, img[0xC000:0xC00C])
+
+    def test_aprs_encoding(self):
+        img = self._apply({
+            "aprs.callsign": "KM6ZJE",
+            "aprs.ssid": "7",
+            "aprs.aprsswitch": "Off",
+            "aprs.northsouth": "N",
+            "aprs.eastwest": "W",
+            "aprs.latdeg": 34,
+            "aprs.latmin": 3,
+            "aprs.latsec": 15,
+            "aprs.londeg": 118,
+            "aprs.altitude": -12,
+            "aprs.timezone": "UTC-7",
+            "aprs.usericon": "Police (2)",
+            "aprs.path1": "WIDE2",
+            "aprs.message": "Hello",
+        })
+        base = radtel_rt950pro.APRS_OFFSET
+        aprs = img[base:base + radtel_rt950pro.APRS_SIZE]
+        self.assertEqual(0, aprs[0x00])
+        self.assertEqual(5, aprs[0x06])
+        self.assertEqual(b"N", aprs[0x07:0x08])
+        self.assertEqual(bytes([3, 34, 15]), aprs[0x08:0x0B])
+        self.assertEqual(b"W", aprs[0x0B:0x0C])
+        self.assertEqual(118, aprs[0x0D])
+        self.assertEqual(b"\xF4\xFF", aprs[0x0F:0x11])
+        self.assertEqual(b"KM6ZJE", aprs[0x11:0x17])
+        self.assertEqual(7, aprs[0x17])
+        self.assertEqual(46, aprs[0x1B])
+        self.assertEqual(b"WIDE2\xFF", aprs[0x2B:0x31])
+        self.assertEqual(b"Hello" + b"\xFF" * 35, aprs[0x4F:0x77])
+
+        values = {e.get_name(): str(e.value)
+                  for e in self.radio._walk(self.radio.get_settings())}
+        self.assertEqual("KM6ZJE", values["aprs.callsign"])
+        self.assertEqual("-12", values["aprs.altitude"])
+        self.assertEqual("Hello", values["aprs.message"])
+
+    def test_no_aprs_settings_without_aprs_data(self):
+        from chirp import memmap
+        self.radio._mmap = memmap.MemoryMapBytes(
+            b"\xFF" * radtel_rt950pro.RADIO_MEM_END)
+        self.radio.process_mmap()
+        names = [e.get_name()
+                 for e in self.radio._walk(self.radio.get_settings())]
+        self.assertFalse([n for n in names if n.startswith("aprs.")])
 
     def test_vfo_encoding(self):
         img = self._apply({

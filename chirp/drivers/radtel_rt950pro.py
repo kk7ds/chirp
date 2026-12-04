@@ -215,6 +215,58 @@ struct {
   char name[12];
   u8 unused[4];
 } zones[10];
+
+// APRS block (radio address space "T"/"X" 0x00-0x7F), stored after the
+// main memory. The CPS writes each option as a whole byte.
+#seekto 0xD300;
+struct {
+  u8 aprsswitch;              // 00
+  u8 gpsswitch;               // 01
+  u8 latlonunit;              // 02
+  u8 speedunit;               // 03
+  u8 distanceunit;            // 04
+  u8 altitudeunit;            // 05
+  u8 timezone;                // 06
+  u8 northsouth;              // 07 'N' or 'S'
+  u8 latmin;                  // 08
+  u8 latdeg;                  // 09
+  u8 latsec;                  // 0A
+  u8 eastwest;                // 0B 'W' or 'E'
+  u8 lonmin;                  // 0C
+  u8 londeg;                  // 0D
+  u8 lonsec;                  // 0E
+  ul16 altitude;              // 0F-10 signed
+  u8 callsign[6];             // 11-16 ASCII, FF padded
+  u8 ssid;                    // 17
+  u8 routing;                 // 18
+  u8 sitetype;                // 19
+  u8 symbol;                  // 1A
+  u8 usericon;                // 1B
+  u8 workingch;               // 1C
+  u8 priority;                // 1D
+  u8 txdelay;                 // 1E
+  u8 chmute;                  // 1F
+  u8 prompttone;              // 20
+  u8 autopopup;               // 21
+  u8 beacontype;              // 22
+  u8 unknown23;
+  u8 beacontime;              // 24
+  u8 unknown25;
+  u8 micetype;                // 26
+  u8 tnctype;                 // 27
+  u8 fwdchannel;              // 28
+  u8 fwdrouting;              // 29
+  u8 fwdwait;                 // 2A
+  u8 path1[6];                // 2B-30
+  u8 path1ssid;               // 31
+  u8 path2[6];                // 32-37
+  u8 path2ssid;               // 38
+  u8 unknown39[21];           // 39-4D
+  u8 sendmsg;                 // 4E
+  u8 message[40];             // 4F-76 GB2312, FF padded
+  u8 txreport;                // 77
+  u8 popuptime;               // 78
+} aprs;
 """
 
 CMD_ACK = b"\x06"
@@ -229,7 +281,17 @@ MEM_RANGES = [
     (0xC000, 0xC100),   # zone names
     (0xD000, 0xD300),   # modulation channel names
 ]
-MEM_SIZE = 0xD300
+RADIO_MEM_END = 0xD300
+
+# The radio keeps APRS in a separate 128-byte address space, read with
+# "T" and written with "X". The image stores it after the main memory,
+# followed by the 16-byte "F" response (stored for reference only; the
+# CPS never writes it back).
+APRS_OFFSET = RADIO_MEM_END
+APRS_SIZE = 0x80
+IDENT_OFFSET = APRS_OFFSET + APRS_SIZE
+IDENT_SIZE = 16
+MEM_SIZE = IDENT_OFFSET + IDENT_SIZE
 
 FHSS_FLAG_ACTIVE = 0xA0
 FHSS_CODE_NULL = 0xFFFFFF
@@ -418,6 +480,122 @@ LIST_SETTINGS = [
      "DTMF inter-digit gap"),
 ]
 
+
+def _unique(items):
+    """Make list labels unique (CHIRP selects list values by label)."""
+    out = []
+    for item in items:
+        label, n = item, 2
+        while label in out:
+            label = "%s (%i)" % (item, n)
+            n += 1
+        out.append(label)
+    return out
+
+
+# APRS option lists, from the OEM CPS (English resources).
+APRS_SSID_LIST = [str(i) for i in range(16)]
+APRS_ICON_LIST = _unique([
+    "Police", "[/\\\"]", "Digi", "Phone", "DX Cluster", "HF Gateway",
+    "S-Aircraft", "Mobile Satellite", "Wheelchair", "Snowmobile",
+    "Red Cross", "Boy Scouts", "House QTH(VHF)", "X", "Red Dot", "[/0]",
+    "[/1]", "[/2]", "[/3]", "[/4]", "[/5]", "[/6]", "[/7]", "[/8]", "[/9]",
+    "Fire", "Campground", "Motorcycle", "Railroad", "File Server",
+    "HC Future", "Aid Station", "BBS", "Canoe", "[/D]", "Eyeball",
+    "Farm Vehicle", "Grid Square", "Hotel", "TCP/IP", "[/J]", "School",
+    "PC user", "MacAPRS", "NTS Station", "Balloon", "Police", "[/Q]",
+    "REC.Vehicle", "Space Shuttle", "SSTV", "Bus", "ATV", "NWS Site",
+    "Helicopter", "Yacht", "WinAPRS", "Triangle", "MAIL", "Aircraft",
+    "WX Station", "Dish Antenna", "Ambulance", "Command Post", "Fire dept",
+    "Horse", "Fire Truck", "Glider", "Hospital", "IOTA", "Jeep", "Truck",
+    "Laptop", "Node", "EOC", "Rover", "[/q]", "Repeater", "Ship",
+    "Truck Stop", "Truck(18Wheel)", "Van", "Water Station", "X-APRS(Unix)",
+    "Yagi@QTH", "[/z]", "[/{]", "[/I]", "[/}]", "[/~]"])
+
+# (field, label, options, mask, doc)
+APRS_LIST_SETTINGS = [
+    ("aprsswitch", "APRS", OFF_ON, 0x0F, "Turn APRS on or off"),
+    ("gpsswitch", "GPS", OFF_ON, 0x0F, "Turn the GPS receiver on or off"),
+    ("sitetype", "Position Source",
+     ["Fixed Coordinates", "GPS Coordinates"], 0x0F,
+     "Send the fixed position below or the GPS position"),
+    ("ssid", "SSID", APRS_SSID_LIST, 0x0F, "APRS SSID for this station"),
+    ("routing", "Routing", ["OFF", "WIDE1-1", "WIDE1-1,WIDE2-1", "PATH1",
+                            "PATH1,PATH2"], 0x0F,
+     "Digipeater path for transmitted packets"),
+    ("path1ssid", "Path 1 SSID", APRS_SSID_LIST, 0x0F,
+     "SSID for custom path 1"),
+    ("path2ssid", "Path 2 SSID", APRS_SSID_LIST, 0x0F,
+     "SSID for custom path 2"),
+    ("symbol", "Station Symbol",
+     ["[/[] Pedestrian", "[/b] Bicycle", "[/>] Car",
+      "[/R] Recreational Vehicle", "User Defined"], 0x0F,
+     "APRS map symbol"),
+    ("usericon", "User Defined Symbol", APRS_ICON_LIST, 0x7F,
+     "Symbol used when Station Symbol is User Defined"),
+    ("workingch", "APRS Channel", ["CH/VFO A", "CH/VFO B", "CH/VFO C"],
+     0x0F, "Band used for APRS"),
+    ("priority", "APRS Priority", ["Call", "APRS"], 0x0F,
+     "Whether voice or APRS has priority"),
+    ("txdelay", "Data TX Delay",
+     ["100 ms", "150 ms", "200 ms", "250 ms", "300 ms", "400 ms", "500 ms",
+      "750 ms", "1000 ms"], 0x0F, "Delay before APRS data is sent"),
+    ("chmute", "APRS Channel Mute", OFF_ON, 0x0F,
+     "Mute audio on the APRS channel"),
+    ("prompttone", "Decode Prompt Tone", OFF_ON, 0x0F,
+     "Beep when an APRS packet is decoded"),
+    ("autopopup", "RX Auto Pop-up", OFF_ON, 0x0F,
+     "Show received packets automatically"),
+    ("popuptime", "Beacon Pop-up Time",
+     ["5 sec", "10 sec", "20 sec", "30 sec", "60 sec", "Manual"], 0x0F,
+     "How long a received beacon is shown"),
+    ("beacontype", "Beacon TX Type", ["Manual", "Timed"], 0x0F,
+     "Send beacons manually or on a timer"),
+    ("beacontime", "Timed Beacon Interval",
+     ["30 sec", "1 min", "2 min", "3 min", "5 min", "10 min", "15 min",
+      "20 min", "30 min", "60 min"], 0x0F, "Interval for timed beacons"),
+    ("micetype", "Mic-E Status",
+     ["Off Duty", "Enroute", "In Service", "Returning", "Committed",
+      "Special", "Priority", "Emergency"], 0x0F,
+     "Mic-E position comment"),
+    ("txreport", "TX Data Reporting", OFF_ON, 0x0F,
+     "Report position data when transmitting"),
+    ("sendmsg", "Send Custom Message", OFF_ON, 0x0F,
+     "Include the custom message in beacons"),
+    ("tnctype", "TNC Data Type", ["OFF", "KISS"], 0x0F,
+     "KISS TNC output"),
+    ("fwdchannel", "Forward Channel", ["CH A", "CH B", "CH A + CH B"],
+     0x0F, "Channel used when forwarding (digipeating)"),
+    ("fwdrouting", "Forward Routing", ["OFF", "WIDE1", "WIDE1,WIDE2",
+                                       "PATH1", "PATH1,PATH2"], 0x0F,
+     "Aliases this radio digipeats"),
+    ("fwdwait", "Forward Wait", ["%i sec" % i for i in range(10)], 0x0F,
+     "Delay before forwarding"),
+    ("latlonunit", "Position Format",
+     ["Degree", "Degree Minute", "Degree Minute Second"], 0x0F,
+     "How positions are displayed"),
+    ("speedunit", "Speed Unit", ["km/h", "knots", "mph"], 0x0F,
+     "Speed unit"),
+    ("distanceunit", "Distance Unit", ["Kilometer", "Nautical Mile", "Mile"],
+     0x0F, "Distance unit"),
+    ("altitudeunit", "Altitude Unit", ["Meter", "Foot"], 0x0F,
+     "Altitude unit"),
+    ("timezone", "Time Zone", ["UTC%+i" % i for i in range(-12, 15)], 0x1F,
+     "Local time zone"),
+]
+
+# (field, label, maximum)
+APRS_POSITION = [
+    ("latdeg", "Latitude Degrees", 90),
+    ("latmin", "Latitude Minutes", 59),
+    ("latsec", "Latitude Seconds", 59),
+    ("londeg", "Longitude Degrees", 180),
+    ("lonmin", "Longitude Minutes", 59),
+    ("lonsec", "Longitude Seconds", 59),
+]
+
+APRS_CALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
 SETTING_GROUPS = [
     ("basic", "Basic Settings"),
     ("vox", "VOX"),
@@ -453,7 +631,7 @@ def _enter_programming_mode(radio):
         raise errors.RadioNoResponse()
 
     _send(radio, b"F")
-    ident = _recv(radio, 16)
+    ident = _recv(radio, IDENT_SIZE)
     LOG.debug("F response:\n%s", util.hexprint(ident))
 
     _send(radio, b"M")
@@ -468,6 +646,8 @@ def _enter_programming_mode(radio):
     if radio.pipe.read(1) != CMD_ACK:
         raise errors.RadioError("Radio did not accept encryption setup")
 
+    return ident
+
 
 def _exit_programming_mode(radio):
     try:
@@ -476,8 +656,8 @@ def _exit_programming_mode(radio):
         LOG.exception("Failed to send exit command")
 
 
-def _read_block(radio, addr, size):
-    cmd = struct.pack(">cHB", b"R", addr, size)
+def _read_block(radio, addr, size, cmd=b"R"):
+    cmd = struct.pack(">cHB", cmd, addr, size)
     _send(radio, cmd)
     resp = _recv(radio, 4 + size)
     if resp[:4] != cmd:
@@ -487,12 +667,15 @@ def _read_block(radio, addr, size):
     return baofeng_uv17Pro._crypt(radio._encrsym, resp[4:])
 
 
-def _write_block(radio, addr, size):
-    data = radio.get_mmap()[addr:addr + size]
+def _write_block(radio, addr, size, cmd=b"W", offset=None):
+    if offset is None:
+        offset = addr
+    data = radio.get_mmap()[offset:offset + size]
     data = baofeng_uv17Pro._crypt(radio._encrsym, data)
-    _send(radio, struct.pack(">cHB", b"W", addr, size) + data)
+    _send(radio, struct.pack(">cHB", cmd, addr, size) + data)
     if radio.pipe.read(1) != CMD_ACK:
-        raise errors.RadioError("Radio did not ack block 0x%04x" % addr)
+        raise errors.RadioError("Radio did not ack block %s 0x%04x" %
+                                (cmd.decode(), addr))
 
 
 def _total_blocks(radio):
@@ -501,12 +684,12 @@ def _total_blocks(radio):
 
 
 def do_download(radio):
-    _enter_programming_mode(radio)
+    ident = _enter_programming_mode(radio)
 
     data = bytearray(b"\xFF" * radio._memsize)
     status = chirp_common.Status()
     status.msg = "Cloning from radio"
-    status.max = _total_blocks(radio)
+    status.max = _total_blocks(radio) + 1
     status.cur = 0
 
     for start, end in radio._ranges:
@@ -517,6 +700,13 @@ def do_download(radio):
             status.cur += 1
             radio.status_fn(status)
 
+    radio.pipe.log("Reading APRS block")
+    data[APRS_OFFSET:APRS_OFFSET + APRS_SIZE] = _read_block(
+        radio, 0, APRS_SIZE, b"T")
+    data[IDENT_OFFSET:IDENT_OFFSET + IDENT_SIZE] = ident
+    status.cur += 1
+    radio.status_fn(status)
+
     return memmap.MemoryMapBytes(bytes(data))
 
 
@@ -525,7 +715,7 @@ def do_upload(radio):
 
     status = chirp_common.Status()
     status.msg = "Cloning to radio"
-    status.max = _total_blocks(radio)
+    status.max = _total_blocks(radio) + int(radio._has_aprs)
     status.cur = 0
 
     for start, end in radio._ranges:
@@ -534,6 +724,14 @@ def do_upload(radio):
             _write_block(radio, addr, radio.BLOCK_SIZE)
             status.cur += 1
             radio.status_fn(status)
+
+    if radio._has_aprs:
+        radio.pipe.log("Writing APRS block")
+        _write_block(radio, 0, APRS_SIZE, b"X", APRS_OFFSET)
+        status.cur += 1
+        radio.status_fn(status)
+    else:
+        LOG.info("Image has no APRS data; leaving the radio's APRS alone")
 
 
 def _decode_tone(val):
@@ -579,6 +777,7 @@ class RT950Pro(chirp_common.CloneModeRadio):
 
     _ranges = MEM_RANGES
     _memsize = MEM_SIZE
+    _has_aprs = False
     _upper = 990
 
     # TX allowed bands per the OEM CPS; RX covers 18-1000 MHz.
@@ -659,6 +858,13 @@ class RT950Pro(chirp_common.CloneModeRadio):
             _exit_programming_mode(self)
 
     def process_mmap(self):
+        # Images saved before APRS support end at RADIO_MEM_END. Pad
+        # them, and never upload APRS from them.
+        size = len(self._mmap.get_packed())
+        self._has_aprs = size >= MEM_SIZE
+        if size < MEM_SIZE:
+            self._mmap = memmap.MemoryMapBytes(
+                self._mmap.get_packed() + b"\xFF" * (MEM_SIZE - size))
         self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
 
     def get_raw_memory(self, number):
@@ -1038,8 +1244,98 @@ class RT950Pro(chirp_common.CloneModeRadio):
         for i in range(3):
             vfos.append(self._get_vfo_settings(i))
 
+        extra = [vfos, zones]
+        if self._has_aprs:
+            extra.append(self._get_aprs_settings())
         return RadioSettings(*([groups[k] for k, _ in SETTING_GROUPS] +
-                               [vfos, zones]))
+                               extra))
+
+    @staticmethod
+    def _aprs_text(raw, encoding="ascii"):
+        data = bytes(int(b) for b in raw)
+        for stop in (b"\xFF", b"\x00"):
+            data = data.split(stop)[0]
+        return data.decode(encoding, "replace").strip()
+
+    def _get_aprs_settings(self):
+        _aprs = self._memobj.aprs
+        grp = RadioSettingGroup("aprs", "APRS")
+
+        def text(field, label, length, value, charset, doc):
+            value = "".join(c for c in value.upper() if c in charset) \
+                if charset is APRS_CALL_CHARS else \
+                "".join(c for c in value if c in charset)
+            rs = RadioSetting("aprs." + field, label,
+                              RadioSettingValueString(0, length, value,
+                                                      autopad=False,
+                                                      charset=charset))
+            rs.set_doc(doc)
+            grp.append(rs)
+
+        text("callsign", "Callsign", 6, self._aprs_text(_aprs.callsign),
+             APRS_CALL_CHARS, "Station callsign, without the SSID")
+        for field, label, options, mask, doc in APRS_LIST_SETTINGS:
+            grp.append(self._list_setting(
+                "aprs." + field, label, options,
+                int(getattr(_aprs, field)) & mask, doc))
+        text("path1", "Custom Path 1", 6, self._aprs_text(_aprs.path1),
+             APRS_CALL_CHARS, "Custom digipeater path 1 (PATH1)")
+        text("path2", "Custom Path 2", 6, self._aprs_text(_aprs.path2),
+             APRS_CALL_CHARS, "Custom digipeater path 2 (PATH2)")
+        text("message", "Custom Message", 40,
+             self._aprs_text(_aprs.message, "gb2312"),
+             chirp_common.CHARSET_ASCII, "Comment sent with beacons")
+
+        grp.append(self._list_setting(
+            "aprs.northsouth", "Latitude N/S", ["N", "S"],
+            int(_aprs.northsouth != ord("N")),
+            "Fixed position: north or south latitude"))
+        grp.append(self._list_setting(
+            "aprs.eastwest", "Longitude W/E", ["W", "E"],
+            int(_aprs.eastwest != ord("W")),
+            "Fixed position: west or east longitude"))
+        for field, label, maximum in APRS_POSITION:
+            rs = RadioSetting("aprs." + field, label,
+                              RadioSettingValueInteger(
+                                  0, maximum,
+                                  min(int(getattr(_aprs, field)), maximum)))
+            rs.set_doc("Fixed position: %s" % label.lower())
+            grp.append(rs)
+
+        alt = int(_aprs.altitude)
+        if alt >= 0x8000:
+            alt -= 0x10000
+        rs = RadioSetting("aprs.altitude", "Altitude",
+                          RadioSettingValueInteger(-10000, 10000,
+                                                   min(max(alt, -10000),
+                                                       10000)))
+        rs.set_doc("Fixed position altitude, in the altitude unit")
+        grp.append(rs)
+        return grp
+
+    def _set_aprs(self, field, element):
+        _aprs = self._memobj.aprs
+        if field in ("callsign", "path1", "path2", "message"):
+            length = len(getattr(_aprs, field))
+            value = str(element.value).strip()
+            if field != "message":
+                value = value.upper()
+            try:
+                raw = value.encode("gb2312" if field == "message"
+                                   else "ascii")[:length]
+            except UnicodeEncodeError:
+                raise InvalidValueError("Invalid characters in %s" % field)
+            raw = raw.ljust(length, b"\xFF")
+            for i, b in enumerate(raw):
+                getattr(_aprs, field)[i] = b
+        elif field == "northsouth":
+            _aprs.northsouth = ord("NS"[int(element.value)])
+        elif field == "eastwest":
+            _aprs.eastwest = ord("WE"[int(element.value)])
+        elif field == "altitude":
+            _aprs.altitude = int(element.value) & 0xFFFF
+        else:
+            setattr(_aprs, field, int(element.value))
 
     def _set_vfo(self, index, field, element):
         _vfo = self._memobj.vfo[index]
@@ -1090,6 +1386,8 @@ class RT950Pro(chirp_common.CloneModeRadio):
             if name.startswith("vfo/"):
                 index, field = name[4:].split(".")
                 self._set_vfo(int(index), field, element)
+            elif name.startswith("aprs."):
+                self._set_aprs(name[5:], element)
             elif name.startswith("zones/"):
                 index = int(name.split("/")[1].split(".")[0])
                 value = str(element.value).rstrip()[:12]
