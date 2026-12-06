@@ -145,7 +145,7 @@ MEM_SETTINGS_FORMAT = """
     dtmf_speed:1,                       // 20 DT SPD    Set DTMF speed
     unknown8_1:1,
     dtmf_mode:1;                        // DTMF Mode set from front panel
-    u8 busy_led:1,                      // Not Supported ?
+    u8 unknown8_0:1,
     unknown8_2:1,
     unknown8_3:1,
     bclo:1,                             // 03 BCLO      Turns the busy channel lockout function on/off.
@@ -176,7 +176,8 @@ MEM_SETTINGS_FORMAT = """
     u8 unknown34;
     u8 unknown35;
     u8 unknown36;
-    u8 unknown37;
+    u8 unknown37:7,
+    busy_led:1;                         // 10 BSY.LED   LED on while receiving
     u8 unknown38;
     u8 unknown39;
     u8 unknown40;
@@ -324,7 +325,7 @@ MEM_FORMAT = """
     tone_mode:4;                        // Works                                        // 1
     u8 charsetbits[2];                                                                  // 2
     char label[6];                      // Works - Can only input 6 on screen           // 6
-    char unknown7[10];                  // Rest of label ???                            // 10
+    char label_tail[10];                // Rest of the label, 0xFF padded               // 10
     bbcd offset[3];                     // Works                                        // 3
     u8 unknown5:2,
     tone:6;                             // Works                                       // 1
@@ -397,7 +398,14 @@ class FT70Bank(chirp_common.NamedBank):
 
     def set_name(self, name):
         _bank = self._model._radio._memobj.bank_info[self.index]
+        # As memory names: 16 characters stored, 6 shown; leave them and
+        # their character set alone unless the name changes, then clear
+        # the other 10
+        if name[:6].rstrip() == self.get_name():
+            return
         _bank.name = [ord(x) for x in name.ljust(6, chr(0xFF))[:6]]
+        _bank.unknown = [0x00, 0x00]
+        _bank.unknown1 = [0xFF] * 10
 
 
 class FT70BankModel(chirp_common.BankModel):
@@ -792,9 +800,14 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         else:
             _mem.power = 3  # Set 3 - High power as the default
 
-        _mem.label = self._encode_label(mem)
-        charsetbits = self._encode_charsetbits(mem)
-        _mem.charsetbits[0], _mem.charsetbits[1] = charsetbits
+        # The radio stores 16 characters and shows 6: leave the 16 and
+        # their character set alone unless the name changes, then clear
+        # the other 10
+        if self._decode_label(_mem).rstrip() != mem.name.rstrip():
+            _mem.label = self._encode_label(mem)
+            _mem.label_tail = '\xFF' * 10
+            charsetbits = self._encode_charsetbits(mem)
+            _mem.charsetbits[0], _mem.charsetbits[1] = charsetbits
 
         flag.skip = mem.skip == "S"
         flag.pskip = mem.skip == "P"
@@ -915,7 +928,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         val = RadioSettingValueList(
             self._BEEP_LEVEL,
             current_index=beep_settings.beep_level)
-        rs = RadioSetting("beep_settings", "Beep Level", val)
+        rs = RadioSetting("beep_settings.beep_level", "Beep Level", val)
         menu.append(rs)
 
         # 06 BEP.Edg    Sets the beep sound ON or OFF when a band edge is encountered.
@@ -929,7 +942,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         # 10 Bsy.LED    Turn the MODE/STATUS Indicator ON or OFF while receiving signals.
 
         val = RadioSettingValueList(
-            self._ON_OFF,
+            self._OFF_ON,
             current_index=scan_settings.busy_led)
         rs = RadioSetting("scan_settings.busy_led", "Busy LED", val)
         menu.append(rs)

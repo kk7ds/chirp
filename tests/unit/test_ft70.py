@@ -172,3 +172,64 @@ class TestFT70Tones(base.RadioTest):
         mem.tmode = 'TSQL'
         self.radio.set_memory(mem)
         self.assertEqual(2, int(self._mem.tone_mode))
+
+
+class TestFT70Minor(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, index):
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_index(index)
+        self.radio.set_settings(settings)
+        return self.radio.get_mmap().get_packed()
+
+    def test_beep_level(self):
+        data = self._set('beep_settings.beep_level', 5)
+        self.assertEqual(5, data[0x04C0] & 0x07)
+
+    def test_busy_led(self):
+        data = self._set('scan_settings.busy_led', 0)
+        self.assertEqual(0, data[0x04F2] & 0x01)
+        data = self._set('scan_settings.busy_led', 1)
+        self.assertEqual(1, data[0x04F2] & 0x01)
+
+    def test_rename_clears_label_tail(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        mem.name = 'ABC'
+        self.radio.set_memory(mem)
+        _mem = self.radio._memobj.memory[9]
+        _mem.label_tail = 'DEFGHIJKLM'
+        # A name the radio wrote, longer than CHIRP shows, is kept
+        mem = self.radio.get_memory(10)
+        self.radio.set_memory(mem)
+        self.assertEqual('DEFGHIJKLM', str(_mem.label_tail))
+        # A space at the end of the 6 characters is not a change
+        _mem.label = 'ABC   '
+        _mem.charsetbits[0] = 0x12
+        mem = self.radio.get_memory(10)
+        self.radio.set_memory(mem)
+        self.assertEqual('ABC   DEFGHIJKLM',
+                         str(_mem.label) + str(_mem.label_tail))
+        self.assertEqual(0x12, int(_mem.charsetbits[0]))
+        mem.name = 'XYZ'
+        self.radio.set_memory(mem)
+        self.assertEqual('XYZ' + '\xFF' * 13,
+                         str(_mem.label) + str(_mem.label_tail))
+
+    def test_rename_bank_clears_name_tail(self):
+        bank = self.radio.get_bank_model().get_mappings()[0]
+        _bank = self.radio._memobj.bank_info[0]
+        bank.set_name('ABC')
+        _bank.unknown = [0x00, 0x12]
+        _bank.unknown1 = [ord(c) for c in 'DEFGHIJKLM']
+        # The same name is not a change: the radio's 16 characters stay
+        bank.set_name('ABC')
+        self.assertEqual([ord(c) for c in 'DEFGHIJKLM'],
+                         [int(x) for x in _bank.unknown1])
+        self.assertEqual(0x12, int(_bank.unknown[1]))
+        bank.set_name('XYZ')
+        self.assertEqual('XYZ', bank.get_name())
+        self.assertEqual([0xFF] * 10, [int(x) for x in _bank.unknown1])
+        self.assertEqual([0, 0], [int(x) for x in _bank.unknown])
