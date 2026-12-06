@@ -22,7 +22,7 @@ from chirp import errors
 from chirp import memmap
 from chirp.settings import RadioSettingGroup, RadioSetting, RadioSettings, \
     RadioSettingValueString, RadioSettingValueList, \
-    RadioSettingValueMap, \
+    RadioSettingValueBoolean, RadioSettingValueMap, \
     InvalidValueError
 from chirp import util
 
@@ -164,8 +164,11 @@ MEM_SETTINGS_FORMAT = """
     moni:1;                             // 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
     u8 unknown9_6:2,
     gm_interval:2,          // 30       // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
-    unknown10:4;
-    u8 unknown11;
+    unknown10:1,
+    memory_protect:1,                   // Not in the menu: no memory can be stored
+    unknown10_2:2;
+    u8 timed_vol:1,                     // Not in the menu: VOL stays active for 3 s
+    unknown11:7;
     u8 unknown12:1,
     unknown12_2:1,
     unknown12_3:1,
@@ -948,6 +951,25 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.busy_led)
         rs = RadioSetting("scan_settings.busy_led", "Busy LED", val)
+        menu.append(rs)
+
+        # Not in the radio menu: VOL key timed instead of press and hold
+
+        val = RadioSettingValueBoolean(scan_settings.timed_vol)
+        rs = RadioSetting("scan_settings.timed_vol", "Timed VOL key", val)
+        rs.set_doc("Press and release VOL, then turn the dial to change the "
+                   "volume; VOL stays active until 3 s pass without a dial "
+                   "step. Not available in the radio menu.")
+        menu.append(rs)
+
+        # Not in the radio menu: the radio refuses to store memories
+
+        val = RadioSettingValueBoolean(scan_settings.memory_protect)
+        rs = RadioSetting("scan_settings.memory_protect", "Memory Protect",
+                          val)
+        rs.set_doc("The radio refuses to store memory channels (double "
+                   "beep). Not available in the radio menu: only an upload "
+                   "can turn it off.")
         menu.append(rs)
 
         # 26 HOME/REV   Select the function of the [HOME/REV] key.
