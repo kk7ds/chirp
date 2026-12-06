@@ -258,6 +258,93 @@ class TestFT70Hidden(base.RadioTest):
                          self._set('scan_settings.memory_protect', True))
 
 
+class TestFT70Modes(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+    NUMBER = 10
+
+    def setUp(self):
+        super().setUp()
+        mem = chirp_common.Memory()
+        mem.number = self.NUMBER
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        self._mem = self.radio._memobj.memory[self.NUMBER - 1]
+
+    def _write(self, mode, ams=False, vw=False):
+        mem = self.radio.get_memory(self.NUMBER)
+        mem.mode = mode
+        mem.extra['ysf_ams'].value = ams
+        mem.extra['ysf_vw'].value = vw
+        self.radio.set_memory(mem)
+        _mem = self._mem
+        return (int(_mem.digmode), int(_mem.ams_mode), int(_mem.mode),
+                int(_mem.deviation))
+
+    def _read(self):
+        mem = self.radio.get_memory(self.NUMBER)
+        return (mem.mode, bool(mem.extra['ysf_ams'].value),
+                bool(mem.extra['ysf_vw'].value))
+
+    def test_written_as_the_radio_does(self):
+        # digmode, ams_mode, RX MOD, deviation as the radio stores them
+        self._mem.ams_mode = 2
+        self.assertEqual((0, 2, 0, 0), self._write('FM'))
+        self.assertEqual((0, 2, 0, 1), self._write('NFM'))
+        self.assertEqual((0, 2, 1, 0), self._write('AM'))
+        self.assertEqual((2, 0, 1, 0), self._write('DN'))
+        self.assertEqual((3, 1, 1, 0), self._write('DN', vw=True))
+        self.assertEqual((1, 0, 1, 0), self._write('DN', ams=True))
+        self.assertEqual((1, 1, 1, 0), self._write('DN', True, True))
+        self.assertEqual((1, 2, 0, 0), self._write('FM', ams=True))
+        self.assertEqual((1, 3, 1, 0), self._write('AM', ams=True))
+
+    def test_round_trip(self):
+        for mode, ams, vw in (('FM', False, False), ('NFM', False, False),
+                              ('AM', False, False), ('DN', False, False),
+                              ('DN', False, True), ('DN', True, False),
+                              ('DN', True, True), ('FM', True, False),
+                              ('NFM', True, False), ('AM', True, False)):
+            self._write(mode, ams, vw)
+            self.assertEqual((mode, ams, vw), self._read())
+
+    def test_read_from_radio_bits(self):
+        self._mem.mode = 0
+        for digmode, ams_mode, expected in (
+                (0, 1, ('FM', False, False)), (2, 3, ('DN', False, False)),
+                (3, 0, ('DN', False, True)), (1, 0, ('DN', True, False)),
+                (1, 1, ('DN', True, True)), (1, 2, ('FM', True, False))):
+            self._mem.digmode = digmode
+            self._mem.ams_mode = ams_mode
+            self.assertEqual(expected, self._read())
+
+    def test_unchanged_memory_kept(self):
+        # The memory of the test image is AMS with FM as current mode
+        for number in range(1, 901):
+            mem = self.radio.get_memory(number)
+            if not mem.empty:
+                break
+        self.assertEqual(('FM', True), (mem.mode,
+                                        bool(mem.extra['ysf_ams'].value)))
+        start = 0x2D4A + (number - 1) * 32
+
+        def mode_bytes():
+            data = self.radio.get_mmap().get_packed()
+            return [data[start + 1], data[start + 5], data[start + 0x1E],
+                    data[start] & 0x20]
+
+        before = mode_bytes()
+        self.radio.set_memory(mem)
+        self.assertEqual(before, mode_bytes())
+
+    def test_memory_without_extra(self):
+        mem = chirp_common.Memory()
+        mem.number = self.NUMBER
+        mem.freq = 145500000
+        mem.mode = 'DN'
+        self.radio.set_memory(mem)
+        self.assertEqual(2, int(self._mem.digmode))
+
+
 class TestFT70Settings(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FT-70D'
 

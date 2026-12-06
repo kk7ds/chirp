@@ -51,7 +51,6 @@ MEM_SETTINGS_FORMAT = """
 // FT-70DE New Model #5329
 //
 // Communications Mode ? AMS,FM DN,DW   TX vs RX?
-// Mode not currently correctly stored in memories ? - ALL show as FM in memories
 // SKIP test/where stored
 // Check storage of steps
 // Pager settings ?
@@ -316,17 +315,16 @@ MEM_FORMAT = """
     #seekto 0x2D4A;
     struct {                            // 32 Bytes per memory entry
     u8 display_tag:1,                   // 0 Display Freq, 1 Display Name
-    unknown0:1,                         // Mode if AMS not selected????????
+    unknown0:1,                         // Step chosen by hand
     deviation:1,                        // 0 Full deviation (Wide), 1 Half deviation (Narrow)
     clock_shift:1,                      // 0 None, 1 CPU clock shifted
     unknown1:4;                                                                         // 1
-    u8 mode:2,                          // FM,AM,WFM only? - check
+    u8 mode:2,                          // RX MOD: 0 FM, 1 AM
     duplex:2,                           // Works
     tune_step:4;                        // Works - check all steps? 7 = Auto            // 1
     bbcd freq[3];                       // Works                                        // 3
     u8 power:2,                         // Works
-    unknown2:1,                         // 0 FM, 1 Digital - If AMS off
-    ams:1,                              // 0 AMS off, 1 AMS on ?
+    digmode:2,                          // 0 Analog, 1 AMS, 2 DN, 3 VW
     tone_mode:4;                        // Works                                        // 1
     u8 charsetbits[2];                                                                  // 2
     char label[6];                      // Works - Can only input 6 on screen           // 6
@@ -337,7 +335,7 @@ MEM_FORMAT = """
     u8 unknown6:1,
     dcs:7;                              // Works                                        // 1
     u8 unknown9;
-    u8 ams_on_dn_vw_fm:2,               // AMS DN, AMS VW, AMS FM
+    u8 ams_mode:2,                      // AMS current mode: DN, VW, FM, AM
     unknown8_3:1,
     unknown8_4:1,
     smeter:4;
@@ -370,7 +368,11 @@ TMODES = ["", "Tone", "TSQL", "DTCS", "TSQL-R", None, None, None, None,
           "DTCS->", "Tone->DTCS", "DTCS->Tone"]
 DUPLEX = ["", "-", "+", "split"]
 
-MODES = ["FM", "AM", "NFM"]
+MODES = ["FM", "NFM", "AM", "DN"]
+# Current modes of a memory: the radio stores them in digmode and, with
+# AMS, in ams_mode
+DIGMODE_ANALOG, DIGMODE_AMS, DIGMODE_DN, DIGMODE_VW = range(4)
+AMS_DN, AMS_VW, AMS_FM, AMS_AM = range(4)
 
 STEPS = [5, 6.25, 0, 10, 12.5, 15, 20, 25, 50, 100]  # 0 = auto?
 RFSQUELCH = ["OFF", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
@@ -693,7 +695,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         mem.duplex = DUPLEX[_mem.duplex]
         if mem.duplex == "split":
             mem.offset = chirp_common.fix_rounded_step(mem.offset)
-        mem.mode = self._decode_mode(_mem)
+        self._get_mode(mem, _mem)
         mem.dtcs = chirp_common.DTCS_CODES[_mem.dcs]
         mem.tuning_step = STEPS[_mem.tune_step]
         mem.power = self._decode_power_level(_mem)
@@ -718,19 +720,65 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     def _encode_power_level(self, mem):
         return 3 - POWER_LEVELS.index(mem.power)
 
-    def _decode_mode(self, mem):
-        mode = MODES[mem.mode]
-        if mode == 'FM' and int(mem.deviation):
-            return 'NFM'
+    def _get_mode(self, mem, _mem):
+        digmode = int(_mem.digmode)
+        if digmode == DIGMODE_AMS:
+            current = int(_mem.ams_mode)
+            if current >= AMS_FM:
+                # FM or AM comes from RX MOD, as in the analog modes
+                current = AMS_AM if _mem.mode == 1 else AMS_FM
+        elif digmode == DIGMODE_DN:
+            current = AMS_DN
+        elif digmode == DIGMODE_VW:
+            current = AMS_VW
         else:
-            return mode
+            current = AMS_AM if _mem.mode == 1 else AMS_FM
+        if current in (AMS_DN, AMS_VW):
+            mem.mode = 'DN'
+        elif current == AMS_AM:
+            mem.mode = 'AM'
+        else:
+            mem.mode = 'NFM' if _mem.deviation else 'FM'
 
-    def _encode_mode(self, mem):
-        mode = mem.mode
-        if mode == 'NFM':
-            # Narrow is handled by a separate flag
-            mode = 'FM'
-        return MODES.index(mode)
+        mem.extra = RadioSettingGroup('Extra', 'extra')
+        rs = RadioSetting('ysf_ams', 'AMS',
+                          RadioSettingValueBoolean(digmode == DIGMODE_AMS))
+        rs.set_doc('Automatic Mode Select: receive both digital and FM, '
+                   'starting from the mode of this memory')
+        mem.extra.append(rs)
+        rs = RadioSetting('ysf_vw', 'Voice Wide (VW)',
+                          RadioSettingValueBoolean(current == AMS_VW))
+        rs.set_doc('With mode DN, use the full-rate digital voice mode (VW)')
+        mem.extra.append(rs)
+
+    @staticmethod
+    def _get_extra(mem, name):
+        try:
+            return bool(mem.extra[name].value)
+        except (KeyError, TypeError):
+            return False
+
+    def _set_mode(self, _mem, mem):
+        ams = self._get_extra(mem, 'ysf_ams')
+        if mem.mode == 'DN':
+            vw = self._get_extra(mem, 'ysf_vw')
+            current = AMS_VW if vw else AMS_DN
+            digmode = DIGMODE_VW if vw else DIGMODE_DN
+            _mem.deviation = 0
+        else:
+            current = AMS_AM if mem.mode == 'AM' else AMS_FM
+            digmode = DIGMODE_ANALOG
+            _mem.deviation = mem.mode == 'NFM'
+            _mem.mode = 1 if mem.mode == 'AM' else 0
+        # Written as the radio does: with AMS, the current mode goes in
+        # ams_mode; without, DN and VW also set it, the analog modes not
+        if ams:
+            _mem.digmode = DIGMODE_AMS
+            _mem.ams_mode = current
+        else:
+            _mem.digmode = digmode
+            if digmode != DIGMODE_ANALOG:
+                _mem.ams_mode = current
 
     def _get_tmode(self, mem, _mem):
         try:
@@ -756,10 +804,6 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             pass
         else:
             _mem.tone_mode = TMODES.index(mem.tmode)
-
-    def _set_mode(self, _mem, mem):
-        _mem.deviation = mem.mode == 'NFM'
-        _mem.mode = self._encode_mode(mem)
 
     def _debank(self, mem):
         bm = self.get_bank_model()
