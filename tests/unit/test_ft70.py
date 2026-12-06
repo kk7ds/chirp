@@ -1,3 +1,4 @@
+from chirp import chirp_common
 from chirp.drivers import yaesu_clone
 from chirp.settings import RadioSetting
 from tests.unit import base
@@ -42,3 +43,72 @@ class TestFT70(base.RadioTest):
                              data[start + 0x7F])
         cs = yaesu_clone.YaesuChecksum(0x0000, 0xFEC9)
         self.assertEqual(cs.get_calculated(data), data[0xFECA])
+
+
+class TestFT70Banks(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def setUp(self):
+        super().setUp()
+        self.bm = self.radio.get_bank_model()
+        self.bank = self.bm.get_mappings()[3]
+        self.obj = self.radio._memobj
+
+    def _mem(self, number):
+        mem = chirp_common.Memory()
+        mem.number = number
+        return mem
+
+    def _slots(self):
+        return [int(x) for x in self.obj.bank_members[3].channel]
+
+    def _offset(self):
+        return int(self.obj.bank_used[3].in_use)
+
+    def test_offset_points_to_a_member(self):
+        before = self.radio.get_mmap().get_packed()
+        for number in (7, 2, 5):
+            self.bm.add_memory_to_mapping(self._mem(number), self.bank)
+        self.assertEqual([6, 1, 4, 0xFFFF], self._slots()[:4])
+        # The radio skips a bank whose offset is on a free slot
+        self.assertNotEqual(0xFFFF, self._slots()[self._offset() // 2])
+        # The current bank of the saved VFO states is not touched
+        after = self.radio.get_mmap().get_packed()
+        for start in (0x0654, 0x06D4):
+            self.assertEqual(before[start:start + 4], after[start:start + 4])
+
+    def test_remove_moves_offset(self):
+        for number in (7, 2):
+            self.bm.add_memory_to_mapping(self._mem(number), self.bank)
+        self.assertEqual(0, self._offset())
+        self.bm.remove_memory_from_mapping(self._mem(7), self.bank)
+        self.assertEqual([0xFFFF, 1], self._slots()[:2])
+        self.assertEqual(2, self._offset())
+        self.bm.remove_memory_from_mapping(self._mem(2), self.bank)
+        self.assertEqual(0xFFFF, self._offset())
+
+    def test_members_read_without_offset(self):
+        self.obj.bank_members[3].channel[10] = 41
+        self.obj.bank_used[3].in_use = 0xFFFF
+        self.assertEqual([self.bank],
+                         self.bm.get_memory_mappings(self._mem(42)))
+
+    def test_preset_slots_kept(self):
+        # A slot with a nonzero type (bits 11-14) is not a memory channel
+        self.obj.bank_members[3].channel[0] = 0x0800
+        self.obj.bank_used[3].in_use = 0
+        self.bm.add_memory_to_mapping(self._mem(1), self.bank)
+        self.assertEqual([0x0800, 0], self._slots()[:2])
+        self.assertEqual(0, self._offset())
+        self.assertEqual([self.bank],
+                         self.bm.get_memory_mappings(self._mem(1)))
+        self.assertEqual([], self.bm.get_memory_mappings(self._mem(0x801)))
+
+    def test_offsets_fixed_before_upload(self):
+        # As written by older versions of CHIRP
+        self.obj.bank_members[3].channel[0] = 1
+        self.obj.bank_used[3].in_use = 0x0006
+        self.obj.bank_used[4].in_use = 0x0006
+        self.radio._fix_bank_offsets()
+        self.assertEqual(0, self._offset())
+        self.assertEqual(0xFFFF, int(self.obj.bank_used[4].in_use))
