@@ -62,6 +62,7 @@
 # as integers directly (for int types).  Strings and BCD arrays
 # behave as expected.
 
+import binascii
 import struct
 import os
 import logging
@@ -302,6 +303,11 @@ class DataElement:
         return "(%s:%i bytes @ %04x)" % (self.__class__.__name__,
                                          self._size,
                                          self._offset)
+
+    @property
+    def hash(self):
+        """Return a hash of the underlying data"""
+        return '%08x' % (binascii.crc32(self.get_raw()))
 
 
 class arrayDataElement(DataElement):
@@ -833,10 +839,12 @@ class structDataElement(DataElement):
             s += "  %15s: %s%s" % (prop, repr(self._generators[prop]),
                                    os.linesep)
             pos = cur + self._generators[prop].size() // 8
-        s += "} %s (%i bytes at 0x%04X)%s" % (self._name,
-                                              self.size() // 8,
-                                              self._offset,
-                                              os.linesep)
+        s += "} %s (%i bytes at 0x%04X hash %s)%s" % (
+            self._name,
+            self.size() // 8,
+            self._offset,
+            self.hash,
+            os.linesep)
         return s
 
     def verbose_repr(self):
