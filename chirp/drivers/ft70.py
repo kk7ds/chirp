@@ -36,6 +36,51 @@ LOG = logging.getLogger(__name__)
 # 39    PAG.CDT     Specify a personal code (transmit)
 # 47    RX.MOD      Select the receive mode. Auto FM AM
 
+MEM_STRUCTS = """
+    struct flagslot {
+    u8 nosubvfo:1,
+    unknown:3,
+    pskip:1,                            // SCN.SKP SELECT (preferential scan)
+    skip:1,                             // SCN.SKP SKIP
+    used:1,                             // Memory used
+    valid:1;                            // Always 1?
+    };
+
+    struct memslot {                    // 32 Bytes per memory entry
+    u8 display_tag:1,                   // 0 Display Freq, 1 Display Name
+    step_manual:1,                      // Step chosen by hand
+    deviation:1,                        // 0 Full deviation (Wide), 1 Half deviation (Narrow)
+    clock_shift:1,                      // 0 None, 1 CPU clock shifted
+    unknown1:4;                                                                         // 1
+    u8 mode:2,                          // RX MOD: 0 FM, 1 AM
+    duplex:2,                           // Works
+    tune_step:4;                        // Works - check all steps? 7 = Auto            // 1
+    bbcd freq[3];                       // Works                                        // 3
+    u8 power:2,                         // Works
+    digmode:2,                          // 0 Analog, 1 AMS, 2 DN, 3 VW
+    tone_mode:4;                        // Works                                        // 1
+    u8 charsetbits[2];                                                                  // 2
+    char label[6];                      // Works - Can only input 6 on screen           // 6
+    char label_tail[10];                // Rest of the label, 0xFF padded               // 10
+    bbcd offset[3];                     // Works                                        // 3
+    u8 unknown5:2,
+    tone:6;                             // Works                                       // 1
+    u8 unknown6:1,
+    dcs:7;                              // Works                                        // 1
+    u8 dcs_inv:3,                       // RXNTXN .. RXBTXR
+    pr_freq:5;                          // PR FRQ: 300 Hz + 100 Hz * n
+    u8 ams_mode:2,                      // AMS current mode: DN, VW, FM, AM
+    unknown8_3:1,
+    unknown8_4:1,
+    rf_squelch:4;                       // RF SQL: OFF, S1-S9
+    u8 unknown10:2,
+       att:1,
+       auto_step:1,
+       auto_mode:1,
+       bell:3;                          // 0 OFF, 1 ON
+    };
+    """
+
 MEM_SETTINGS_FORMAT = """
     #seekto 0x047e;
     struct {
@@ -264,6 +309,10 @@ MEM_SETTINGS_FORMAT = """
     u8 unknown1[10];
     } bank_info[24];
 
+    // One home channel per band, without a flag
+    #seekto 0x10CA;
+    struct memslot home[12];
+
     #seekto 0x154a;
     struct {
     u16 channel[100];
@@ -306,51 +355,18 @@ MEM_SETTINGS_FORMAT_HI = """
     """
 
 MEM_FORMAT = """
-    //#seekto 0x280A;
-    struct {
-    u8 nosubvfo:1,
-    unknown:3,
-    pskip:1,                            // PSkip (Select?)
-    skip:1,                             // Skip memory during scan
-    used:1,                             // Memory used
-    valid:1;                            // Always 1?
-    } flag[%d];
+    // The flags and records of the memories are followed by those of the
+    // 99 skip search frequencies (one more slot that the radio never
+    // uses) and of the 50 PMS pairs (L, U).
+    // 0x280A
+    struct flagslot flag[%d];
+    struct flagslot flag_skip[100];
+    struct flagslot flag_pms[100];
 
     #seekto 0x2D4A;
-    struct {                            // 32 Bytes per memory entry
-    u8 display_tag:1,                   // 0 Display Freq, 1 Display Name
-    step_manual:1,                      // Step chosen by hand
-    deviation:1,                        // 0 Full deviation (Wide), 1 Half deviation (Narrow)
-    clock_shift:1,                      // 0 None, 1 CPU clock shifted
-    unknown1:4;                                                                         // 1
-    u8 mode:2,                          // RX MOD: 0 FM, 1 AM
-    duplex:2,                           // Works
-    tune_step:4;                        // Works - check all steps? 7 = Auto            // 1
-    bbcd freq[3];                       // Works                                        // 3
-    u8 power:2,                         // Works
-    digmode:2,                          // 0 Analog, 1 AMS, 2 DN, 3 VW
-    tone_mode:4;                        // Works                                        // 1
-    u8 charsetbits[2];                                                                  // 2
-    char label[6];                      // Works - Can only input 6 on screen           // 6
-    char label_tail[10];                // Rest of the label, 0xFF padded               // 10
-    bbcd offset[3];                     // Works                                        // 3
-    u8 unknown5:2,
-    tone:6;                             // Works                                       // 1
-    u8 unknown6:1,
-    dcs:7;                              // Works                                        // 1
-    u8 dcs_inv:3,                       // RXNTXN .. RXBTXR
-    pr_freq:5;                          // PR FRQ: 300 Hz + 100 Hz * n
-    u8 ams_mode:2,                      // AMS current mode: DN, VW, FM, AM
-    unknown8_3:1,
-    unknown8_4:1,
-    rf_squelch:4;                       // RF SQL: OFF, S1-S9
-    u8 unknown10:2,
-       att:1,
-       auto_step:1,
-       auto_mode:1,
-       bell:3;                          // 0 OFF, 1 ON
-    } memory[%d];                        // DN, VW, FM, AM
-                                        // AMS DN, AMS VW, AMS FM
+    struct memslot memory[%d];
+    struct memslot skip_search[100];
+    struct memslot pms[100];
     """
 
 MEM_CALLSIGN_FORMAT = """
@@ -384,13 +400,22 @@ MODES = ["FM", "NFM", "AM", "DN"]
 DIGMODE_ANALOG, DIGMODE_AMS, DIGMODE_DN, DIGMODE_VW = range(4)
 AMS_DN, AMS_VW, AMS_FM, AMS_AM = range(4)
 
-STEPS = [5, 6.25, 8.33, 10, 12.5, 15, 20, 25, 50, 100]
+# 9 kHz (10) only in the medium wave band
+STEPS = [5, 6.25, 8.33, 10, 12.5, 15, 20, 25, 50, 100, 9]
 RFSQUELCH = ["OFF", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"]
 DCS_INV = ["RXNTXN", "RXRTXN", "RXBTXN", "RXNTXR", "RXRTXR", "RXBTXR"]
 PR_FREQS = ["%d Hz" % (300 + 100 * x) for x in range(28)]
 CLOCK_SHIFT = ["A", "B"]
 
 SKIPS = ["", "S", "P"]
+
+# Special channels, numbered after the 900 memories: the 99 skip search
+# frequencies (records 900-998), the 50 PMS pairs (records 1000-1099) and
+# the home channel of each of the 12 bands
+SKIP_NAMES = ["Skip%d" % i for i in range(901, 1000)]
+PMS_NAMES = ["%s%d" % (c, i) for i in range(1, 51) for c in "LU"]
+HOME_NAMES = ["Home%d" % i for i in range(1, 13)]
+SPECIALS = SKIP_NAMES + PMS_NAMES + HOME_NAMES
 FT70_DTMF_CHARS = list("0123456789ABCDEF-")
 
 CHARSET = ["%i" % int(x) for x in range(0, 10)] + \
@@ -484,6 +509,8 @@ class FT70BankModel(chirp_common.BankModel):
             _bank_used_b.in_use = self._fix_bank_offset(_bank_used_b, slots)
 
     def add_memory_to_mapping(self, memory, bank):
+        if memory.number > 900:
+            raise errors.RadioError("Special channels cannot be in a bank")
         if memory.number in self._channel_numbers_in_bank(bank):
             return
         _members = self._radio._memobj.bank_members[bank.index]
@@ -627,7 +654,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
     def process_mmap(self):
 
-        mem_format = (MEM_SETTINGS_FORMAT + MEM_FORMAT + MEM_CALLSIGN_FORMAT +
+        mem_format = (MEM_STRUCTS + MEM_SETTINGS_FORMAT + MEM_FORMAT +
+                      MEM_CALLSIGN_FORMAT +
                       MEM_SETTINGS_FORMAT_HI + MEM_CHECKSUM_FORMAT)
 
         self._memobj = bitwise.parse(mem_format % self._mem_params, self._mmap)
@@ -659,15 +687,38 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rf.valid_characters = "".join(CHARSET).upper()
         rf.valid_name_length = 6
         rf.memory_bounds = (1, 900)
+        rf.valid_special_chans = list(SPECIALS)
         rf.can_odd_split = True
         rf.has_ctone = False
         rf.has_bank_names = True
         rf.has_settings = True
         return rf
 
+    def _slot(self, number):
+        """Return (number, special name, record, flag) of a memory; the
+        flag is None for the home channels."""
+        if isinstance(number, str):
+            try:
+                number = 901 + SPECIALS.index(number)
+            except ValueError:
+                raise IndexError("Unknown special channel %s" % number)
+        if number <= 900:
+            return (number, None, self._memobj.memory[number - 1],
+                    self._memobj.flag[number - 1])
+        name = SPECIALS[number - 901]
+        if name in SKIP_NAMES:
+            i = SKIP_NAMES.index(name)
+            return (number, name, self._memobj.skip_search[i],
+                    self._memobj.flag_skip[i])
+        if name in PMS_NAMES:
+            i = PMS_NAMES.index(name)
+            return number, name, self._memobj.pms[i], self._memobj.flag_pms[i]
+        i = HOME_NAMES.index(name)
+        return number, name, self._memobj.home[i], None
+
     def get_raw_memory(self, number):
-        return "\n".join([repr(self._memobj.memory[number - 1]),
-                          repr(self._memobj.flag[number - 1])])
+        number, name, _mem, flag = self._slot(number)
+        return "\n".join([repr(_mem), repr(flag)])
 
     def _checksums(self):
         return [yaesu_clone.YaesuChecksum(0x0000, 0xFEC9)]  # The whole file -2 bytes
@@ -696,15 +747,23 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         return result
 
     def get_memory(self, number):
-        flag = self._memobj.flag[number - 1]
-        _mem = self._memobj.memory[number - 1]
+        number, name, _mem, flag = self._slot(number)
 
         mem = chirp_common.Memory()
         mem.number = number
-        if not flag.used:
+        immutable = []
+        if name:
+            mem.extd_number = name
+            immutable = ["number", "extd_number"]
+            if flag is None:
+                # A home channel always exists
+                immutable += ["empty", "skip"]
+            else:
+                # The radio shows no name or scan skip for these
+                immutable += ["name", "skip"]
+        if flag is not None and (not flag.used or not flag.valid):
             mem.empty = True
-        if not flag.valid:
-            mem.empty = True
+            mem.immutable = immutable
             return mem
         mem.freq = chirp_common.fix_rounded_step(int(_mem.freq) * 1000)
         mem.offset = int(_mem.offset) * 1000
@@ -718,8 +777,11 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         mem.dtcs = chirp_common.DTCS_CODES[_mem.dcs]
         mem.tuning_step = STEPS[_mem.tune_step]
         mem.power = self._decode_power_level(_mem)
-        mem.skip = flag.pskip and "P" or flag.skip and "S" or ""
+        if not name:
+            mem.skip = flag.pskip and "P" or flag.skip and "S" or ""
+        # Skip and PMS channels keep the name they have, unchanged
         mem.name = self._decode_label(_mem)
+        mem.immutable = immutable
 
         return mem
 
@@ -888,8 +950,10 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             bm.remove_memory_from_mapping(mem, bank)
 
     def set_memory(self, mem):
-        _mem = self._memobj.memory[mem.number - 1]
-        flag = self._memobj.flag[mem.number - 1]
+        number, name, _mem, flag = self._slot(mem.extd_number or mem.number)
+        if name:
+            self._set_special(mem, name, _mem, flag)
+            return
 
         if mem.empty:
             self._debank(mem)
@@ -920,6 +984,16 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         _mem.duplex = DUPLEX.index(mem.duplex)
         self._set_mode(_mem, mem)
         self._set_mem_extra(mem, _mem)
+        self._set_record(mem, _mem)
+
+        flag.skip = mem.skip == "S"
+        flag.pskip = mem.skip == "P"
+
+        _mem.display_tag = 1    # Always Display Memory Name (For the moment..)
+
+    def _set_record(self, mem, _mem):
+        """The fields of a record shared by memories and special channels,
+        after frequency, tone, mode and extra"""
         _mem.dcs = chirp_common.DTCS_CODES.index(mem.dtcs)
         tune_step = STEPS.index(mem.tuning_step)
         auto_step = self._get_extra(mem, 'auto_step') if mem.extra \
@@ -944,10 +1018,28 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             charsetbits = self._encode_charsetbits(mem)
             _mem.charsetbits[0], _mem.charsetbits[1] = charsetbits
 
-        flag.skip = mem.skip == "S"
-        flag.pskip = mem.skip == "P"
-
-        _mem.display_tag = 1    # Always Display Memory Name (For the moment..)
+    def _set_special(self, mem, name, _mem, flag):
+        if flag is not None and mem.empty:
+            if not (flag.used and flag.valid):
+                # Already free: leave whatever the slot holds
+                return
+            # Deleted: an unused slot, as the radio leaves it
+            flag.set_raw(b"\x00")
+            _mem.set_raw(b"\xFF" * (_mem.size() // 8))
+            return
+        if flag is not None and not (flag.used and flag.valid):
+            self._wipe_memory(_mem)
+        if flag is not None:
+            # Present, no scan skip: what the radio writes
+            flag.set_raw(b"\x03")
+        _mem.freq = int(mem.freq / 1000)
+        _mem.offset = int(mem.offset / 1000)
+        _mem.tone = chirp_common.TONES.index(mem.rtone)
+        self._set_tmode(_mem, mem)
+        _mem.duplex = DUPLEX.index(mem.duplex)
+        self._set_mode(_mem, mem)
+        self._set_mem_extra(mem, _mem)
+        self._set_record(mem, _mem)
 
     @classmethod
     def _wipe_memory(cls, mem):

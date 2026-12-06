@@ -1,4 +1,5 @@
 from chirp import chirp_common
+from chirp import errors
 from chirp.drivers import yaesu_clone
 from chirp.settings import RadioSetting
 from tests.unit import base
@@ -489,3 +490,93 @@ class TestFT70MenuSettings(base.RadioTest):
     def test_wires_dg_id(self):
         self._check('wires.dg_id', 0xCECE, 0x7F,
                     [('DGID99', 99), ('DGID07', 7), ('AUTO', 0)])
+
+
+class TestFT70Docs(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _settings(self, group):
+        for element in group:
+            if isinstance(element, RadioSetting):
+                yield element
+            else:
+                yield from self._settings(element)
+
+    def test_every_setting_has_help(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        groups = [self.radio.get_settings(), self.radio.get_memory(10).extra]
+        for group in groups:
+            for rs in self._settings(group):
+                self.assertTrue(rs.__doc__, rs.get_name())
+
+
+class TestFT70Specials(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+    FLAGS, RECORDS = 0x280A, 0x2D4A
+
+    def _write(self, name, freq):
+        mem = self.radio.get_memory(name)
+        mem.empty = False
+        mem.freq = freq
+        self.radio.set_memory(mem)
+        return self.radio.get_mmap().get_packed()
+
+    def test_names_and_records(self):
+        rf = self.radio.get_features()
+        self.assertEqual(99 + 100 + 12, len(rf.valid_special_chans))
+        # Skip901 is record 900, L1 record 1000, U50 record 1099
+        for name, record in (('Skip901', 900), ('Skip999', 998),
+                             ('L1', 1000), ('U1', 1001), ('U50', 1099)):
+            data = self._write(name, 145550000)
+            self.assertEqual(0x03, data[self.FLAGS + record], name)
+            start = self.RECORDS + 32 * record
+            self.assertEqual(b'\x14\x55\x50', data[start + 2:start + 5])
+            self.assertEqual(145550000, self.radio.get_memory(name).freq)
+
+    def test_record_999_unused(self):
+        before = self.radio.get_mmap().get_packed()
+        for name in ['Skip%d' % i for i in range(901, 1000)]:
+            self._write(name, 145550000)
+        after = self.radio.get_mmap().get_packed()
+        start = self.RECORDS + 32 * 999
+        self.assertEqual(before[start:start + 32], after[start:start + 32])
+        self.assertEqual(before[self.FLAGS + 999], after[self.FLAGS + 999])
+
+    def test_delete_special(self):
+        self._write('L2', 430000000)
+        mem = self.radio.get_memory('L2')
+        mem.empty = True
+        self.radio.set_memory(mem)
+        data = self.radio.get_mmap().get_packed()
+        self.assertEqual(0x00, data[self.FLAGS + 1002])
+        start = self.RECORDS + 32 * 1002
+        self.assertEqual(b'\xFF' * 32, data[start:start + 32])
+        self.assertTrue(self.radio.get_memory('L2').empty)
+
+    def test_home(self):
+        before = self.radio.get_mmap().get_packed()
+        mem = self.radio.get_memory('Home7')
+        self.assertFalse(mem.empty)
+        self.assertIn('empty', mem.immutable)
+        mem.freq = 145500000
+        mem.name = 'HOME'
+        self.radio.set_memory(mem)
+        data = self.radio.get_mmap().get_packed()
+        start = 0x10CA + 32 * 6
+        self.assertEqual(b'\x14\x55\x00', data[start + 2:start + 5])
+        self.assertEqual(b'HOME\xFF\xFF', data[start + 8:start + 14])
+        # No flag byte changes for a home channel
+        self.assertEqual(before[0x280A:0x2D4A], data[0x280A:0x2D4A])
+
+    def test_medium_wave_step(self):
+        self.radio._memobj.home[0].tune_step = 10
+        self.assertEqual(9, self.radio.get_memory('Home1').tuning_step)
+
+    def test_not_in_banks(self):
+        bm = self.radio.get_bank_model()
+        mem = self.radio.get_memory('L1')
+        self.assertRaises(errors.RadioError, bm.add_memory_to_mapping,
+                          mem, bm.get_mappings()[0])
