@@ -386,3 +386,54 @@ class TestFT70Settings(base.RadioTest):
         data = self.radio.get_mmap().get_packed()
         self.assertEqual(0xC0, data[0x04EB] & 0xC0)
         self.assertEqual(2, data[0x04EB] >> 4 & 3)
+
+
+class TestFT70MenuSettings(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, value):
+        before = self.radio.get_mmap().get_packed()
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_value(value)
+        self.radio.set_settings(settings)
+        after = self.radio.get_mmap().get_packed()
+        return {i: before[i] ^ after[i]
+                for i in range(len(after)) if before[i] != after[i]}
+
+    def _check(self, name, offset, mask, values):
+        # Each value lands in its bits, nothing else changes
+        shift = (mask & -mask).bit_length() - 1
+        for label, raw in values:
+            changed = self._set(name, label)
+            self.assertTrue(set(changed) <= {offset})
+            self.assertFalse(changed.get(offset, 0) & ~mask)
+            data = self.radio.get_mmap().get_packed()
+            self.assertEqual(raw, (data[offset] & mask) >> shift)
+            setting = find_setting(self.radio.get_settings(), name)
+            self.assertEqual(label, str(setting.value))
+
+    def test_bell_rings(self):
+        self._check('first_settings.bell_rings', 0x04BF, 0x1F,
+                    [('CONT', 21), ('1 T', 1), ('20 T', 20)])
+
+    def test_bell_rings_off_read(self):
+        self.radio._memobj.first_settings.bell_rings = 0
+        setting = find_setting(self.radio.get_settings(),
+                               'first_settings.bell_rings')
+        self.assertEqual('Off', str(setting.value))
+
+    def test_switches(self):
+        for name, offset, mask, labels in (
+                ('scan_settings.sql_exp', 0x04E8, 0x02, ('SPL.OFF', 'SPL.ON')),
+                ('scan_settings.ts_speed', 0x04E8, 0x10, ('FAST', 'SLOW')),
+                ('scan_settings.ts_mute', 0x04E9, 0x40, ('Off', 'On')),
+                ('scan_settings.mw_mode', 0x04EB, 0x01, ('LOWER', 'NEXT')),
+                ('scan_settings.wx_alert', 0x04EC, 0x10, ('Off', 'On')),
+                ('scan_settings.pager_answer_back', 0x04ED, 0x04,
+                 ('Off', 'On'))):
+            self._check(name, offset, mask,
+                        [(labels[1], 1), (labels[0], 0)])
+
+    def test_wires_dg_id(self):
+        self._check('wires.dg_id', 0xCECE, 0x7F,
+                    [('DGID99', 99), ('DGID07', 7), ('AUTO', 0)])
