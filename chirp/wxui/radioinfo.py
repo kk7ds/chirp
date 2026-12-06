@@ -63,8 +63,8 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
             p = wx.propgrid.StringProperty(
                 key, key,
                 value=str(value))
-            p.Enable(False)
             pg.Append(p)
+            pg.SetPropertyReadOnly(p, True)
 
         pg.Sort()
 
@@ -82,12 +82,12 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
 
         p = wx.propgrid.StringProperty('class', 'class',
                                        rclass.__name__)
-        p.Enable(False)
         pg.Append(p)
+        pg.SetPropertyReadOnly(p, True)
         p = wx.propgrid.StringProperty('module', 'module',
                                        rclass.__module__)
-        p.Enable(False)
         pg.Append(p)
+        pg.SetPropertyReadOnly(p, True)
         pg.Sort()
 
     def _add_vendor(self):
@@ -115,8 +115,8 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
             p = wx.propgrid.StringProperty(
                 key, key,
                 value=str(value))
-            p.Enable(False)
             pg.Append(p)
+            pg.SetPropertyReadOnly(p, True)
 
         pg.Sort()
 
@@ -137,7 +137,7 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
             if key in exclude:
                 continue
             p = wx.propgrid.StringProperty(key, key, value=str(value))
-            p.Enable(False)
             pg.Append(p)
+            pg.SetPropertyReadOnly(p, True)
 
         pg.Sort()
