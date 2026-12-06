@@ -13,6 +13,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import itertools
+
 import wx
 import wx.propgrid
 
@@ -38,6 +40,11 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
 
         self._radio = radio
         self._features = radio.get_features()
+        self._hash_properties = {}
+        self._hash_grid = None
+        self._hash_font = None
+        self._hash_bold_font = None
+        self._hash_baseline = {}
 
         sizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(sizer)
@@ -49,6 +56,7 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
         self._add_vendor()
         self._add_metadata()
         self._add_driver()
+        self._add_memobj_hashes()
 
     def _add_features_group(self):
         pg = wx.propgrid.PropertyGrid(
@@ -89,6 +97,70 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
         pg.Append(p)
         pg.SetPropertyReadOnly(p, True)
         pg.Sort()
+
+    def _add_memobj_hashes(self):
+        memobj = getattr(self._radio, '_memobj', None)
+        if memobj is None:
+            return
+
+        pg = wx.propgrid.PropertyGrid(
+            self, style=wx.propgrid.PG_SPLITTER_AUTO_CENTER)
+        _enable_scrolling(pg)
+        accessibility.enable_propgrid_a11y(
+            pg, _('Radio Info: Memory Hashes'))
+        self._group_control.AddPage(pg, _('Memory Hashes'))
+        self._hash_grid = pg
+        self._hash_font = wx.Font(
+            pg.GetFont().GetPointSize(), wx.FONTFAMILY_TELETYPE,
+            wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL)
+        self._hash_bold_font = wx.Font(
+            pg.GetFont().GetPointSize(), wx.FONTFAMILY_TELETYPE,
+            wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD)
+
+        self._update_memobj_hashes(reset_baseline=True)
+
+    def _update_memobj_hashes(self, reset_baseline=False):
+        if self._hash_grid is None:
+            return
+
+        memobj = getattr(self._radio, '_memobj', None)
+        if memobj is None:
+            return
+
+        all_items = itertools.chain(memobj.items(),
+                                    [('entire_image', memobj)])
+        hashes = {}
+        for key, value in all_items:
+            hash_value = getattr(value, 'hash', None)
+            if hash_value is not None:
+                hashes[key] = str(hash_value)
+
+        if reset_baseline:
+            self._hash_baseline = hashes.copy()
+
+        for key, hash_value in hashes.items():
+            changed = hash_value != self._hash_baseline.get(key)
+            prop = self._hash_properties.get(key)
+            if prop is None:
+                prop = wx.propgrid.StringProperty(
+                    key, key, value=hash_value)
+                self._hash_grid.Append(prop)
+                self._hash_grid.SetPropertyReadOnly(prop, True)
+                self._hash_properties[key] = prop
+            else:
+                self._hash_grid.SetPropertyValue(prop, hash_value)
+
+            prop.SetModifiedStatus(changed)
+            font = self._hash_bold_font if changed else self._hash_font
+            prop.GetCell(1).SetFont(font)
+
+        self._hash_grid.Refresh()
+
+    def refresh(self):
+        self._update_memobj_hashes()
+
+    def saved(self):
+        self._update_memobj_hashes(reset_baseline=True)
 
     def _add_vendor(self):
         # This should really be an interface on the radio, but there
