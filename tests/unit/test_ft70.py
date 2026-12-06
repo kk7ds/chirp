@@ -233,3 +233,46 @@ class TestFT70Minor(base.RadioTest):
         self.assertEqual('XYZ', bank.get_name())
         self.assertEqual([0xFF] * 10, [int(x) for x in _bank.unknown1])
         self.assertEqual([0, 0], [int(x) for x in _bank.unknown])
+
+
+class TestFT70Settings(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, value):
+        before = self.radio.get_mmap().get_packed()
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_value(value)
+        self.radio.set_settings(settings)
+        after = self.radio.get_mmap().get_packed()
+        return {i: (before[i], after[i])
+                for i in range(len(after)) if before[i] != after[i]}
+
+    def test_ams_tx_mode(self):
+        # Values of the radio: 0 TX AUT, 1 TX MAN, 2 TX FM, 3 TX DIG
+        for label, value in (('TX DIGITAL', 3), ('TX FM', 2),
+                             ('TX Auto', 0)):
+            self._set('digital_settings.ams_tx_mode', label)
+            data = self.radio.get_mmap().get_packed()
+            self.assertEqual(value, data[0xCF7C] & 0x03)
+        self.radio._memobj.digital_settings.ams_tx_mode = 3
+        setting = find_setting(self.radio.get_settings(),
+                               'digital_settings.ams_tx_mode')
+        self.assertEqual('TX DIGITAL', str(setting.value))
+
+    def test_rx_save_values(self):
+        setting = find_setting(self.radio.get_settings(),
+                               'scan_settings.rx_save')
+        options = setting.value.get_options()
+        # 38 values in the radio, 60 s the last one
+        self.assertEqual(38, len(options))
+        self.assertEqual('10.0s', options[27])
+        self.assertEqual('60s', options[37])
+
+    def test_gm_interval_bits(self):
+        self.radio._memobj.scan_settings.unknown9_6 = 3
+        changed = self._set('scan_settings.gm_interval', 'OFF')
+        for before, after in changed.values():
+            self.assertEqual(before & 0xCF, after & 0xCF)
+        data = self.radio.get_mmap().get_packed()
+        self.assertEqual(0xC0, data[0x04EB] & 0xC0)
+        self.assertEqual(2, data[0x04EB] >> 4 & 3)
