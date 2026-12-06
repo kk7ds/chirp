@@ -127,3 +127,48 @@ class TestFT70Banks(base.RadioTest):
         self.radio._fix_bank_offsets()
         self.assertEqual(0, self._offset())
         self.assertEqual(0xFFFF, int(self.obj.bank_used[4].in_use))
+
+
+class TestFT70Tones(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+    NUMBER = 10
+
+    def setUp(self):
+        super().setUp()
+        mem = chirp_common.Memory()
+        mem.number = self.NUMBER
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        self._mem = self.radio._memobj.memory[self.NUMBER - 1]
+
+    def _read(self, raw):
+        self._mem.tone_mode = raw
+        return self.radio.get_memory(self.NUMBER)
+
+    def test_all_squelch_types_read(self):
+        expected = {0: ('', None), 1: ('Tone', None), 2: ('TSQL', None),
+                    3: ('DTCS', None), 4: ('TSQL-R', None),
+                    5: ('', None), 6: ('', None), 7: ('', None),
+                    8: ('', None), 9: ('Cross', 'DTCS->'),
+                    10: ('Cross', 'Tone->DTCS'),
+                    11: ('Cross', 'DTCS->Tone')}
+        for raw, (tmode, cross_mode) in expected.items():
+            mem = self._read(raw)
+            self.assertEqual(tmode, mem.tmode, 'type %i' % raw)
+            if cross_mode:
+                self.assertEqual(cross_mode, mem.cross_mode)
+
+    def test_squelch_types_written(self):
+        for raw in (0, 1, 2, 3, 4, 9, 10, 11):
+            mem = self._read(raw)
+            self._mem.tone_mode = 0 if raw else 1
+            self.radio.set_memory(mem)
+            self.assertEqual(raw, int(self._mem.tone_mode))
+
+    def test_unknown_squelch_type_kept(self):
+        mem = self._read(7)
+        self.radio.set_memory(mem)
+        self.assertEqual(7, int(self._mem.tone_mode))
+        mem.tmode = 'TSQL'
+        self.radio.set_memory(mem)
+        self.assertEqual(2, int(self._mem.tone_mode))

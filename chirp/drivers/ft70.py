@@ -358,7 +358,10 @@ MEM_CHECKSUM_FORMAT = """
     u8 checksum;
     """
 
-TMODES = ["", "Tone", "TSQL", "DTCS"]
+# Squelch types of the radio; None for JR FRQ, PR FRQ, PAGER and an unused
+# value, which CHIRP cannot represent
+TMODES = ["", "Tone", "TSQL", "DTCS", "TSQL-R", None, None, None, None,
+          "DTCS->", "Tone->DTCS", "DTCS->Tone"]
 DUPLEX = ["", "-", "+", "split"]
 
 MODES = ["FM", "AM", "NFM"]
@@ -611,7 +614,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rf = chirp_common.RadioFeatures()
         rf.has_dtcs_polarity = False
         rf.valid_modes = list(MODES)
-        rf.valid_tmodes = list(TMODES)
+        rf.valid_tmodes = [x for x in TMODES
+                           if x is not None and '->' not in x] + ['Cross']
+        rf.valid_cross_modes = [x for x in TMODES if x and '->' in x]
         rf.valid_duplexes = list(DUPLEX)
         rf.valid_tuning_steps = [x for x in STEPS if x]
         rf.valid_bands = [(500000, 999900000)]
@@ -714,10 +719,29 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         return MODES.index(mode)
 
     def _get_tmode(self, mem, _mem):
-        mem.tmode = TMODES[_mem.tone_mode]
+        try:
+            tmode = TMODES[_mem.tone_mode]
+        except IndexError:
+            tmode = None
+        if tmode is None:
+            LOG.debug('Memory %i has squelch type %i, shown as none',
+                      mem.number, _mem.tone_mode)
+            mem.tmode = ''
+        elif '->' in tmode:
+            mem.tmode = 'Cross'
+            mem.cross_mode = tmode
+        else:
+            mem.tmode = tmode
 
     def _set_tmode(self, _mem, mem):
-        _mem.tone_mode = TMODES.index(mem.tmode)
+        if mem.tmode == 'Cross':
+            _mem.tone_mode = TMODES.index(mem.cross_mode)
+        elif mem.tmode == '' and _mem.tone_mode < len(TMODES) and \
+                TMODES[_mem.tone_mode] is None:
+            # Read as none: keep the squelch type that CHIRP cannot show
+            pass
+        else:
+            _mem.tone_mode = TMODES.index(mem.tmode)
 
     def _set_mode(self, _mem, mem):
         _mem.deviation = mem.mode == 'NFM'
