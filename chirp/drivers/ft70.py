@@ -22,6 +22,7 @@ from chirp import errors
 from chirp import memmap
 from chirp.settings import RadioSettingGroup, RadioSetting, RadioSettings, \
     RadioSettingValueString, RadioSettingValueList, \
+    RadioSettingValueMap, \
     InvalidValueError
 from chirp import util
 
@@ -161,7 +162,8 @@ MEM_SETTINGS_FORMAT = """
     password:1,                         // Placeholder location
     home_rev:1,                         // 26 HOME/REV   Select the function of the [HOME/REV] key.
     moni:1;                             // 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
-    u8 gm_interval:4,       // 30       // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
+    u8 unknown9_6:2,
+    gm_interval:2,          // 30       // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
     unknown10:4;
     u8 unknown11;
     u8 unknown12:1,
@@ -525,7 +527,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     _BEEP_SELECT = ("Off", "Key+Scan", "Key")
     _OPENING_MESSAGE = ("Off", "DC", "Message")
     _MIC_GAIN = ("Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7", "Level 8", "Level 9")
-    _AMS_TX_MODE = ("TX Auto", "TX DIGITAL", "TX FM")
+    # The radio has TX AUT, TX MAN, TX FM, TX DIG; its menu skips TX MAN
+    _AMS_TX_MODE = [("TX Auto", 0), ("TX FM", 2), ("TX DIGITAL", 3)]
     _VW_MODE = ("On", "Off")
     _DIG_POP_UP = ("Off", "2sec", "4sec", "6sec", "8sec", "10sec", "20sec", "30sec", "60sec", "Continuous")
     _STANDBY_BEEP = ("On", "Off")
@@ -554,7 +557,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     _SET_MODE = ("Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7")
     _RX_SAVE = ("OFF", "0.2s", ".3s", ".4s", ".5s", ".6s", ".7s", ".8s", ".9s", "1.0s", "1.5s",
                 "2.0s", "2.5s", "3.0s", "3.5s", "4.0s", "4.5s", "5.0s", "5.5s", "6.0s", "6.5s", "7.0s",
-                "7.5s", "8.0s", "8.5s", "9.0s", "10.0s", "15s", "20s", "25s", "30s", "35s", "40s", "45s", "50s", "55s",
+                "7.5s", "8.0s", "8.5s", "9.0s", "9.5s", "10.0s", "15s", "20s", "25s", "30s", "35s", "40s", "45s", "50s", "55s",
                 "60s")
     _VFO_MODE = ("ALL", "BAND")
     _VFO_SCAN_MODE = ("BAND", "ALL")
@@ -816,7 +819,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
     @classmethod
     def _wipe_memory(cls, mem):
-        mem.set_raw("\x00" * (mem.size() // 8))
+        mem.set_raw(b"\x00" * (mem.size() // 8))
         mem.unknown1 = 0x05
 
     def get_bank_model(self):
@@ -1063,9 +1066,11 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         # Short Press AMS button AMS TX Mode
 
         digital_settings = self._memobj.digital_settings
-        val = RadioSettingValueList(
-            self._AMS_TX_MODE,
-            current_index=digital_settings.ams_tx_mode)
+        ams_tx_modes = list(self._AMS_TX_MODE)
+        if digital_settings.ams_tx_mode == 1:
+            ams_tx_modes.append(("TX Manual", 1))
+        val = RadioSettingValueMap(ams_tx_modes,
+                                   int(digital_settings.ams_tx_mode))
         rs = RadioSetting("digital_settings.ams_tx_mode", "AMS TX Mode", val)
         menu.append(rs)
 
