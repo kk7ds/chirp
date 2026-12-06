@@ -235,6 +235,29 @@ class TestFT70Minor(base.RadioTest):
         self.assertEqual([0, 0], [int(x) for x in _bank.unknown])
 
 
+class TestFT70Hidden(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, value):
+        before = self.radio.get_mmap().get_packed()
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_value(value)
+        self.radio.set_settings(settings)
+        after = self.radio.get_mmap().get_packed()
+        return [(i, before[i] ^ after[i])
+                for i in range(len(after)) if before[i] != after[i]]
+
+    def test_timed_vol(self):
+        self.assertFalse(self.radio.get_mmap().get_packed()[0x04EC] & 0x80)
+        self.assertEqual([(0x04EC, 0x80)],
+                         self._set('scan_settings.timed_vol', True))
+
+    def test_memory_protect(self):
+        self.assertFalse(self.radio.get_mmap().get_packed()[0x04EB] & 0x04)
+        self.assertEqual([(0x04EB, 0x04)],
+                         self._set('scan_settings.memory_protect', True))
+
+
 class TestFT70Settings(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FT-70D'
 
