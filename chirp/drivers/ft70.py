@@ -189,10 +189,19 @@ MEM_SETTINGS_FORMAT = """
     u8 prog_key2;           // P2 Set Mode Items to the Programmable Key
     } scan_settings;
 
+    // For each bank, the byte offset in bank_members of the member that
+    // the radio shows first, or 0xFFFF if the bank has no members. The
+    // radio skips a bank whose offset is 0xFFFF or points to a free slot.
+    // The first table belongs to VFO A, the second one to VFO B.
     #seekto 0x54a;
     struct {
     u16 in_use;
     } bank_used[24];
+
+    #seekto 0x592;
+    struct {
+    u16 in_use;
+    } bank_used_b[24];
 
     #seekto 0x064b;
     struct {
@@ -205,17 +214,6 @@ MEM_SETTINGS_FORMAT = """
     unknown7:1,
     unknown8:1;
     } scan_settings_1;
-
-    struct bank_aux {
-      u8 unknown1;
-      u8 max_bank;
-      u8 unknown2;
-      u8 unknown3;
-    };
-    #seekto 0x654;
-    struct bank_aux bank_aux1;
-    #seekto 0x6D4;
-    struct bank_aux bank_aux2;
 
     #seekto 0x06B6;
     struct {
@@ -418,63 +416,63 @@ class FT70BankModel(chirp_common.BankModel):
     def get_mappings(self):
         return self._bank_mappings
 
+    @staticmethod
+    def _is_memory(slot):
+        # Bits 11-14 of a slot hold a type, 0 for the memory channels;
+        # the other types belong to the radio's preset banks.
+        return slot != 0xFFFF and slot & 0x7800 == 0
+
     def _channel_numbers_in_bank(self, bank):
+        # The radio walks all 100 slots, whatever the bank offset says
+        _members = self._radio._memobj.bank_members[bank.index]
+        return set([int(ch) + 1 for ch in _members.channel
+                    if self._is_memory(int(ch))])
+
+    @staticmethod
+    def _fix_bank_offset(offset, slots):
+        """Return @offset if it points to a used slot, else the offset of
+        the first used slot, or 0xFFFF if there is none"""
+        offset = int(offset.in_use)
+        if offset != 0xFFFF and offset // 2 < len(slots) and \
+                slots[offset // 2] != 0xFFFF:
+            return offset
+        for index, slot in enumerate(slots):
+            if slot != 0xFFFF:
+                return index * 2
+        return 0xFFFF
+
+    def _update_bank_offsets(self, bank):
+        _members = self._radio._memobj.bank_members[bank.index]
+        slots = [int(ch) for ch in _members.channel]
         _bank_used = self._radio._memobj.bank_used[bank.index]
-        if _bank_used.in_use == 0xFFFF:
-            return set()
-
-        _members = self._radio._memobj.bank_members[bank.index]
-        return set([int(ch) + 1 for ch in _members.channel if ch != 0xFFFF])
-
-    def _update_bank_with_channel_numbers(self, bank, channels_in_bank):
-        _members = self._radio._memobj.bank_members[bank.index]
-        if len(channels_in_bank) > len(_members.channel):
-            raise Exception("Too many entries in bank %d" % bank.index)
-
-        empty = 0
-        for index, channel_number in enumerate(sorted(channels_in_bank)):
-            _members.channel[index] = channel_number - 1
-            empty = index + 1
-        for index in range(empty, len(_members.channel)):
-            _members.channel[index] = 0xFFFF
-
-        max_bank = -1
-        for index, bank in enumerate(self._radio._memobj.bank_used):
-            if int(bank.in_use) != 0xFFFF:
-                max_bank = max(max_bank, index)
-        LOG.debug('Determined max bank to be %i', max_bank)
-        if max_bank == -1:
-            self._radio._memobj.bank_aux1.fill_raw(b'\xFF')
-            self._radio._memobj.bank_aux2.fill_raw(b'\xFF')
-        else:
-            self._radio._memobj.bank_aux1.fill_raw(b'\x00')
-            self._radio._memobj.bank_aux2.fill_raw(b'\x00')
-            self._radio._memobj.bank_aux1.max_bank = max_bank
-            self._radio._memobj.bank_aux2.max_bank = max_bank
+        _bank_used.in_use = self._fix_bank_offset(_bank_used, slots)
+        # The radio itself adds members only through the VFO A table, so
+        # leave a bank out of VFO B, but do not leave it on a free slot
+        _bank_used_b = self._radio._memobj.bank_used_b[bank.index]
+        if int(_bank_used_b.in_use) != 0xFFFF:
+            _bank_used_b.in_use = self._fix_bank_offset(_bank_used_b, slots)
 
     def add_memory_to_mapping(self, memory, bank):
-        channels_in_bank = self._channel_numbers_in_bank(bank)
-        channels_in_bank.add(memory.number)
-
-        _bank_used = self._radio._memobj.bank_used[bank.index]
-        _bank_used.in_use = 0x06
-        self._update_bank_with_channel_numbers(bank, channels_in_bank)
-        # ~0x655 changes? Highest zero-origin bank used?
-        # First bank used 0x654-0x657 goes FF -> 00
-        # Also change 0x6d5 to match?
+        if memory.number in self._channel_numbers_in_bank(bank):
+            return
+        _members = self._radio._memobj.bank_members[bank.index]
+        for index, slot in enumerate(_members.channel):
+            if slot == 0xFFFF:
+                _members.channel[index] = memory.number - 1
+                break
+        else:
+            raise Exception("Too many entries in bank %d" % bank.index)
+        self._update_bank_offsets(bank)
 
     def remove_memory_from_mapping(self, memory, bank):
-        channels_in_bank = self._channel_numbers_in_bank(bank)
-        try:
-            channels_in_bank.remove(memory.number)
-        except KeyError:
+        if memory.number not in self._channel_numbers_in_bank(bank):
             raise Exception("Memory %i is not in bank %s. Cannot remove" %
                             (memory.number, bank))
-
-        if not channels_in_bank:
-            _bank_used = self._radio._memobj.bank_used[bank.index]
-            _bank_used.in_use = 0xFFFF
-        self._update_bank_with_channel_numbers(bank, channels_in_bank)
+        _members = self._radio._memobj.bank_members[bank.index]
+        for index, slot in enumerate(_members.channel):
+            if self._is_memory(int(slot)) and int(slot) + 1 == memory.number:
+                _members.channel[index] = 0xFFFF
+        self._update_bank_offsets(bank)
 
     def get_mapping_memories(self, bank):
         memories = []
@@ -596,6 +594,18 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                       MEM_SETTINGS_FORMAT_HI + MEM_CHECKSUM_FORMAT)
 
         self._memobj = bitwise.parse(mem_format % self._mem_params, self._mmap)
+
+    def _fix_bank_offsets(self):
+        bm = self.get_bank_model()
+        for bank in bm.get_mappings():
+            bm._update_bank_offsets(bank)
+
+    def sync_out(self):
+        # Older versions of CHIRP left the bank offsets on free slots,
+        # and the radio skips those banks: fix them before upload
+        if self._memobj is not None:
+            self._fix_bank_offsets()
+        super().sync_out()
 
     def get_features(self):
         rf = chirp_common.RadioFeatures()
