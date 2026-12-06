@@ -319,7 +319,7 @@ MEM_FORMAT = """
     #seekto 0x2D4A;
     struct {                            // 32 Bytes per memory entry
     u8 display_tag:1,                   // 0 Display Freq, 1 Display Name
-    unknown0:1,                         // Step chosen by hand
+    step_manual:1,                      // Step chosen by hand
     deviation:1,                        // 0 Full deviation (Wide), 1 Half deviation (Narrow)
     clock_shift:1,                      // 0 None, 1 CPU clock shifted
     unknown1:4;                                                                         // 1
@@ -338,17 +338,17 @@ MEM_FORMAT = """
     tone:6;                             // Works                                       // 1
     u8 unknown6:1,
     dcs:7;                              // Works                                        // 1
-    u8 unknown9;
+    u8 dcs_inv:3,                       // RXNTXN .. RXBTXR
+    pr_freq:5;                          // PR FRQ: 300 Hz + 100 Hz * n
     u8 ams_mode:2,                      // AMS current mode: DN, VW, FM, AM
     unknown8_3:1,
     unknown8_4:1,
-    smeter:4;
+    rf_squelch:4;                       // RF SQL: OFF, S1-S9
     u8 unknown10:2,
        att:1,
        auto_step:1,
        auto_mode:1,
-       unknown11:2,
-       bell:1;
+       bell:3;                          // 0 OFF, 1 ON
     } memory[%d];                        // DN, VW, FM, AM
                                         // AMS DN, AMS VW, AMS FM
     """
@@ -384,8 +384,11 @@ MODES = ["FM", "NFM", "AM", "DN"]
 DIGMODE_ANALOG, DIGMODE_AMS, DIGMODE_DN, DIGMODE_VW = range(4)
 AMS_DN, AMS_VW, AMS_FM, AMS_AM = range(4)
 
-STEPS = [5, 6.25, 0, 10, 12.5, 15, 20, 25, 50, 100]  # 0 = auto?
-RFSQUELCH = ["OFF", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
+STEPS = [5, 6.25, 8.33, 10, 12.5, 15, 20, 25, 50, 100]
+RFSQUELCH = ["OFF", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"]
+DCS_INV = ["RXNTXN", "RXRTXN", "RXBTXN", "RXNTXR", "RXRTXR", "RXBTXR"]
+PR_FREQS = ["%d Hz" % (300 + 100 * x) for x in range(28)]
+CLOCK_SHIFT = ["A", "B"]
 
 SKIPS = ["", "S", "P"]
 FT70_DTMF_CHARS = list("0123456789ABCDEF-")
@@ -711,6 +714,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         if mem.duplex == "split":
             mem.offset = chirp_common.fix_rounded_step(mem.offset)
         self._get_mode(mem, _mem)
+        self._get_mem_extra(mem, _mem)
         mem.dtcs = chirp_common.DTCS_CODES[_mem.dcs]
         mem.tuning_step = STEPS[_mem.tune_step]
         mem.power = self._decode_power_level(_mem)
@@ -765,6 +769,37 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                           RadioSettingValueBoolean(current == AMS_VW))
         rs.set_doc('With mode DN, use the full-rate digital voice mode (VW)')
         mem.extra.append(rs)
+
+    def _get_mem_extra(self, mem, _mem):
+        def lista(name, label, options, value):
+            if value < len(options):
+                rs = RadioSetting(name, label, RadioSettingValueList(
+                    options, current_index=value))
+                mem.extra.append(rs)
+
+        lista('rf_squelch', 'RF Squelch', RFSQUELCH, int(_mem.rf_squelch))
+        lista('dcs_inv', 'DCS Inversion', DCS_INV, int(_mem.dcs_inv))
+        lista('pr_freq', 'PR Frequency', PR_FREQS, int(_mem.pr_freq))
+        lista('clock_shift', 'Clock Shift', CLOCK_SHIFT,
+              int(_mem.clock_shift))
+        for name, label in (('att', 'Attenuator'),
+                            ('auto_mode', 'RX Mode Auto'),
+                            ('auto_step', 'Auto Step')):
+            mem.extra.append(RadioSetting(name, label, RadioSettingValueBoolean(
+                bool(getattr(_mem, name)))))
+        if int(_mem.bell) < 2:
+            # Other values are not set by the radio menu: keep them
+            mem.extra.append(RadioSetting('bell', 'Bell',
+                                          RadioSettingValueBoolean(
+                                              bool(_mem.bell))))
+
+    def _set_mem_extra(self, mem, _mem):
+        for name in ('rf_squelch', 'dcs_inv', 'pr_freq', 'clock_shift',
+                     'att', 'auto_mode', 'bell'):
+            try:
+                setattr(_mem, name, int(mem.extra[name].value))
+            except (KeyError, TypeError):
+                pass
 
     @staticmethod
     def _get_extra(mem, name):
@@ -857,8 +892,16 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         self._set_tmode(_mem, mem)
         _mem.duplex = DUPLEX.index(mem.duplex)
         self._set_mode(_mem, mem)
+        self._set_mem_extra(mem, _mem)
         _mem.dcs = chirp_common.DTCS_CODES.index(mem.dtcs)
-        _mem.tune_step = STEPS.index(mem.tuning_step)
+        tune_step = STEPS.index(mem.tuning_step)
+        auto_step = self._get_extra(mem, 'auto_step') if mem.extra \
+            else bool(_mem.auto_step)
+        if tune_step != _mem.tune_step or auto_step != _mem.auto_step:
+            # As the radio's STEP editor: the step is now chosen by hand
+            _mem.tune_step = tune_step
+            _mem.auto_step = auto_step
+            _mem.step_manual = 1
 
         if mem.power:
             _mem.power = self._encode_power_level(mem)
@@ -883,6 +926,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     def _wipe_memory(cls, mem):
         mem.set_raw(b"\x00" * (mem.size() // 8))
         mem.unknown1 = 0x05
+        mem.pr_freq = 13                # 1600 Hz, as in a new memory
 
     def get_bank_model(self):
         return FT70BankModel(self)
