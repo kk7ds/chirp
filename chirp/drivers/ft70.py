@@ -105,7 +105,8 @@ MEM_SETTINGS_FORMAT = """
     apo:5;                  // 02 APO       Set the length of time until the transceiver turns off automatically.
     u8 unknown4:6,
     gm_ring:2;              // 24 GM RNG    Select the beep option while receiving digital GM info. OFF/IN RNG/ALWAYS
-    u8 temp_cf;             // Placeholder as not found
+    u8 unknown5:3,
+    bell_rings:5;           // 08 BELL      Number of bell rings. 1 T - 20 T / CONT
     } first_settings;
 
     //#seekto 0x04c0;
@@ -140,13 +141,13 @@ MEM_SETTINGS_FORMAT = """
     u8 vfo_mode:1,                      // 60 VFO.MOD   Set freq setting range in the VFO mode by DIAL knob. ALL / BAND
     unknown7:1,
     scan_lamp:1,                        // 51 SCN.LMP   Set the scan lamp ON or OFF when scanning stops On/Off
-    unknown8:1,
+    ts_speed:1,                         // 58 TS SPD    Tone search speed. FAST / SLOW
     ars:1,                              // 45 RPT.ARS   Turn the ARS function on/off.
     dtmf_speed:1,                       // 20 DT SPD    Set DTMF speed
-    unknown8_1:1,
+    sql_exp:1,                          // 54 SQL.EXP   Split tone/DCS squelch. SPL.OFF / SPL.ON
     dtmf_mode:1;                        // DTMF Mode set from front panel
     u8 unknown8_0:1,
-    unknown8_2:1,
+    ts_mute:1,                          // 57 TS MUT    Mute audio during tone search. OFF / ON
     unknown8_3:1,
     bclo:1,                             // 03 BCLO      Turns the busy channel lockout function on/off.
     beep_edge:1,                        // 06 BEP.Edg   Sets the beep sound ON or OFF when a band edge is encountered.
@@ -165,15 +166,18 @@ MEM_SETTINGS_FORMAT = """
     gm_interval:2,          // 30       // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
     unknown10:1,
     memory_protect:1,                   // Not in the menu: no memory can be stored
-    unknown10_2:2;
+    unknown10_2:1,
+    mw_mode:1;                          // 34 MW MD     Channel offered when storing a memory. LOWER / NEXT
     u8 timed_vol:1,                     // Not in the menu: VOL stays active for 3 s
-    unknown11:7;
+    unknown11:2,
+    wx_alert:1,                         // 61 WX ALT    Weather alert (USA version). OFF / ON
+    unknown11_2:4;
     u8 unknown12:1,
     unknown12_2:1,
     unknown12_3:1,
     unknown12_4:1,
     home_vfo:1,                         // 27 HOME->VFO  Turn transfer VFO to the Home channel ON or OFF.
-    unknown12_6:1,
+    pager_answer_back:1,                // 37 PAG.ABK   Pager answer back. OFF / ON
     unknown12_7:1,
     dw_rt:1;                // 32       // 23 DW RVT Turn "Priority Channel Revert" feature ON or OFF during Dual Rx.
     u8 unknown33;
@@ -350,6 +354,12 @@ MEM_FORMAT = """
     """
 
 MEM_CALLSIGN_FORMAT = """
+    #seekto 0x0cece;
+    struct {
+    u8 unknown:1,
+    dg_id:7;                        // 63 W-DGID    WIRES-X DG-ID. AUTO / DGID01 - DGID99
+    } wires;
+
 #seekto 0x0ced0;
     struct {
     char callsign[10];              // 63 MYCALL    Set the call sign. (up to 10 characters)
@@ -574,6 +584,11 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     _DG_ID = ["%d" % x for x in range(0, 100)]
     _GM_RING = ("OFF", "IN RING", "AlWAYS")
     _GM_INTERVAL = ("LONG", "NORMAL", "OFF")
+    _BELL_RINGS = [("%d T" % x, x) for x in range(1, 21)] + [("CONT", 21)]
+    _SQL_EXP = ("SPL.OFF", "SPL.ON")
+    _TS_SPEED = ("FAST", "SLOW")
+    _MW_MODE = ("LOWER", "NEXT")
+    _WIRES_DG_ID = ["AUTO"] + ["DGID%02d" % x for x in range(1, 100)]
 
     _MYCALL_CHR_SET = list(string.ascii_uppercase) + list(string.digits) + ['-', '/']
 
@@ -989,6 +1004,19 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs = RadioSetting("scan_settings.beep_edge", "Beep Band Edge", val)
         menu.append(rs)
 
+        # 08 BELL   Number of bell rings. 1 T - 20 T / CONT
+        # The menu never stores 0 here: the bell is turned off in the
+        # memory or VFO (memory setting "Bell").
+
+        bell_rings = list(self._BELL_RINGS)
+        if first_settings.bell_rings == 0:
+            bell_rings.insert(0, ("Off", 0))
+        val = RadioSettingValueMap(bell_rings, int(first_settings.bell_rings))
+        rs = RadioSetting("first_settings.bell_rings", "Bell Rings", val)
+        rs.set_doc("Number of rings when the bell sounds. The bell itself "
+                   "is turned on in each memory (memory setting Bell).")
+        menu.append(rs)
+
         # 10 Bsy.LED    Turn the MODE/STATUS Indicator ON or OFF while receiving signals.
 
         val = RadioSettingValueList(
@@ -1048,6 +1076,25 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs = RadioSetting("scan_settings.moni", "MONI/T-CALL", val)
         menu.append(rs)
 
+        # 34 MW MD  Channel offered when storing a memory. LOWER / NEXT
+
+        val = RadioSettingValueList(
+            self._MW_MODE,
+            current_index=scan_settings.mw_mode)
+        rs = RadioSetting("scan_settings.mw_mode", "Memory Write Mode", val)
+        rs.set_doc("LOWER: the lowest free memory. NEXT: the memory after "
+                   "the last one written.")
+        menu.append(rs)
+
+        # 37 PAG.ABK    Pager answer back. OFF / ON
+
+        val = RadioSettingValueList(
+            self._OFF_ON,
+            current_index=scan_settings.pager_answer_back)
+        rs = RadioSetting("scan_settings.pager_answer_back",
+                          "Pager Answer Back", val)
+        menu.append(rs)
+
         # 42 PTT.DLY    Set the PTT delay time. OFF / 20 ms / 50 ms / 100 ms / 200 ms
 
         val = RadioSettingValueList(
@@ -1064,6 +1111,32 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs = RadioSetting("scan_settings.ars", "ARS", val)
         menu.append(rs)
 
+        # 54 SQL.EXP    Split tone/DCS squelch. SPL.OFF / SPL.ON
+
+        val = RadioSettingValueList(
+            self._SQL_EXP,
+            current_index=scan_settings.sql_exp)
+        rs = RadioSetting("scan_settings.sql_exp", "Squelch Expansion", val)
+        rs.set_doc("SPL.ON: tone and DCS squelch can be set separately for "
+                   "receive and transmit.")
+        menu.append(rs)
+
+        # 57 TS MUT     Mute audio during tone search. OFF / ON
+
+        val = RadioSettingValueList(
+            self._OFF_ON,
+            current_index=scan_settings.ts_mute)
+        rs = RadioSetting("scan_settings.ts_mute", "Tone Search Mute", val)
+        menu.append(rs)
+
+        # 58 TS SPD     Tone search speed. FAST / SLOW
+
+        val = RadioSettingValueList(
+            self._TS_SPEED,
+            current_index=scan_settings.ts_speed)
+        rs = RadioSetting("scan_settings.ts_speed", "Tone Search Speed", val)
+        menu.append(rs)
+
         # 48 RX.SAVE    Set the battery save time. OFF / 0.2 s - 60.0 s
 
         val = RadioSettingValueList(
@@ -1078,6 +1151,15 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._VFO_MODE,
             current_index=scan_settings.vfo_mode)
         rs = RadioSetting("scan_settings.vfo_mode", "VFO MODE", val)
+        menu.append(rs)
+
+        # 61 WX ALT     Weather alert. OFF / ON (USA version)
+
+        val = RadioSettingValueList(
+            self._OFF_ON,
+            current_index=scan_settings.wx_alert)
+        rs = RadioSetting("scan_settings.wx_alert", "Weather Alert", val)
+        rs.set_doc("In the radio menu of the USA version only.")
         menu.append(rs)
 
         # 56 TOT        Set the timeout timer.
@@ -1162,6 +1244,14 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._DG_ID,
             current_index=digital_settings.rx_dg_id)
         rs = RadioSetting("digital_settings.rx_dg_id", "RX DG-ID", val)
+        menu.append(rs)
+
+        # 63 W-DGID     WIRES-X DG-ID. AUTO / DGID01 - DGID99
+
+        val = RadioSettingValueList(
+            self._WIRES_DG_ID,
+            current_index=self._memobj.wires.dg_id)
+        rs = RadioSetting("wires.dg_id", "WIRES-X DG-ID", val)
         menu.append(rs)
 
         # 15 DIG.POP    Call sign display pop up time
