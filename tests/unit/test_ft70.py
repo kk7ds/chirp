@@ -388,6 +388,58 @@ class TestFT70Settings(base.RadioTest):
         self.assertEqual(2, data[0x04EB] >> 4 & 3)
 
 
+class TestFT70MemoryExtra(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def test_memory_settings_written(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        _mem = self.radio._memobj.memory[9]
+        self.assertEqual(13, int(_mem.pr_freq))     # 1600 Hz
+        mem = self.radio.get_memory(10)
+        mem.extra['rf_squelch'].value = 'S9'
+        mem.extra['dcs_inv'].value = 'RXRTXR'
+        mem.extra['att'].value = True
+        mem.extra['bell'].value = True
+        self.radio.set_memory(mem)
+        data = self.radio.get_mmap().get_packed()
+        rec = data[0x2D4A + 9 * 32:0x2D4A + 10 * 32]
+        self.assertEqual(9, rec[0x1E] & 0x0F)
+        self.assertEqual(4, rec[0x1D] >> 5)
+        self.assertEqual(13, rec[0x1D] & 0x1F)
+        self.assertEqual(0x21, rec[0x1F] & 0x27)
+
+    def test_step_833(self):
+        self.assertIn(8.33, self.radio.get_features().valid_tuning_steps)
+
+
+class TestFT70AutoStep(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def test_auto_step(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        _mem = self.radio._memobj.memory[9]
+        _mem.step_manual = 0
+        mem = self.radio.get_memory(10)
+        self.radio.set_memory(mem)
+        self.assertEqual(0, int(_mem.step_manual))   # unchanged: kept
+        mem.extra['auto_step'].value = True
+        self.radio.set_memory(mem)
+        self.assertEqual((1, 1), (int(_mem.auto_step),
+                                  int(_mem.step_manual)))
+        mem = self.radio.get_memory(10)
+        self.assertTrue(mem.extra['auto_step'].value)
+        mem.extra['auto_step'].value = False
+        mem.tuning_step = 25
+        self.radio.set_memory(mem)
+        self.assertEqual((0, 7), (int(_mem.auto_step), int(_mem.tune_step)))
+
+
 class TestFT70MenuSettings(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FT-70D'
 
