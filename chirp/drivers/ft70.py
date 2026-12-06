@@ -762,20 +762,49 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         mem.extra = RadioSettingGroup('Extra', 'extra')
         rs = RadioSetting('ysf_ams', 'AMS',
                           RadioSettingValueBoolean(digmode == DIGMODE_AMS))
-        rs.set_doc('Automatic Mode Select: receive both digital and FM, '
-                   'starting from the mode of this memory')
+        rs.set_doc("Automatic Mode Select: receive both digital and FM, "
+                   "starting from the mode of this memory.")
         mem.extra.append(rs)
         rs = RadioSetting('ysf_vw', 'Voice Wide (VW)',
                           RadioSettingValueBoolean(current == AMS_VW))
-        rs.set_doc('With mode DN, use the full-rate digital voice mode (VW)')
+        rs.set_doc("With mode DN, use the full-rate digital voice mode (VW).")
         mem.extra.append(rs)
 
+    _MEM_EXTRA_DOCS = {
+        'rf_squelch':
+            "Open the squelch only for signals above this S-meter level. Set "
+            "mode 44 RF SQL.",
+        'dcs_inv':
+            "Polarity of the DCS code, for receive and transmit: normal (N), "
+            "reversed (R), or both on receive (B). Set mode 13 DCS.INV.",
+        'pr_freq':
+            "Tone frequency of the PR squelch type.",
+        'clock_shift':
+            "Shift the CPU clock to move an internal spurious signal off this"
+            " frequency. Set mode 11 CLK.SFT.",
+        'att':
+            "Attenuate strong signals on receive. Set mode 01 ANT.ATT.",
+        'auto_mode':
+            "Choose FM or AM by itself from the frequency. Set mode 47 RX "
+            "MOD.",
+        'auto_step':
+            "Choose the tuning step by itself from the frequency. Set mode "
+            "STEP.",
+        'bell':
+            "Ring when a call with the right tone or DCS code is received; "
+            "the number of rings is the Bell Rings setting. Set mode 08 BELL.",
+    }
+
     def _get_mem_extra(self, mem, _mem):
+        def append(name, label, value):
+            rs = RadioSetting(name, label, value)
+            rs.set_doc(self._MEM_EXTRA_DOCS[name])
+            mem.extra.append(rs)
+
         def lista(name, label, options, value):
             if value < len(options):
-                rs = RadioSetting(name, label, RadioSettingValueList(
+                append(name, label, RadioSettingValueList(
                     options, current_index=value))
-                mem.extra.append(rs)
 
         lista('rf_squelch', 'RF Squelch', RFSQUELCH, int(_mem.rf_squelch))
         lista('dcs_inv', 'DCS Inversion', DCS_INV, int(_mem.dcs_inv))
@@ -785,13 +814,11 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         for name, label in (('att', 'Attenuator'),
                             ('auto_mode', 'RX Mode Auto'),
                             ('auto_step', 'Auto Step')):
-            mem.extra.append(RadioSetting(name, label, RadioSettingValueBoolean(
-                bool(getattr(_mem, name)))))
+            append(name, label, RadioSettingValueBoolean(
+                bool(getattr(_mem, name))))
         if int(_mem.bell) < 2:
             # Other values are not set by the radio menu: keep them
-            mem.extra.append(RadioSetting('bell', 'Bell',
-                                          RadioSettingValueBoolean(
-                                              bool(_mem.bell))))
+            append('bell', 'Bell', RadioSettingValueBoolean(bool(_mem.bell)))
 
     def _set_mem_extra(self, mem, _mem):
         for name in ('rf_squelch', 'dcs_inv', 'pr_freq', 'clock_shift',
@@ -939,6 +966,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._DTMF_MODE,
             current_index=dtmf.dtmf_mode)
         rs = RadioSetting("scan_settings.dtmf_mode", "DTMF Mode", val)
+        rs.set_doc("Send the DTMF memories by hand or automatically. Not in "
+                   "the set mode.")
         menu.append(rs)
 
         val = RadioSettingValueList(
@@ -946,6 +975,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             current_index=dtmf.dtmf_delay)
         rs = RadioSetting(
             "scan_settings.dtmf_delay", "DTMF Delay", val)
+        rs.set_doc("Delay before the DTMF digits are sent. Set mode 18 DT "
+                   "DLY.")
         menu.append(rs)
 
         val = RadioSettingValueList(
@@ -953,6 +984,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             current_index=dtmf.dtmf_speed)
         rs = RadioSetting(
             "scan_settings.dtmf_speed", "DTMF Speed", val)
+        rs.set_doc("Speed of the DTMF digits. Set mode 20 DT SPD.")
         menu.append(rs)
 
         for i in range(10):
@@ -972,6 +1004,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             dtmfentry.set_charset(
                 FT70_DTMF_CHARS + list("abcdef "))  # Allow input in lowercase, space ? validation fails otherwise
             rs = RadioSetting(name, name.upper(), dtmfentry)
+            rs.set_doc("DTMF autodialer memory (up to 16 digits). Set mode 19"
+                       " DT SET.")
             rs.set_apply_callback(self.apply_dtmf, i)
             menu.append(rs)
 
@@ -985,12 +1019,16 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._LAMP_KEY,
             current_index=scan_settings.lamp)
         rs = RadioSetting("scan_settings.lamp", "Lamp", val)
+        rs.set_doc("How long the display and key lights stay on after a key "
+                   "press. Set mode 28 LAMP.")
         menu.append(rs)
 
         val = RadioSettingValueList(
             self._LCD_DIMMER,
             current_index=scan_settings.lcd_dimmer)
         rs = RadioSetting("scan_settings.lcd_dimmer", "LCD Dimmer", val)
+        rs.set_doc("Brightness of the display and key lights. Set mode 14 "
+                   "DIMMER.")
         menu.append(rs)
 
         opening_message = self._memobj.opening_message
@@ -998,6 +1036,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OPENING_MESSAGE,
             current_index=opening_message.flag)
         rs = RadioSetting("opening_message.flag", "Opening Msg Mode", val)
+        rs.set_doc("What the display shows at power on: nothing, the battery "
+                   "voltage, or a message. Set mode 36 OPN.MSG.")
         menu.append(rs)
 
         return menu
@@ -1013,6 +1053,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._APO_SELECT,
             current_index=first_settings.apo)
         rs = RadioSetting("first_settings.apo", "APO", val)
+        rs.set_doc("Turn the radio off automatically after this time without "
+                   "operation. Set mode 02 APO.")
         menu.append(rs)
 
         # 03 BCLO   Turns the busy channel lockout function on/off.
@@ -1021,6 +1063,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.bclo)
         rs = RadioSetting("scan_settings.bclo", "Busy Channel Lockout", val)
+        rs.set_doc("Do not transmit while the channel is busy. Set mode 03 "
+                   "BCLO.")
         menu.append(rs)
 
         # 04 BEEP   Sets the beep sound function.
@@ -1030,6 +1074,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._BEEP_SELECT,
             current_index=beep_settings.beep_select)
         rs = RadioSetting("beep_settings.beep_select", "Beep", val)
+        rs.set_doc("Which events sound a beep: keys and scan, keys only, or "
+                   "none. Set mode 04 BEEP.")
         menu.append(rs)
 
         # 05 BEP.LVL    Beep volume setting LEVEL1 - LEVEL4 - LEVEL7
@@ -1038,6 +1084,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._BEEP_LEVEL,
             current_index=beep_settings.beep_level)
         rs = RadioSetting("beep_settings.beep_level", "Beep Level", val)
+        rs.set_doc("Beep volume. Set mode 05 BEP.LVL.")
         menu.append(rs)
 
         # 06 BEP.Edg    Sets the beep sound ON or OFF when a band edge is encountered.
@@ -1046,6 +1093,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.beep_edge)
         rs = RadioSetting("scan_settings.beep_edge", "Beep Band Edge", val)
+        rs.set_doc("Beep when the dial reaches a band edge. Set mode 06 "
+                   "BEP.EDG.")
         menu.append(rs)
 
         # 08 BELL   Number of bell rings. 1 T - 20 T / CONT
@@ -1057,8 +1106,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             bell_rings.insert(0, ("Off", 0))
         val = RadioSettingValueMap(bell_rings, int(first_settings.bell_rings))
         rs = RadioSetting("first_settings.bell_rings", "Bell Rings", val)
-        rs.set_doc("Number of rings when the bell sounds. The bell itself "
-                   "is turned on in each memory (memory setting Bell).")
+        rs.set_doc("Number of rings when the bell sounds. The bell itself is "
+                   "turned on in each memory (memory setting Bell). Set mode "
+                   "08 BELL.")
         menu.append(rs)
 
         # 10 Bsy.LED    Turn the MODE/STATUS Indicator ON or OFF while receiving signals.
@@ -1067,6 +1117,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.busy_led)
         rs = RadioSetting("scan_settings.busy_led", "Busy LED", val)
+        rs.set_doc("Light the MODE/STATUS LED while receiving a signal. Set "
+                   "mode 10 BSY.LED.")
         menu.append(rs)
 
         # Not in the radio menu: VOL key timed instead of press and hold
@@ -1083,9 +1135,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         val = RadioSettingValueBoolean(scan_settings.memory_protect)
         rs = RadioSetting("scan_settings.memory_protect", "Memory Protect",
                           val)
-        rs.set_doc("The radio refuses to store memory channels (double "
-                   "beep). Not available in the radio menu: only an upload "
-                   "can turn it off.")
+        rs.set_doc("The radio refuses to store memory channels (double beep)."
+                   " Not available in the radio menu: only an upload can turn"
+                   " it off.")
         menu.append(rs)
 
         # 26 HOME/REV   Select the function of the [HOME/REV] key.
@@ -1094,6 +1146,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._HOME_REV,
             current_index=scan_settings.home_rev)
         rs = RadioSetting("scan_settings.home_rev", "HOME/REV", val)
+        rs.set_doc("Function of the HOME/REV key: recall the home channel, or"
+                   " reverse the repeater shift. Set mode 26 HM/RV.")
         menu.append(rs)
 
         # 27 HOME->VFO  Turn transfer VFO to the Home channel ON or OFF.
@@ -1102,6 +1156,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.home_vfo)
         rs = RadioSetting("scan_settings.home_vfo", "Home->VFO", val)
+        rs.set_doc("Copy the home channel to the VFO when you turn the dial "
+                   "on it. Set mode 27 HM-VFO.")
         menu.append(rs)
 
         # 30 LOCK       Configure the lock mode setting. KEY / DIAL / K+D / PTT / K+P / D+P / ALL
@@ -1110,6 +1166,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._LOCK,
             current_index=scan_settings.lock)
         rs = RadioSetting("scan_settings.lock", "Lock Mode", val)
+        rs.set_doc("What the lock function locks: keys, dial, PTT or a "
+                   "combination. Set mode 30 LOCK.")
         menu.append(rs)
 
         # 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
@@ -1118,6 +1176,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._MONI_TCALL,
             current_index=scan_settings.moni)
         rs = RadioSetting("scan_settings.moni", "MONI/T-CALL", val)
+        rs.set_doc("Function of the MONI/T-CALL key: open the squelch, or "
+                   "send a 1750 Hz tone burst. Set mode 32 M/T-CL.")
         menu.append(rs)
 
         # 34 MW MD  Channel offered when storing a memory. LOWER / NEXT
@@ -1126,8 +1186,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._MW_MODE,
             current_index=scan_settings.mw_mode)
         rs = RadioSetting("scan_settings.mw_mode", "Memory Write Mode", val)
-        rs.set_doc("LOWER: the lowest free memory. NEXT: the memory after "
-                   "the last one written.")
+        rs.set_doc("Memory offered when you store a channel: LOWER, the "
+                   "lowest free memory; NEXT, the memory after the last one "
+                   "written. Set mode 34 MW MOD.")
         menu.append(rs)
 
         # 37 PAG.ABK    Pager answer back. OFF / ON
@@ -1137,6 +1198,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             current_index=scan_settings.pager_answer_back)
         rs = RadioSetting("scan_settings.pager_answer_back",
                           "Pager Answer Back", val)
+        rs.set_doc("Answer back automatically when a pager call is received. "
+                   "Set mode 37 PAG.ABK.")
         menu.append(rs)
 
         # 42 PTT.DLY    Set the PTT delay time. OFF / 20 ms / 50 ms / 100 ms / 200 ms
@@ -1145,6 +1208,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._PTT_DELAY,
             current_index=scan_settings.ptt_delay)
         rs = RadioSetting("scan_settings.ptt_delay", "PTT Delay", val)
+        rs.set_doc("Delay between pressing PTT and the start of transmission."
+                   " Set mode 42 PTT.DLY.")
         menu.append(rs)
 
         # 45 RPT.ARS    Turn the ARS function on/off.
@@ -1153,6 +1218,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.ars)
         rs = RadioSetting("scan_settings.ars", "ARS", val)
+        rs.set_doc("Automatic repeater shift: set the shift by itself in the "
+                   "repeater sub-bands. Set mode 45 RPT.ARS.")
         menu.append(rs)
 
         # 54 SQL.EXP    Split tone/DCS squelch. SPL.OFF / SPL.ON
@@ -1162,7 +1229,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             current_index=scan_settings.sql_exp)
         rs = RadioSetting("scan_settings.sql_exp", "Squelch Expansion", val)
         rs.set_doc("SPL.ON: tone and DCS squelch can be set separately for "
-                   "receive and transmit.")
+                   "receive and transmit. Set mode 54 SQL.EXP.")
         menu.append(rs)
 
         # 57 TS MUT     Mute audio during tone search. OFF / ON
@@ -1171,6 +1238,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.ts_mute)
         rs = RadioSetting("scan_settings.ts_mute", "Tone Search Mute", val)
+        rs.set_doc("Mute the audio while the radio searches for the tone. Set"
+                   " mode 57 TS MUT.")
         menu.append(rs)
 
         # 58 TS SPD     Tone search speed. FAST / SLOW
@@ -1179,6 +1248,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._TS_SPEED,
             current_index=scan_settings.ts_speed)
         rs = RadioSetting("scan_settings.ts_speed", "Tone Search Speed", val)
+        rs.set_doc("Speed of the tone search. Set mode 58 TS SPD.")
         menu.append(rs)
 
         # 48 RX.SAVE    Set the battery save time. OFF / 0.2 s - 60.0 s
@@ -1187,6 +1257,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._RX_SAVE,
             current_index=scan_settings.rx_save)
         rs = RadioSetting("scan_settings.rx_save", "RX SAVE", val)
+        rs.set_doc("Battery saver: how long the receiver sleeps between "
+                   "checks for a signal. Set mode 48 RXSAVE.")
         menu.append(rs)
 
         # 60 VFO.MOD    Set the frequency setting range in the VFO mode by DIAL knob. ALL / BAND
@@ -1195,6 +1267,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._VFO_MODE,
             current_index=scan_settings.vfo_mode)
         rs = RadioSetting("scan_settings.vfo_mode", "VFO MODE", val)
+        rs.set_doc("Range of the dial in VFO mode: all frequencies, or the "
+                   "current band only. Set mode 60 VFO.MOD.")
         menu.append(rs)
 
         # 61 WX ALT     Weather alert. OFF / ON (USA version)
@@ -1203,7 +1277,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.wx_alert)
         rs = RadioSetting("scan_settings.wx_alert", "Weather Alert", val)
-        rs.set_doc("In the radio menu of the USA version only.")
+        rs.set_doc("Scan the weather alert channel. In the radio menu of the "
+                   "USA version only. Set mode 61 WX ALT.")
         menu.append(rs)
 
         # 56 TOT        Set the timeout timer.
@@ -1212,6 +1287,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._TOT_TIME,
             current_index=scan_settings.tot)
         rs = RadioSetting("scan_settings.tot", "Transmit Timeout (TOT)", val)
+        rs.set_doc("Stop transmitting after this time. Set mode 56 TOT.")
         menu.append(rs)
 
         # 31 MCGAIN     Adjust the microphone gain level
@@ -1220,6 +1296,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._MIC_GAIN,
             current_index=scan_settings.mic_gain)
         rs = RadioSetting("scan_settings.mic_gain", "Mic Gain", val)
+        rs.set_doc("Microphone gain. Set mode 31 MCGAIN.")
         menu.append(rs)
 
         # VOLUME       Adjust the volume level
@@ -1229,6 +1306,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._VOLUME,
             current_index=scan_settings_2.volume)
         rs = RadioSetting("scan_settings_2.volume", "Volume", val)
+        rs.set_doc("Audio volume of the VFO. Changed on the radio with the "
+                   "VOL key and the dial, not in the set mode.")
         rs.set_apply_callback(self.apply_volume)
         menu.append(rs)
 
@@ -1239,6 +1318,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._SQUELCH,
             current_index=squelch_settings.squelch)
         rs = RadioSetting("squelch_settings.squelch", "Squelch", val)
+        rs.set_doc("Squelch level. Changed on the radio with F and MONI, then"
+                   " the dial, not in the set mode.")
         menu.append(rs)
 
         return menu
@@ -1252,6 +1333,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
         mycallentry = RadioSettingValueString(0, 10, mycallstr, False, charset=self._MYCALL_CHR_SET)
         rs = RadioSetting('mycall.callsign', 'MYCALL', mycallentry)
+        rs.set_doc("Your call sign, sent in digital mode (up to 10 "
+                   "characters). Set mode 64 MYCALL.")
         rs.set_apply_callback(self.apply_mycall, mycall)
         menu.append(rs)
 
@@ -1264,6 +1347,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         val = RadioSettingValueMap(ams_tx_modes,
                                    int(digital_settings.ams_tx_mode))
         rs = RadioSetting("digital_settings.ams_tx_mode", "AMS TX Mode", val)
+        rs.set_doc("Transmit mode when AMS is on: follow the received signal "
+                   "(Auto), always FM, or always digital. Changed with a "
+                   "short press of the AMS key.")
         menu.append(rs)
 
         # 16 DIG VW  Turn the VW mode selection ON or OFF.
@@ -1272,6 +1358,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._VW_MODE,
             current_index=digital_settings.vw_mode)
         rs = RadioSetting("digital_settings.vw_mode", "VW Mode", val)
+        rs.set_doc("Offer the VW (Voice Wide) mode when the MODE key changes "
+                   "the digital mode. Set mode 16 DIG VW.")
         menu.append(rs)
 
         # TX DG-ID Long Press Mode Key, Dial
@@ -1280,6 +1368,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._DG_ID,
             current_index=digital_settings.tx_dg_id)
         rs = RadioSetting("digital_settings.tx_dg_id", "TX DG-ID", val)
+        rs.set_doc("DG-ID number sent in digital mode (0 to 99). Changed with"
+                   " a long press of the MODE key.")
         menu.append(rs)
 
         # RX DG-ID Long Press Mode Key, Mode Key to select, Dial
@@ -1288,6 +1378,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._DG_ID,
             current_index=digital_settings.rx_dg_id)
         rs = RadioSetting("digital_settings.rx_dg_id", "RX DG-ID", val)
+        rs.set_doc("Receive only digital signals with this DG-ID; 0 receives "
+                   "all. Changed with a long press of the MODE key.")
         menu.append(rs)
 
         # 63 W-DGID     WIRES-X DG-ID. AUTO / DGID01 - DGID99
@@ -1296,6 +1388,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._WIRES_DG_ID,
             current_index=self._memobj.wires.dg_id)
         rs = RadioSetting("wires.dg_id", "WIRES-X DG-ID", val)
+        rs.set_doc("DG-ID used to connect to a WIRES-X node: AUTO or a fixed "
+                   "number. Set mode 63 W-DGID.")
         menu.append(rs)
 
         # 15 DIG.POP    Call sign display pop up time
@@ -1318,6 +1412,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             current_index=0 if digital_settings_more.digital_popup == 0 else digital_settings_more.digital_popup - 9)
 
         rs = RadioSetting("digital_settings_more.digital_popup", "Digital Popup", val)
+        rs.set_doc("How long the call sign of the other station stays on the "
+                   "display. Set mode 15 DIG.POP.")
         rs.set_apply_callback(self.apply_digital_popup, digital_settings_more)
         menu.append(rs)
 
@@ -1327,6 +1423,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._STANDBY_BEEP,
             current_index=digital_settings.standby_beep)
         rs = RadioSetting("digital_settings.standby_beep", "Standby Beep", val)
+        rs.set_doc("Beep when the other station stops transmitting, in "
+                   "digital mode. Set mode 07 BEP.STB.")
         menu.append(rs)
 
         return menu
@@ -1341,6 +1439,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._GM_RING,
             current_index=first_settings.gm_ring)
         rs = RadioSetting("first_settings.gm_ring", "GM Ring", val)
+        rs.set_doc("When to beep on GM information from other stations: "
+                   "never, when they are in range, or always. Set mode 24 GM "
+                   "RNG.")
         menu.append(rs)
 
         # 25 GM INT Set the transmission interval of digital GM information. OFF / NORMAL / LONG
@@ -1350,6 +1451,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._GM_INTERVAL,
             current_index=scan_settings.gm_interval)
         rs = RadioSetting("scan_settings.gm_interval", "GM Interval", val)
+        rs.set_doc("How often GM information is sent. Set mode 25 GM INT.")
         menu.append(rs)
 
         return menu
@@ -1364,6 +1466,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.dw_rt)
         rs = RadioSetting("scan_settings.dw_rt", "Dual Watch Priority Channel Revert", val)
+        rs.set_doc("During dual receive, transmit on the priority channel "
+                   "when you press PTT. Set mode 23 DW RVT.")
         menu.append(rs)
 
         # 21 DW INT Set the priority memory channel monitoring interval during Dual Receive. 0.1S - 5.0S - 10.0S
@@ -1372,6 +1476,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._SCAN_RESTART,
             current_index=scan_settings.dw_interval)
         rs = RadioSetting("scan_settings.dw_interval", "Dual Watch Interval", val)
+        rs.set_doc("How often the priority channel is checked during dual "
+                   "receive. Set mode 21 DW INT.")
         menu.append(rs)
 
         # 22 DW RSM Configure the scan stop mode settings for Dual Receive. 2.0S - 10.0 S / BUSY / HOLD
@@ -1381,6 +1487,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._SCAN_RESUME,
             current_index=first_settings.dw_resume_interval)
         rs = RadioSetting("first_settings.dw_resume_interval", "Dual Watch Resume Interval", val)
+        rs.set_doc("When dual receive resumes after a signal: after a time, "
+                   "when the signal stops (BUSY), or never (HOLD). Set mode "
+                   "22 DW RSM.")
         menu.append(rs)
 
         # 51 SCN.LMP   Set the scan lamp ON or OFF when scanning stops. OFF / ON
@@ -1389,6 +1498,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._OFF_ON,
             current_index=scan_settings.scan_lamp)
         rs = RadioSetting("scan_settings.scan_lamp", "Scan Lamp", val)
+        rs.set_doc("Light the display when the scan stops on a signal. Set "
+                   "mode 51 SCN.LMP.")
         menu.append(rs)
 
         # 53 SCN.STR   Set the scanning restart time.  0.1 S - 2.0 S - 10.0 S
@@ -1397,6 +1508,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._SCAN_RESTART,
             current_index=scan_settings.scan_restart)
         rs = RadioSetting("scan_settings.scan_restart", "Scan Restart", val)
+        rs.set_doc("Time before the scan restarts after the signal stops. Set"
+                   " mode 53 SCN.STR.")
         menu.append(rs)
 
         # Scan Width Section
@@ -1412,6 +1525,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             self._SCAN_RESUME,
             current_index=first_settings.scan_resume)
         rs = RadioSetting("first_settings.scan_resume", "Scan Resume", val)
+        rs.set_doc("When the scan resumes after stopping: after a time, when "
+                   "the signal stops (BUSY), or never (HOLD). Set mode 52 "
+                   "SCN.RSM.")
         menu.append(rs)
 
         return menu
