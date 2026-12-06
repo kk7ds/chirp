@@ -104,6 +104,21 @@ class TestFT70Banks(base.RadioTest):
                          self.bm.get_memory_mappings(self._mem(1)))
         self.assertEqual([], self.bm.get_memory_mappings(self._mem(0x801)))
 
+    def test_edited_memory_stays_in_bank(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        self.bm.add_memory_to_mapping(mem, self.bank)
+        mem = self.radio.get_memory(10)
+        mem.freq = 145600000
+        self.radio.set_memory(mem)
+        self.assertEqual([self.bank], self.bm.get_memory_mappings(mem))
+        mem.empty = True
+        self.radio.set_memory(mem)
+        self.assertEqual([], self.bm.get_memory_mappings(mem))
+        self.assertEqual(0xFFFF, self._offset())
+
     def test_offsets_fixed_before_upload(self):
         # As written by older versions of CHIRP
         self.obj.bank_members[3].channel[0] = 1

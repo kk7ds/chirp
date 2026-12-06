@@ -732,7 +732,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         _mem = self._memobj.memory[mem.number - 1]
         flag = self._memobj.flag[mem.number - 1]
 
-        self._debank(mem)
+        if mem.empty:
+            self._debank(mem)
 
         if not mem.empty and not flag.valid:
             self._wipe_memory(_mem)
