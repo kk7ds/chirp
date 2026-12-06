@@ -85,12 +85,14 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x047e;
     struct {
     u8 unknown1;
-    u8 flag;
-    u16 unknown2;
-    struct {
-    char padded_string[6];              // 36 OPN.MSG   Select MSG then key vm to edit it
-    } message;
-    } opening_message;                  // 36 OPN.MSG   Select the Opening Message when transceiver is ON. OFF/MSG/DC
+    u8 flag;                            // 36 OPN.MSG   OFF / DC / MSG
+    u16 charsetbits;                    // One bit per character, as names
+    char text[6];                       // Shown at power on with MSG
+    char text_tail[10];                 // Rest of the text, 0xFF padded
+    } opening_message;
+
+    #seekto 0x0496;
+    u8 password_digits[4];              // 41 PSWDWT    One digit per byte, 0xFF = none
 
 
 // FT-70DE New Model #5329
@@ -133,7 +135,7 @@ MEM_SETTINGS_FORMAT = """
 // Password setting on radio allows letters (DTMF), but letters cannot be entered at the radio's password prompt?
 // 49 SCM.WTH Set the memory scan frequency range. ALL / BAND Defaults to ALL Not Band as stated in the manual.
 
-   #seekto 0x049a;
+   // 0x049a
     struct {
     u8 unknown0:4,
     squelch:4;              // Squelch F, Monitor, Dial Adjust the Squelch level
@@ -204,7 +206,7 @@ MEM_SETTINGS_FORMAT = """
     unknown9_3:1,
     unknown9_4:1,
     unknown9_5:1,
-    password:1,                         // Placeholder location
+    unknown9_0:1,
     home_rev:1,                         // 26 HOME/REV   Select the function of the [HOME/REV] key.
     moni:1;                             // 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
     u8 unknown9_6:2,
@@ -216,7 +218,8 @@ MEM_SETTINGS_FORMAT = """
     u8 timed_vol:1,                     // Not in the menu: VOL stays active for 3 s
     unknown11:2,
     wx_alert:1,                         // 61 WX ALT    Weather alert (USA version). OFF / ON
-    unknown11_2:4;
+    unknown11_2:3,
+    password:1;                         // 40 PASSWD    Ask the password at power on
     u8 unknown12:1,
     unknown12_2:1,
     unknown12_3:1,
@@ -256,6 +259,13 @@ MEM_SETTINGS_FORMAT = """
     struct {
     u16 in_use;
     } bank_used_b[24];
+
+    // The priority channel of Dual Watch, a record number or 0xFFFF, in
+    // the system block (0x05CA-0x0609) and its spare copy (0x060A-0x0649)
+    #seekto 0x05CC;
+    u16 priority;
+    #seekto 0x060C;
+    u16 priority_spare;
 
     #seekto 0x064b;
     struct {
@@ -416,6 +426,7 @@ SKIP_NAMES = ["Skip%d" % i for i in range(901, 1000)]
 PMS_NAMES = ["%s%d" % (c, i) for i in range(1, 51) for c in "LU"]
 HOME_NAMES = ["Home%d" % i for i in range(1, 13)]
 SPECIALS = SKIP_NAMES + PMS_NAMES + HOME_NAMES
+NO_PRIORITY = 0xFFFF
 FT70_DTMF_CHARS = list("0123456789ABCDEF-")
 
 CHARSET = ["%i" % int(x) for x in range(0, 10)] + \
@@ -614,6 +625,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     _DG_ID = ["%d" % x for x in range(0, 100)]
     _GM_RING = ("OFF", "IN RING", "AlWAYS")
     _GM_INTERVAL = ("LONG", "NORMAL", "OFF")
+    _PASSWORD_CHARS = "0123456789ABCDEF"
+    _MESSAGE_CHARS = list("".join(CHARSET).upper().rstrip("\x00"))
     _BELL_RINGS = [("%d T" % x, x) for x in range(1, 21)] + [("CONT", 21)]
     _SQL_EXP = ("SPL.OFF", "SPL.ON")
     _TS_SPEED = ("FAST", "SLOW")
@@ -725,9 +738,12 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
     @staticmethod
     def _vfo_checksums():
-        # The VFO A state and its spare copy, each with its own sum. These
-        # are not checked on download, only kept consistent on upload.
-        return [yaesu_clone.YaesuChecksum(0x064A, 0x06C8),
+        # The system block and the VFO A state, and their spare copies,
+        # each with its own sum. These are not checked on download, only
+        # kept consistent on upload.
+        return [yaesu_clone.YaesuChecksum(0x05CA, 0x0608),
+                yaesu_clone.YaesuChecksum(0x060A, 0x0648),
+                yaesu_clone.YaesuChecksum(0x064A, 0x06C8),
                 yaesu_clone.YaesuChecksum(0x06CA, 0x0748)]
 
     def update_checksums(self):
@@ -949,6 +965,10 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         for bank in bm.get_memory_mappings(mem):
             bm.remove_memory_from_mapping(mem, bank)
 
+    def _set_priority(self, value):
+        self._memobj.priority = value
+        self._memobj.priority_spare = value
+
     def set_memory(self, mem):
         number, name, _mem, flag = self._slot(mem.extd_number or mem.number)
         if name:
@@ -957,6 +977,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
         if mem.empty:
             self._debank(mem)
+            # As the radio: deleting the priority channel clears it
+            if self._memobj.priority == number - 1:
+                self._set_priority(NO_PRIORITY)
 
         if not mem.empty and not flag.valid:
             self._wipe_memory(_mem)
@@ -1026,6 +1049,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             # Deleted: an unused slot, as the radio leaves it
             flag.set_raw(b"\x00")
             _mem.set_raw(b"\xFF" * (_mem.size() // 8))
+            if name in PMS_NAMES and self._memobj.priority == \
+                    1000 + PMS_NAMES.index(name):
+                self._set_priority(NO_PRIORITY)
             return
         if flag is not None and not (flag.used and flag.valid):
             self._wipe_memory(_mem)
@@ -1132,6 +1158,15 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    "voltage, or a message. Set mode 36 OPN.MSG.")
         menu.append(rs)
 
+        text = str(opening_message.text).rstrip("\xFF")
+        val = RadioSettingValueString(0, 6, text, False)
+        val.set_charset(self._MESSAGE_CHARS)
+        rs = RadioSetting("opening_message.text", "Opening Message", val)
+        rs.set_doc("Text shown at power on when Opening Msg Mode is "
+                   "Message. Set mode 36 OPN.MSG.")
+        rs.set_apply_callback(self.apply_opening_message, opening_message)
+        menu.append(rs)
+
         return menu
 
     def _get_config_settings(self):
@@ -1230,6 +1265,28 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("The radio refuses to store memory channels (double beep)."
                    " Not available in the radio menu: only an upload can turn"
                    " it off.")
+        menu.append(rs)
+
+        # 40 PASSWD and 41 PSWDWT
+
+        val = RadioSettingValueList(self._OFF_ON,
+                                    current_index=scan_settings.password)
+        rs = RadioSetting("scan_settings.password", "Password", val)
+        rs.set_doc("Ask the password at power on. The radio asks it only "
+                   "when the password has 4 digits. Set mode 40 PASSWD.")
+        menu.append(rs)
+
+        digits = ""
+        for d in self._memobj.password_digits:
+            if d < len(self._PASSWORD_CHARS):
+                digits += self._PASSWORD_CHARS[d]
+        val = RadioSettingValueString(0, 4, digits, False)
+        val.set_charset(list("0123456789") +
+                        [c for c in digits if not c.isdigit()])
+        rs = RadioSetting("password_digits", "Password Digits", val)
+        rs.set_doc("The 4 digits of the password, or nothing. Set mode 41 "
+                   "PSWDWT.")
+        rs.set_apply_callback(self.apply_password_digits)
         menu.append(rs)
 
         # 26 HOME/REV   Select the function of the [HOME/REV] key.
@@ -1548,9 +1605,35 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
         return menu
 
+    def _priority_options(self):
+        """The memories that can be the priority channel: the radio takes
+        any present memory or PMS channel, never a skip search one."""
+        options = [("Off", NO_PRIORITY)]
+        for i, flag in enumerate(self._memobj.flag):
+            if flag.used and flag.valid:
+                options.append(("%d" % (i + 1), i))
+        for i, flag in enumerate(self._memobj.flag_pms):
+            if flag.used and flag.valid:
+                options.append((PMS_NAMES[i], 1000 + i))
+        current = int(self._memobj.priority)
+        if current not in [v for _, v in options]:
+            # Keep what the radio stored, even if the memory is gone
+            options.append(("Record %d" % current, current))
+        return options
+
     def _get_scan_settings(self):
         menu = RadioSettingGroup("scan_settings", "Scan")
         scan_settings = self._memobj.scan_settings
+
+        # Priority channel of Dual Watch (F + V/M)
+
+        val = RadioSettingValueMap(self._priority_options(),
+                                   int(self._memobj.priority))
+        rs = RadioSetting("priority", "Priority Channel", val)
+        rs.set_doc("Memory checked by Dual Watch. Set on the radio when a "
+                   "memory is written; deleting the memory clears it.")
+        rs.set_apply_callback(self.apply_priority)
+        menu.append(rs)
 
         # 23 DW RVT     Turn the "Priority Channel Revert" feature ON or OFF during Dual Receive.
 
@@ -1687,6 +1770,27 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             except Exception:
                 LOG.debug(element.get_name())
                 raise
+
+    def apply_priority(self, setting):
+        self._set_priority(setting.value.get_mem_val())
+
+    def apply_password_digits(self, setting):
+        digits = setting.value.get_value().strip()
+        if len(digits) not in (0, 4):
+            raise InvalidValueError("The password has 4 digits, or none")
+        self._memobj.password_digits = [
+            self._PASSWORD_CHARS.index(c) for c in digits.upper()] or \
+            [0xFF] * 4
+
+    @classmethod
+    def apply_opening_message(cls, setting, obj):
+        # As memory names: 16 characters stored, 6 shown; the rest is
+        # cleared only when the text changes
+        text = setting.value.get_value().rstrip()
+        if str(obj.text).rstrip("\xFF").rstrip() != text:
+            obj.text = cls._add_ff_pad(text, 6)
+            obj.text_tail = "\xFF" * 10
+            obj.charsetbits = 0
 
     def apply_volume(self, setting):
         # Both copies of the VFO A state must agree (see _vfo_checksums)

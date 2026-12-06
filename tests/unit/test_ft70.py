@@ -580,3 +580,61 @@ class TestFT70Specials(base.RadioTest):
         mem = self.radio.get_memory('L1')
         self.assertRaises(errors.RadioError, bm.add_memory_to_mapping,
                           mem, bm.get_mappings()[0])
+
+
+class TestFT70System(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, value):
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_value(value)
+        self.radio.set_settings(settings)
+        self.radio.update_checksums()
+        return self.radio.get_mmap().get_packed()
+
+    def _sums_good(self, data):
+        for start in (0x05CA, 0x060A):
+            self.assertEqual(sum(data[start:start + 0x3F]) % 256,
+                             data[start + 0x3F])
+
+    def test_priority_both_copies(self):
+        data = self._set('priority', '1')
+        self.assertEqual(b'\x00\x00', data[0x05CC:0x05CE])
+        self.assertEqual(b'\x00\x00', data[0x060C:0x060E])
+        self._sums_good(data)
+        data = self._set('priority', 'Off')
+        self.assertEqual(b'\xFF\xFF', data[0x05CC:0x05CE])
+        self.assertEqual(b'\xFF\xFF', data[0x060C:0x060E])
+        self._sums_good(data)
+
+    def test_deleting_priority_clears_it(self):
+        self._set('priority', '1')
+        mem = self.radio.get_memory(1)
+        mem.empty = True
+        self.radio.set_memory(mem)
+        self.assertEqual(0xFFFF, int(self.radio._memobj.priority))
+        self.assertEqual(0xFFFF, int(self.radio._memobj.priority_spare))
+
+    def test_password(self):
+        data = self._set('password_digits', '1234')
+        self.assertEqual(b'\x01\x02\x03\x04', data[0x0496:0x049A])
+        data = self._set('password_digits', '')
+        self.assertEqual(b'\xFF' * 4, data[0x0496:0x049A])
+        before = data[0x04EC]
+        data = self._set('scan_settings.password', 'On')
+        self.assertEqual(before | 0x01, data[0x04EC])
+
+    def test_password_needs_four_digits(self):
+        settings = self.radio.get_settings()
+        find_setting(settings, 'password_digits').value.set_value('12')
+        self.assertRaises(Exception, self.radio.set_settings, settings)
+
+    def test_password_letters_kept(self):
+        self.radio._memobj.password_digits = [1, 0x0A, 2, 3]
+        setting = find_setting(self.radio.get_settings(), 'password_digits')
+        self.assertEqual('1A23', str(setting.value))
+
+    def test_opening_message(self):
+        data = self._set('opening_message.text', 'HELLO')
+        self.assertEqual(b'HELLO' + b'\xFF' * 11, data[0x0482:0x0492])
+        self.assertEqual(b'\x00\x00', data[0x0480:0x0482])
