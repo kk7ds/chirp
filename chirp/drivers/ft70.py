@@ -29,55 +29,67 @@ from chirp import util
 import string
 LOG = logging.getLogger(__name__)
 
-# Testing
-
-# 37    PAG.ABK     Turn the pager answer back Function ON/OFF
-# 38    PAG.CDR     Specify a personal code (receive)
-# 39    PAG.CDT     Specify a personal code (transmit)
-# 47    RX.MOD      Select the receive mode. Auto FM AM
+# Notes on the memory layout, checked against the main CPU firmware
+# version 1.11 of the radio.
+#
+# - Offsets are offsets in the clone image. The first 10 bytes are the
+#   model header; the address in the radio's EEPROM is offset + 0x136.
+# - Settings use the numbers and names of the set mode items as the radio
+#   shows them (for example "48 RXSAVE").
+# - Some blocks are stored twice, each copy ending with an 8-bit sum of
+#   the bytes before it: the system block (0x05CA, spare 0x060A) and the
+#   saved state of VFO A (0x064A, spare 0x06CA), B (0x074A, 0x07CA) and C
+#   (0x084A, 0x08CA). At power-on the radio loads the spare copy whenever
+#   its sum is right, so a value in these blocks must be written to both
+#   copies, and both sums updated (update_checksums).
+# - A memory exists when bits 0 and 1 of its flag byte are both set. The
+#   radio leaves an unused slot as flag 0x00 and a record of 0xFF bytes.
+# - Values that the radio menu never writes, and bits whose meaning is
+#   not known, are kept as read: the driver writes a field only when its
+#   value changes.
 
 MEM_STRUCTS = """
-    struct flagslot {
-    u8 nosubvfo:1,
+    struct flagslot {                   // One byte per memory, see the notes above
+    u8 nosubvfo:1,                      // Skipped in VFO B
     unknown:3,
     pskip:1,                            // SCN.SKP SELECT (preferential scan)
     skip:1,                             // SCN.SKP SKIP
-    used:1,                             // Memory used
-    valid:1;                            // Always 1?
+    used:1,                             // Cleared when the radio deletes a memory
+    valid:1;                            // Kept on delete: the radio can restore it
     };
 
-    struct memslot {                    // 32 Bytes per memory entry
-    u8 display_tag:1,                   // 0 Display Freq, 1 Display Name
-    step_manual:1,                      // Step chosen by hand
-    deviation:1,                        // 0 Full deviation (Wide), 1 Half deviation (Narrow)
-    clock_shift:1,                      // 0 None, 1 CPU clock shifted
-    unknown1:4;                                                                         // 1
+    struct memslot {                    // 32 bytes per memory
+    u8 display_tag:1,                   // 0 show the frequency, 1 the name
+    step_manual:1,                      // Set by the STEP editor
+    deviation:1,                        // W/N.DEV: 0 wide, 1 narrow (NFM)
+    clock_shift:1,                      // CLK.SFT: A, B
+    unknown1:4;
     u8 mode:2,                          // RX MOD: 0 FM, 1 AM
-    duplex:2,                           // Works
-    tune_step:4;                        // Works - check all steps? 7 = Auto            // 1
-    bbcd freq[3];                       // Works                                        // 3
-    u8 power:2,                         // Works
-    digmode:2,                          // 0 Analog, 1 AMS, 2 DN, 3 VW
-    tone_mode:4;                        // Works                                        // 1
-    u8 charsetbits[2];                                                                  // 2
-    char label[6];                      // Works - Can only input 6 on screen           // 6
-    char label_tail[10];                // Rest of the label, 0xFF padded               // 10
-    bbcd offset[3];                     // Works                                        // 3
+    duplex:2,                           // DUPLEX
+    tune_step:4;                        // Index in STEPS (7 is 25 kHz)
+    bbcd freq[3];
+    u8 power:2,                         // POWER_LEVELS
+    digmode:2,                          // 0 analog, 1 AMS, 2 DN, 3 VW
+    tone_mode:4;                        // Squelch type, index in TMODES
+    u8 charsetbits[2];                  // Character set of the name
+    char label[6];                      // Name: the 6 characters shown
+    char label_tail[10];                // Name: other 10, 0xFF padded
+    bbcd offset[3];
     u8 unknown5:2,
-    tone:6;                             // Works                                       // 1
+    tone:6;                             // Index in chirp_common.TONES
     u8 unknown6:1,
-    dcs:7;                              // Works                                        // 1
-    u8 dcs_inv:3,                       // RXNTXN .. RXBTXR
+    dcs:7;                              // Index in chirp_common.DTCS_CODES
+    u8 dcs_inv:3,                       // DCS.INV: DCS_INV
     pr_freq:5;                          // PR FRQ: 300 Hz + 100 Hz * n
-    u8 ams_mode:2,                      // AMS current mode: DN, VW, FM, AM
-    unknown8_3:1,
+    u8 ams_mode:2,                      // Current mode with AMS: DN, VW, FM, AM
+    unknown8_3:1,                       // A field 0-2, read on receive
     unknown8_4:1,
     rf_squelch:4;                       // RF SQL: OFF, S1-S9
-    u8 unknown10:2,
-       att:1,
-       auto_step:1,
-       auto_mode:1,
-       bell:3;                          // 0 OFF, 1 ON
+    u8 unknown10:2,                     // Bit 7: record loaded in VFO C
+       att:1,                           // ANT.ATT
+       auto_step:1,                     // STEP: automatic
+       auto_mode:1,                     // RX MOD: automatic
+       bell:3;                          // BELL: the menu writes 0 OFF, 1 ON
     };
     """
 
@@ -94,51 +106,10 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x0496;
     u8 password_digits[4];              // 41 PSWDWT    One digit per byte, 0xFF = none
 
-
-// FT-70DE New Model #5329
-//
-// Communications Mode ? AMS,FM DN,DW   TX vs RX?
-// SKIP test/where stored
-// Check storage of steps
-// Pager settings ?
-// Triple check/ understand _memsize and _block_lengths
-// Bank name label name size display 6 store 16? padded with 0xFF same for MYCALL and message
-// CHIRP mode DIG not supported - is there a CHIRP Fusion mode? Auto?
-// Check character set
-// Supported Modes ?
-// Supported Bands ?
-// rf.has_dtcs_polarity = False - think radio supports DTCS polarity
-// rf.memory_bounds = (1, 900) - should this be 0? as zero displays as blank
-// RPT offsets (stored per band) not included.
-// 59 Display radio firmware version info and Radio ID?
-// Front Panel settings power etc?
-// Banks and VFO?
-
-// Features Required
-// Default AMS and Memory name (in mem extras) to enabled.
-
-// Bugs
-// MYCALL and Opening Message errors if not 10 characters
-// Values greater than one sometimes stored as whole bytes, these need to be refactored into bit fields
-// to prevent accidental overwriting of adjacent values
-// Bank Name length not checked on gui input - but first 6 characters are saved correctly.
-// Extended characters entered as bank names on radio are corrupted in Chirp
-
-// Missing
-// 50 SCV.WTH Set the VFO scan frequency range. BAND / ALL - NOT FOUND
-// 49 SCM.WTH Set the memory scan frequency range. ALL / BAND - NOT FOUND
-
-// Radio Questions
-// Temp unit C/F not saved by radio, always goes back to C ?
-// 44 RF SQL Adjusts the RF Squelch threshold level. OFF / S1 - S9? Default is OFF - Based on RF strength - for AM? How
-// is this different from F, Monitor, Dial Squelch?
-// Password setting on radio allows letters (DTMF), but letters cannot be entered at the radio's password prompt?
-// 49 SCM.WTH Set the memory scan frequency range. ALL / BAND Defaults to ALL Not Band as stated in the manual.
-
-   // 0x049a
+    // 0x049a
     struct {
     u8 unknown0:4,
-    squelch:4;              // Squelch F, Monitor, Dial Adjust the Squelch level
+    squelch:4;              // Noise squelch level, set with F + MONI and the dial
     } squelch_settings;
 
     #seekto 0x04ba;
@@ -166,7 +137,7 @@ MEM_SETTINGS_FORMAT = """
 
     #seekto 0x04ce;
     struct {
-    u8 lcd_dimmer;                      // 14 DIMMER    LCD Dimmer
+    u8 lcd_dimmer;                      // 14 DIMMER    Display brightness
     u8 dtmf_delay;                      // 18 DT DLY    DTMF delay
     u8 unknown0[3];
     u8 unknown1:4,
@@ -178,13 +149,13 @@ MEM_SETTINGS_FORMAT = """
     u8 unknown2_3;
     u8 dw_interval;                     // 21 DW INT Set the priority memory ch mon int during Dual RX 0.1S-5.0S-10.0S
     u8 ptt_delay;                       // 42 PTT.DLY   Set the PTT delay time. OFF / 20 ms / 50 ms / 100 ms / 200 ms
-    u8 rx_save;                         // 48 RX.SAVE   Set the battery save time. OFF / 0.2 s - 60.0 s
+    u8 rx_save;                         // 48 RXSAVE    Set the battery save time. OFF / 0.2 s - 60.0 s
     u8 scan_restart;                    // 53 SCN.STR   Set the scanning restart time.  0.1 s - 2.0 s - 10.0 s
     u8 unknown2_5;
     u8 unknown2_6;
     u8 unknown4[5];
     u8 tot;                             // 56 TOT       Set the transmission timeout timer
-    u8 unknown5[3];          // 26
+    u8 unknown5[3];
     u8 vfo_mode:1,                      // 60 VFO.MOD   Set freq setting range in the VFO mode by DIAL knob. ALL / BAND
     unknown7:1,
     scan_lamp:1,                        // 51 SCN.LMP   Set the scan lamp ON or OFF when scanning stops On/Off
@@ -192,25 +163,25 @@ MEM_SETTINGS_FORMAT = """
     ars:1,                              // 45 RPT.ARS   Turn the ARS function on/off.
     dtmf_speed:1,                       // 20 DT SPD    Set DTMF speed
     sql_exp:1,                          // 54 SQL.EXP   Split tone/DCS squelch. SPL.OFF / SPL.ON
-    dtmf_mode:1;                        // DTMF Mode set from front panel
+    dtmf_mode:1;                        // DT A/M      DTMF memories sent by hand or automatically
     u8 unknown8_0:1,
     ts_mute:1,                          // 57 TS MUT    Mute audio during tone search. OFF / ON
     unknown8_3:1,
     bclo:1,                             // 03 BCLO      Turns the busy channel lockout function on/off.
-    beep_edge:1,                        // 06 BEP.Edg   Sets the beep sound ON or OFF when a band edge is encountered.
+    beep_edge:1,                        // 06 BEP.EDG   Sets the beep sound ON or OFF when a band edge is encountered.
     unknown8_6:1,
     unknown8_7:1,
-    unknown8_8:1;            // 28
+    unknown8_8:1;
     u8 unknown9_1:1,
     unknown9_2:1,
     unknown9_3:1,
     unknown9_4:1,
     unknown9_5:1,
     unknown9_0:1,
-    home_rev:1,                         // 26 HOME/REV   Select the function of the [HOME/REV] key.
-    moni:1;                             // 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
+    home_rev:1,                         // 26 HM/RV     Select the function of the [HM/RV] key.
+    moni:1;                             // 32 M/T-CL    Select the function of the [MONI/T-CALL] switch.
     u8 unknown9_6:2,
-    gm_interval:2,          // 30       // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
+    gm_interval:2,                      // 25 GM INT Set tx interval of digital GM information. OFF / NORMAL / LONG
     unknown10:1,
     memory_protect:1,                   // Not in the menu: no memory can be stored
     unknown10_2:1,
@@ -224,10 +195,10 @@ MEM_SETTINGS_FORMAT = """
     unknown12_2:1,
     unknown12_3:1,
     unknown12_4:1,
-    home_vfo:1,                         // 27 HOME->VFO  Turn transfer VFO to the Home channel ON or OFF.
+    home_vfo:1,                         // 27 HM-VFO    Turn transfer VFO to the Home channel ON or OFF.
     pager_answer_back:1,                // 37 PAG.ABK   Pager answer back. OFF / ON
     unknown12_7:1,
-    dw_rt:1;                // 32       // 23 DW RVT Turn "Priority Channel Revert" feature ON or OFF during Dual Rx.
+    dw_rt:1;                            // 23 DW RVT Turn "Priority Channel Revert" feature ON or OFF during Dual Rx.
     u8 unknown33;
     u8 unknown34;
     u8 unknown35;
@@ -242,8 +213,8 @@ MEM_SETTINGS_FORMAT = """
     u8 unknown43;
     u8 unknown44;
     u8 unknown45;
-    u8 prog_key1;           // P1 Set Mode Items to the Programmable Key
-    u8 prog_key2;           // P2 Set Mode Items to the Programmable Key
+    u8 prog_key1;           // Set mode item on the P1 key
+    u8 prog_key2;           // Set mode item on the P2 key
     } scan_settings;
 
     // For each bank, the byte offset in bank_members of the member that
@@ -267,22 +238,10 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x060C;
     u16 priority_spare;
 
-    #seekto 0x064b;
-    struct {
-    u8 unknown1:1,
-    unknown2:1,
-    unknown3:1,
-    unknown4:1,
-    vfo_scan_width:1,       // Placeholder as not found - 50 SCV.WTH Set the VFO scan frequency range. BAND / ALL
-    memory_scan_width:1,    // Placeholder as not found - 49 SCM.WTH Set the memory scan frequency range. ALL / BAND
-    unknown7:1,
-    unknown8:1;
-    } scan_settings_1;
-
     #seekto 0x06B6;
     struct {
     u8 unknown1:3,
-    volume:5;               // # VOL and Dial  Adjust the volume level
+    volume:5;               // Volume, in the VFO A state
     } scan_settings_2;
 
     // The VFO A state (0x064A-0x06C9) has a spare copy at 0x06CA-0x0749.
@@ -295,23 +254,12 @@ MEM_SETTINGS_FORMAT = """
     volume:5;
     } scan_settings_2_spare;
 
-    //#seekto 0x0690;         // Memory or VFO Settings Map?
-    //struct {
-    //u8 unknown[48];         // Array cannot be 64 elements!
-    //u8 unknown1[16];        // Exception: Not implemented for chirp.bitwise.structDataElement
-    //} vfo_info_1;
-
-    //#seekto 0x0710;         // Backup Memory or VFO Settings Map?
-    //struct {
-    //u8 unknown[48];
-    //u8 unknown1[16];
-    //} vfo_backup_info_1;
-
     #seekto 0x094a;                     // DTMF Memories
     struct {
     u8 memory[16];
     } dtmf[10];
 
+    // Bank names: character set, 16 characters, 6 of them shown
     #seekto 0x0EFE;
     struct {
     u8 unknown[2];
@@ -323,6 +271,8 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x10CA;
     struct memslot home[12];
 
+    // Members of each bank in any order: memory number - 1 in bits 0-10,
+    // a type in bits 11-14, 0xFFFF for a free slot
     #seekto 0x154a;
     struct {
     u16 channel[100];
@@ -351,7 +301,7 @@ MEM_SETTINGS_FORMAT_HI = """
     standby_beep:1;                     // 07 BEP.STB   Standby Beep in the digital C4FM mode. On/Off
     u8 unknown3;
     u8 unknown4:6,
-    gm_ring:2;                          // 24 GM RNG Select beep option while rx digital GM info. OFF/IN RNG/ALWAYS
+    gm_ring:2;                          // Not used: 24 GM RNG is first_settings.gm_ring
     u8 unknown5;
     u8 rx_dg_id;                        // RX DG-ID     Long Press Mode Key, Mode Key to select, Dial
     u8 tx_dg_id;                        // TX DG-ID     Long Press Mode Key, Dial
@@ -360,15 +310,13 @@ MEM_SETTINGS_FORMAT_HI = """
     u8 unknown7;
     } digital_settings;
 
-    // ^^^ All above referenced U8's have been refactored to minimum number of bits.
-
     """
 
 MEM_FORMAT = """
     // The flags and records of the memories are followed by those of the
     // 99 skip search frequencies (one more slot that the radio never
     // uses) and of the 50 PMS pairs (L, U).
-    // 0x280A
+    // 0x280A, right after bank_members
     struct flagslot flag[%d];
     struct flagslot flag_skip[100];
     struct flagslot flag_pms[100];
@@ -388,7 +336,7 @@ MEM_CALLSIGN_FORMAT = """
 
 #seekto 0x0ced0;
     struct {
-    char callsign[10];              // 63 MYCALL    Set the call sign. (up to 10 characters)
+    char callsign[10];              // 64 MYCALL    Set the call sign. (up to 10 characters)
     u16 charset;                    // character set ID
     } my_call;
     """
@@ -1214,7 +1162,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("Beep volume. Set mode 05 BEP.LVL.")
         menu.append(rs)
 
-        # 06 BEP.Edg    Sets the beep sound ON or OFF when a band edge is encountered.
+        # 06 BEP.EDG    Sets the beep sound ON or OFF when a band edge is encountered.
 
         val = RadioSettingValueList(
             self._OFF_ON,
@@ -1238,7 +1186,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    "08 BELL.")
         menu.append(rs)
 
-        # 10 Bsy.LED    Turn the MODE/STATUS Indicator ON or OFF while receiving signals.
+        # 10 BSY.LED    Turn the MODE/STATUS Indicator ON or OFF while receiving signals.
 
         val = RadioSettingValueList(
             self._OFF_ON,
@@ -1289,7 +1237,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_apply_callback(self.apply_password_digits)
         menu.append(rs)
 
-        # 26 HOME/REV   Select the function of the [HOME/REV] key.
+        # 26 HM/RV      Select the function of the [HM/RV] key.
 
         val = RadioSettingValueList(
             self._HOME_REV,
@@ -1299,7 +1247,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    " reverse the repeater shift. Set mode 26 HM/RV.")
         menu.append(rs)
 
-        # 27 HOME->VFO  Turn transfer VFO to the Home channel ON or OFF.
+        # 27 HM-VFO     Turn transfer VFO to the Home channel ON or OFF.
 
         val = RadioSettingValueList(
             self._OFF_ON,
@@ -1319,7 +1267,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    "combination. Set mode 30 LOCK.")
         menu.append(rs)
 
-        # 32 Mon/T-Call Select the function of the [MONI/T-CALL] switch.
+        # 32 M/T-CL     Select the function of the [MONI/T-CALL] switch.
 
         val = RadioSettingValueList(
             self._MONI_TCALL,
@@ -1400,7 +1348,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("Speed of the tone search. Set mode 58 TS SPD.")
         menu.append(rs)
 
-        # 48 RX.SAVE    Set the battery save time. OFF / 0.2 s - 60.0 s
+        # 48 RXSAVE     Set the battery save time. OFF / 0.2 s - 60.0 s
 
         val = RadioSettingValueList(
             self._RX_SAVE,
@@ -1448,7 +1396,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("Microphone gain. Set mode 31 MCGAIN.")
         menu.append(rs)
 
-        # VOLUME       Adjust the volume level
+        # Volume, stored in the VFO A state
 
         scan_settings_2 = self._memobj.scan_settings_2
         val = RadioSettingValueList(
@@ -1460,7 +1408,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_apply_callback(self.apply_volume)
         menu.append(rs)
 
-        # Squelch       F key, Hold Monitor, Dial to adjust squelch level
+        # Noise squelch level, set with F + MONI and the dial
 
         squelch_settings = self._memobj.squelch_settings
         val = RadioSettingValueList(
@@ -1476,7 +1424,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
     def _get_digital_settings(self):
         menu = RadioSettingGroup("digital_settings", "Digital")
 
-        # MYCALL
+        # 64 MYCALL
         mycall = self._memobj.my_call
         mycallstr = str(mycall.callsign).rstrip("\xFF")
 
@@ -1542,17 +1490,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         menu.append(rs)
 
         # 15 DIG.POP    Call sign display pop up time
-
-        # 00 OFF     00
-        # 0A 2s      10
-        # 0B 4s      11
-        # 0C 6s      12
-        # 0D 8s      13
-        # 0E 10s     14
-        # 0F 20s     15
-        # 10 30s     16
-        # 11 60s     17
-        # 12 CONT    18
+        # Stored as 0 for OFF, then 10 (2 s) to 18 (CONT)
 
         digital_settings_more = self._memobj.digital_settings_more
 
@@ -1686,12 +1624,6 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("Time before the scan restarts after the signal stops. Set"
                    " mode 53 SCN.STR.")
         menu.append(rs)
-
-        # Scan Width Section
-
-        # 50 SCV.WTH Set the VFO scan frequency range. BAND / ALL  - NOT FOUND!
-
-        # Scan Resume Section
 
         # 52 SCN.RSM    Configure the scan stop mode settings. 2.0 S - 5.0 S - 10.0 S / BUSY / HOLD
 
