@@ -109,6 +109,7 @@ class ChirpEditorSet(wx.Panel):
         self._modified = not os.path.exists(filename)
 
         self._editor_index = {}
+        self._browser_editor = None
         self._info_editor = None
 
         features = radio.get_features()
@@ -160,6 +161,7 @@ class ChirpEditorSet(wx.Panel):
             browser = developer.ChirpRadioBrowser(parent_radio, self._editors)
             browser.Bind(common.EVT_EDITOR_CHANGED, self._refresh_all)
             self.add_editor(browser, _('Browser'))
+            self._browser_editor = browser
 
         if isinstance(radio, chirp_common.CloneModeRadio):
             info = radioinfo.ChirpRadioInfo(parent_radio, self._editors)
@@ -180,6 +182,8 @@ class ChirpEditorSet(wx.Panel):
 
     def _editor_changed(self, event):
         self._modified = True
+        if self._browser_editor:
+            self._browser_editor.refresh()
         if self._info_editor:
             self._info_editor.refresh()
         wx.PostEvent(self, EditorSetChanged(self.GetId(), editorset=self))
@@ -199,6 +203,9 @@ class ChirpEditorSet(wx.Panel):
         self._filename = filename
         self._modified = False
         self.current_editor.saved()
+        if (self._browser_editor and
+                self.current_editor is not self._browser_editor):
+            self._browser_editor.saved()
         if self._info_editor and self.current_editor is not self._info_editor:
             self._info_editor.saved()
 

@@ -67,6 +67,28 @@ def simple_diff(a, b, diffsonly=False):
     return diff
 
 
+def _hash_snapshot(memobj):
+    hashes = {}
+
+    def _visit(obj):
+        if isinstance(obj, bitwise.DataElement):
+            hashes[id(obj)] = obj.hash
+            if isinstance(obj, bitwise.structDataElement):
+                children = (child for name, child in obj.items())
+            elif isinstance(obj, bitwise.arrayDataElement):
+                children = iter(obj)
+            else:
+                children = ()
+            for child in children:
+                _visit(child)
+        elif isinstance(obj, (list, tuple)):
+            for child in obj:
+                _visit(child)
+
+    _visit(memobj)
+    return hashes
+
+
 class MemoryDialog(wx.Dialog):
     def __init__(self, mem, *a, **k):
 
@@ -379,7 +401,10 @@ class ChirpBrowserPanel(wx.lib.scrolledpanel.ScrolledPanel):
         self.SetupScrolling()
         self._parent = parent
         self._memobj = memobj
+        self._tree_path = None
         self._editors = {}
+        self._editor_labels = {}
+        self._saved_changed_color = wx.Colour(255, 240, 190)
         self._initialized = False
 
     def add_editor(self, name, editor):
@@ -447,6 +472,7 @@ class ChirpBrowserPanel(wx.lib.scrolledpanel.ScrolledPanel):
                 tt = wx.ToolTip(repr(editor))
                 label.SetFont(fixed_font)
                 label.SetToolTip(tt)
+                self._editor_labels[name] = label
 
                 self._sizer.Add(addr, 0, border=5,
                                 flag=wx.ALIGN_LEFT | wx.BOTTOM | wx.TOP)
@@ -454,12 +480,45 @@ class ChirpBrowserPanel(wx.lib.scrolledpanel.ScrolledPanel):
                                 flag=wx.ALIGN_CENTER | wx.ALL)
                 self._sizer.Add(editor, 1, border=5,
                                 flag=wx.EXPAND | wx.BOTTOM | wx.TOP)
+                self._mark_saved_change(name, editor)
         else:
-            for editor in self._editors.values():
-                editor.refresh()
+            self.refresh()
+
+        self._update_tree_status()
+        self._sizer.Layout()
+        self.FitInside()
+
+    def refresh(self):
+        self._update_tree_status()
+        if not self._initialized:
+            return
+
+        for name, editor in self._editors.items():
+            editor.refresh()
+            self._mark_saved_change(name, editor)
 
         self._sizer.Layout()
         self.FitInside()
+
+    def _update_tree_status(self):
+        self._parent.update_page_status(self)
+
+    def _mark_saved_change(self, name, editor):
+        baseline = self._parent.hash_baseline.get(id(editor.memobj))
+        changed = baseline is not None and editor.memobj.hash != baseline
+
+        label = self._editor_labels.get(name)
+        if label:
+            font = label.GetFont()
+            font.SetWeight(wx.FONTWEIGHT_BOLD if changed else
+                           wx.FONTWEIGHT_NORMAL)
+            label.SetFont(font)
+
+        color = self._saved_changed_color if changed else wx.NullColour
+        for child in editor.GetChildren():
+            if isinstance(child, wx.TextCtrl):
+                child.SetBackgroundColour(color)
+                child.Refresh()
 
 
 class ChirpRadioBrowser(common.ChirpEditor, common.ChirpSyncEditor):
@@ -469,14 +528,9 @@ class ChirpRadioBrowser(common.ChirpEditor, common.ChirpSyncEditor):
         self._radio = radio
         self._features = radio.get_features()
 
-        self._treebook = ChirpBrowserTreeBook(self)
+        self._treebook = ChirpBrowserTreeBook(self, radio._memobj)
 
-        try:
-            view = self._treebook.GetTreeCtrl()
-        except AttributeError:
-            # https://github.com/wxWidgets/Phoenix/issues/918
-            view = self._treebook.GetChildren()[0]
-
+        view = self._treebook._get_tree_ctrl()
         view.SetMinClientSize((250, 0))
 
         self._treebook.Bind(wx.EVT_TREEBOOK_PAGE_CHANGED,
@@ -513,11 +567,39 @@ class ChirpRadioBrowser(common.ChirpEditor, common.ChirpSyncEditor):
         page = self._treebook.GetPage(event.GetSelection())
         page.selected()
 
+    def refresh(self):
+        for index in range(self._treebook.GetPageCount()):
+            self._treebook.GetPage(index).refresh()
+
+    def saved(self):
+        self._treebook.saved()
+        self.refresh()
+
 
 class ChirpBrowserTreeBook(wx.Treebook):
+    def __init__(self, parent, memobj):
+        super(ChirpBrowserTreeBook, self).__init__(parent)
+        self._memobj = memobj
+        self.hash_baseline = _hash_snapshot(memobj)
+        self._page_items = {}
+
+    def saved(self):
+        self.hash_baseline = _hash_snapshot(self._memobj)
+
+    def _get_tree_ctrl(self):
+        try:
+            return self.GetTreeCtrl()
+        except AttributeError:
+            # https://github.com/wxWidgets/Phoenix/issues/918
+            return self.GetChildren()[0]
+
     def add_sub_panel(self, name, memobj, parent):
         LOG.debug('Adding sub panel for %s' % name)
         page = ChirpBrowserPanel(self, memobj)
+        if parent != self:
+            page._tree_path = parent._tree_path + (name,)
+        else:
+            page._tree_path = (name,)
         page.Bind(EVT_BROWSER_CHANGED, self._page_changed)
         if parent != self:
             pos = self.FindPage(parent)
@@ -525,6 +607,31 @@ class ChirpBrowserTreeBook(wx.Treebook):
             self.ExpandNode(pos)
         else:
             self.AddPage(page, name)
+        self._page_items[id(page)] = self._find_tree_item(page._tree_path)
+        self.update_page_status(page)
+
+    def _find_tree_item(self, path):
+        tree = self._get_tree_ctrl()
+        item = tree.GetRootItem()
+        for name in path:
+            child, cookie = tree.GetFirstChild(item)
+            while child.IsOk():
+                if tree.GetItemText(child) == name:
+                    item = child
+                    break
+                child, cookie = tree.GetNextChild(item, cookie)
+            else:
+                return None
+        return item
+
+    def update_page_status(self, page):
+        item = self._page_items.get(id(page))
+        if item is None or not item.IsOk():
+            return
+
+        baseline = self.hash_baseline.get(id(page._memobj))
+        changed = baseline is not None and page._memobj.hash != baseline
+        self._get_tree_ctrl().SetItemBold(item, changed)
 
     def _page_changed(self, event):
         wx.PostEvent(self, common.EditorChanged(self.GetId()))
