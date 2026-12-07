@@ -103,7 +103,12 @@ MEM_SETTINGS_FORMAT = """
     char text_tail[10];                 // Rest of the text, 0xFF padded
     } opening_message;
 
-    #seekto 0x0496;
+    // 0x0492: 38 PAG.CDR and 39 PAG.CDT, the pager codes for receive and
+    // transmit. Two numbers each, stored as 0-49 and shown as 01-50; the
+    // two numbers of a code are different.
+    u8 pager_rx[2];
+    u8 pager_tx[2];
+
     u8 password_digits[4];              // 41 PSWDWT    One digit per byte, 0xFF = none
 
     // 0x049a
@@ -238,6 +243,12 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x060C;
     u16 priority_spare;
 
+    // 50 SCV.WTH and 49 SCM.WTH, in the VFO A state: 3 BAND, 4 ALL. The
+    // radio uses other values internally, and shows them as BAND.
+    #seekto 0x069A;
+    u8 vfo_scan_width;
+    u8 memory_scan_width;
+
     #seekto 0x06B6;
     struct {
     u8 unknown1:3,
@@ -248,6 +259,10 @@ MEM_SETTINGS_FORMAT = """
     // Each copy ends with a sum of its first 127 bytes. At power-on the
     // radio loads the spare copy whenever its sum is right, and rewrites
     // the first copy from it: a change to the first copy alone is lost.
+    #seekto 0x071A;
+    u8 vfo_scan_width_spare;
+    u8 memory_scan_width_spare;
+
     #seekto 0x0736;
     struct {
     u8 unknown1:3,
@@ -555,6 +570,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    "11.0H", "11.5H", "12.0H")
     _MONI_TCALL = ("Monitor", "Tone-CALL")
     _HOME_REV = ("Home", "Reverse")
+    _SCAN_WIDTH = ("BAND", "ALL")
     _LOCK = ("KEY", "DIAL", "Key+Dial", "PTT", "Key+PTT", "Dial+PTT", "ALL")
     _PTT_DELAY = ("Off", "20 ms", "50 ms", "100 ms", "200 ms")
     _BEEP_LEVEL = ("Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7")
@@ -816,6 +832,9 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         'auto_step':
             "Choose the tuning step by itself from the frequency. Set mode "
             "STEP.",
+        'display_tag':
+            "Show the name of the memory instead of its frequency. Set mode "
+            "35 NM/FRQ.",
         'bell':
             "Ring when a call with the right tone or DCS code is received; "
             "the number of rings is the Bell Rings setting. Set mode 08 BELL.",
@@ -839,7 +858,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
               int(_mem.clock_shift))
         for name, label in (('att', 'Attenuator'),
                             ('auto_mode', 'RX Mode Auto'),
-                            ('auto_step', 'Auto Step')):
+                            ('auto_step', 'Auto Step'),
+                            ('display_tag', 'Show Name')):
             append(name, label, RadioSettingValueBoolean(
                 bool(getattr(_mem, name))))
         if int(_mem.bell) < 2:
@@ -848,7 +868,7 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
 
     def _set_mem_extra(self, mem, _mem):
         for name in ('rf_squelch', 'dcs_inv', 'pr_freq', 'clock_shift',
-                     'att', 'auto_mode', 'bell'):
+                     'att', 'auto_mode', 'bell', 'display_tag'):
             try:
                 setattr(_mem, name, int(mem.extra[name].value))
             except (KeyError, TypeError):
@@ -929,7 +949,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             if self._memobj.priority == number - 1:
                 self._set_priority(NO_PRIORITY)
 
-        if not mem.empty and not flag.valid:
+        new = not mem.empty and not flag.valid
+        if new:
             self._wipe_memory(_mem)
 
         if mem.empty and flag.valid and not flag.used:
@@ -960,7 +981,8 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         flag.skip = mem.skip == "S"
         flag.pskip = mem.skip == "P"
 
-        _mem.display_tag = 1    # Always Display Memory Name (For the moment..)
+        if new and 'display_tag' not in [e.get_name() for e in mem.extra]:
+            _mem.display_tag = 1        # Show the name
 
     def _set_record(self, mem, _mem):
         """The fields of a record shared by memories and special channels,
@@ -1299,6 +1321,23 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
                    "Set mode 37 PAG.ABK.")
         menu.append(rs)
 
+        for name, label, doc in (
+                ('pager_rx', 'Pager Code RX',
+                 "Your pager code: two different numbers from 01 to 50. "
+                 "Set mode 38 PAG.CDR."),
+                ('pager_tx', 'Pager Code TX',
+                 "The pager code to call: two different numbers from 01 to "
+                 "50. Set mode 39 PAG.CDT.")):
+            codes = [int(x) for x in getattr(self._memobj, name)]
+            text = " ".join("%02d" % (c + 1) for c in codes) \
+                if max(codes) < 50 else ""
+            val = RadioSettingValueString(0, 5, text, False,
+                                          string.digits + " ")
+            rs = RadioSetting(name, label, val)
+            rs.set_doc(doc)
+            rs.set_apply_callback(self.apply_pager_code, name)
+            menu.append(rs)
+
         # 42 PTT.DLY    Set the PTT delay time. OFF / 20 ms / 50 ms / 100 ms / 200 ms
 
         val = RadioSettingValueList(
@@ -1367,6 +1406,21 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         rs.set_doc("Range of the dial in VFO mode: all frequencies, or the "
                    "current band only. Set mode 60 VFO.MOD.")
         menu.append(rs)
+
+        for name, label, doc in (
+                ('vfo_scan_width', 'VFO Scan Width',
+                 "Range of the VFO scan: the current band, or all "
+                 "frequencies. Set mode 50 SCV.WTH."),
+                ('memory_scan_width', 'Memory Scan Width',
+                 "Memories scanned: those in the current band, or all. Set "
+                 "mode 49 SCM.WTH.")):
+            val = RadioSettingValueList(
+                self._SCAN_WIDTH,
+                current_index=int(getattr(self._memobj, name)) == 4)
+            rs = RadioSetting(name, label, val)
+            rs.set_doc(doc)
+            rs.set_apply_callback(self.apply_scan_width, name)
+            menu.append(rs)
 
         # 61 WX ALT     Weather alert. OFF / ON (USA version)
 
@@ -1723,6 +1777,23 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
             obj.text = cls._add_ff_pad(text, 6)
             obj.text_tail = "\xFF" * 10
             obj.charsetbits = 0
+
+    def apply_scan_width(self, setting, name):
+        # In the VFO A state: both copies (see _vfo_checksums)
+        val = 3 + setting.value.get_options().index(str(setting.value))
+        setattr(self._memobj, name, val)
+        setattr(self._memobj, name + "_spare", val)
+
+    def apply_pager_code(self, setting, name):
+        try:
+            codes = [int(x) for x in str(setting.value).split()]
+        except ValueError:
+            codes = []
+        if len(codes) != 2 or codes[0] == codes[1] or \
+                not all(1 <= c <= 50 for c in codes):
+            raise InvalidValueError(
+                "A pager code is two different numbers from 01 to 50")
+        setattr(self._memobj, name, [c - 1 for c in codes])
 
     def apply_volume(self, setting):
         # Both copies of the VFO A state must agree (see _vfo_checksums)

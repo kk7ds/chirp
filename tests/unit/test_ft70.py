@@ -638,3 +638,67 @@ class TestFT70System(base.RadioTest):
         data = self._set('opening_message.text', 'HELLO')
         self.assertEqual(b'HELLO' + b'\xFF' * 11, data[0x0482:0x0492])
         self.assertEqual(b'\x00\x00', data[0x0480:0x0482])
+
+
+class TestFT70MoreItems(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FT-70D'
+
+    def _set(self, name, value):
+        before = self.radio.get_mmap().get_packed()
+        settings = self.radio.get_settings()
+        find_setting(settings, name).value.set_value(value)
+        self.radio.set_settings(settings)
+        self.radio.update_checksums()
+        after = self.radio.get_mmap().get_packed()
+        sums = {0x0609, 0x0649, VFO_A + 0x7F, VFO_A_SPARE + 0x7F, 0xFECA}
+        return after, {i for i in range(len(after))
+                       if before[i] != after[i] and i not in sums}
+
+    def test_scan_width_both_copies(self):
+        for name, offset in (('vfo_scan_width', 0x069A),
+                             ('memory_scan_width', 0x069B)):
+            for label, raw in (('ALL', 4), ('BAND', 3)):
+                data, changed = self._set(name, label)
+                self.assertEqual(raw, data[offset])
+                self.assertEqual(raw, data[offset + 0x80])
+                self.assertTrue(changed <= {offset, offset + 0x80})
+                for start in (VFO_A, VFO_A_SPARE):
+                    self.assertEqual(sum(data[start:start + 0x7F]) % 256,
+                                     data[start + 0x7F])
+
+    def test_scan_width_other_values_shown_as_band(self):
+        self.radio._memobj.vfo_scan_width = 1
+        setting = find_setting(self.radio.get_settings(), 'vfo_scan_width')
+        self.assertEqual('BAND', str(setting.value))
+
+    def test_pager_codes(self):
+        data, changed = self._set('pager_rx', '12 34')
+        self.assertEqual(b'\x0B\x21', data[0x0492:0x0494])
+        self.assertEqual({0x0492, 0x0493}, changed)
+        data, changed = self._set('pager_tx', '50 01')
+        self.assertEqual(b'\x31\x00', data[0x0494:0x0496])
+        self.assertEqual({0x0494, 0x0495}, changed)
+        setting = find_setting(self.radio.get_settings(), 'pager_rx')
+        self.assertEqual('12 34', str(setting.value))
+
+    def test_pager_code_rules(self):
+        for bad in ('05 05', '00 10', '51 10', '12'):
+            settings = self.radio.get_settings()
+            find_setting(settings, 'pager_rx').value.set_value(bad)
+            self.assertRaises(Exception, self.radio.set_settings, settings)
+
+    def test_show_name(self):
+        mem = chirp_common.Memory()
+        mem.number = 10
+        mem.freq = 145500000
+        self.radio.set_memory(mem)
+        _mem = self.radio._memobj.memory[9]
+        self.assertEqual(1, int(_mem.display_tag))
+        mem = self.radio.get_memory(10)
+        self.assertTrue(mem.extra['display_tag'].value)
+        mem.extra['display_tag'].value = False
+        self.radio.set_memory(mem)
+        self.assertEqual(0, int(_mem.display_tag))
+        # Saving the memory again keeps the choice
+        self.radio.set_memory(self.radio.get_memory(10))
+        self.assertEqual(0, int(_mem.display_tag))
