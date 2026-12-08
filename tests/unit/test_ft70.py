@@ -129,6 +129,37 @@ class TestFT70Banks(base.RadioTest):
         self.assertEqual(0, self._offset())
         self.assertEqual(0xFFFF, int(self.obj.bank_used[4].in_use))
 
+    def _current(self):
+        return [(int(s.bank), int(s.offset))
+                for s in (self.obj.vfo_a_bank, self.obj.vfo_a_bank_spare)]
+
+    def test_current_bank_set_before_upload(self):
+        # Without a current bank the radio shows NO BNK on the BAND key
+        for state in (self.obj.vfo_a_bank, self.obj.vfo_a_bank_spare):
+            state.bank = state.offset = 0xFFFF
+        for bank in self.bm.get_mappings():
+            for mem in self.bm.get_mapping_memories(bank):
+                self.bm.remove_memory_from_mapping(mem, bank)
+        self.radio._fix_bank_offsets()
+        self.assertEqual([(0xFFFF, 0xFFFF)] * 2, self._current())
+        for number in (7, 2):
+            self.bm.add_memory_to_mapping(self._mem(number), self.bank)
+        self.radio._fix_bank_offsets()
+        self.assertEqual([(3, self._offset())] * 2, self._current())
+        self.radio.update_checksums()
+        data = self.radio.get_mmap().get_packed()
+        for start in (VFO_A, VFO_A_SPARE):
+            self.assertEqual(sum(data[start:start + 0x7F]) % 256,
+                             data[start + 0x7F])
+
+    def test_current_bank_kept(self):
+        self.bm.add_memory_to_mapping(self._mem(7), self.bank)
+        for state in (self.obj.vfo_a_bank, self.obj.vfo_a_bank_spare):
+            state.bank = 3
+            state.offset = 0x0010
+        self.radio._fix_bank_offsets()
+        self.assertEqual([(3, 0x0010)] * 2, self._current())
+
 
 class TestFT70Tones(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FT-70D'
