@@ -243,6 +243,16 @@ MEM_SETTINGS_FORMAT = """
     #seekto 0x060C;
     u16 priority_spare;
 
+    // The current bank of the VFO A state (0..23, 0xFFFF if none) and
+    // the byte offset of the current member in it, in both copies. In
+    // memory mode the BAND key enters the bank mode from this bank, and
+    // shows NO BNK when there is none.
+    #seekto 0x0654;
+    struct {
+    u16 bank;
+    u16 offset;
+    } vfo_a_bank;
+
     // 50 SCV.WTH and 49 SCM.WTH, in the VFO A state: 3 BAND, 4 ALL. The
     // radio uses other values internally, and shows them as BAND.
     #seekto 0x069A;
@@ -259,6 +269,12 @@ MEM_SETTINGS_FORMAT = """
     // Each copy ends with a sum of its first 127 bytes. At power-on the
     // radio loads the spare copy whenever its sum is right, and rewrites
     // the first copy from it: a change to the first copy alone is lost.
+    #seekto 0x06D4;
+    struct {
+    u16 bank;
+    u16 offset;
+    } vfo_a_bank_spare;
+
     #seekto 0x071A;
     u8 vfo_scan_width_spare;
     u8 memory_scan_width_spare;
@@ -641,10 +657,28 @@ class FT70Radio(yaesu_clone.YaesuCloneModeRadio):
         bm = self.get_bank_model()
         for bank in bm.get_mappings():
             bm._update_bank_offsets(bank)
+        self._fix_current_bank()
+
+    def _fix_current_bank(self):
+        """If the VFO A state has no current bank, or one without members,
+        make the first bank with members the current one, as the radio
+        does when a memory is added to a bank from the keypad."""
+        offsets = [int(b.in_use) for b in self._memobj.bank_used]
+        current = int(self._memobj.vfo_a_bank.bank)
+        if current < len(offsets) and offsets[current] != 0xFFFF:
+            return
+        for index, offset in enumerate(offsets):
+            if offset != 0xFFFF:
+                for state in (self._memobj.vfo_a_bank,
+                              self._memobj.vfo_a_bank_spare):
+                    state.bank = index
+                    state.offset = offset
+                return
 
     def sync_out(self):
         # Older versions of CHIRP left the bank offsets on free slots,
-        # and the radio skips those banks: fix them before upload
+        # and the radio skips those banks; and the radio enters the bank
+        # mode only from the current bank: fix them before upload
         if self._memobj is not None:
             self._fix_bank_offsets()
         super().sync_out()
