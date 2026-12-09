@@ -116,7 +116,7 @@ def _get_radio_model(radio):
 def _rt22_enter_programming_mode(radio):
     serial = radio.pipe
 
-    magic = b"PROGRGS"
+    magic = radio._magic
     exito = False
     for i in range(0, 5):
         for j in range(0, len(magic)):
@@ -166,6 +166,10 @@ def _rt22_enter_programming_mode(radio):
     except:
         _rt22_exit_programming_mode(radio)
         raise errors.RadioError("Error communicating with radio")
+
+    if not radio._mode_check:
+        # KD-C1T: the vendor software neither checks this ACK nor sends 0x07
+        return ident
 
     if ack != CMD_ACK:
         _rt22_exit_programming_mode(radio)
@@ -219,7 +223,7 @@ def _rt22_read_block(radio, block_addr, block_size):
         _rt22_exit_programming_mode(radio)
         raise errors.RadioError("Failed to read block at %04x" % block_addr)
 
-    if ack != CMD_ACK:
+    if ack != CMD_ACK and radio._mode_check:
         _rt22_exit_programming_mode(radio)
         raise Exception("No ACK reading block %04x." % (block_addr))
 
@@ -300,7 +304,8 @@ def do_upload(radio):
     LOG.info("Image Ident is %s" % repr(image_ident))
 
     # Determine if upload requires patching
-    if image_ident == b"\x00\x00\x00\x00\x00\x00\xFF\xFF":
+    if radio._patch_ident and \
+            image_ident == b"\x00\x00\x00\x00\x00\x00\xFF\xFF":
         patch_block = True
     else:
         patch_block = False
@@ -342,6 +347,11 @@ class RT22Radio(chirp_common.CloneModeRadio):
                (0x0200, 0x0340, 0x10),
               ]
     _memsize = 0x0400
+    _magic = b"PROGRGS"
+    _mode_check = True
+    _patch_ident = True
+    _voice_list = VOICE_LIST
+    _voice_mask = 0xFF
     _block_size = 0x40
     _fileid = [b"P32073", b"P3" + b"\x00\x00\x00" + b"3", b"P3207!",
                b"\x00\x00\x00\x00\x00\x00\xF8\xFF"]
@@ -536,7 +546,9 @@ class RT22Radio(chirp_common.CloneModeRadio):
 
         rs = RadioSetting("voice", "Voice Prompts",
                           RadioSettingValueList(
-                              VOICE_LIST, current_index=_settings.voice))
+                              self._voice_list,
+                              current_index=(_settings.voice &
+                                             self._voice_mask)))
         rs.set_doc(
             "Selects the language for spoken radio-operation prompts, or "
             "disables those prompts.")
@@ -646,6 +658,12 @@ class RT22Radio(chirp_common.CloneModeRadio):
                         setting = element.get_name()
 
                     LOG.debug("Setting %s = %s" % (setting, element.value))
+                    if setting == "voice" and self._voice_mask != 0xFF:
+                        # Keep the bits outside the voice field untouched
+                        value = (int(obj.voice) & ~self._voice_mask & 0xFF) \
+                            | int(element.value)
+                        setattr(obj, setting, value)
+                        continue
                     setattr(obj, setting, element.value)
                 except Exception:
                     LOG.debug(element.get_name())
@@ -674,6 +692,33 @@ class KDC1(RT22Radio):
     """WLN KD-C1"""
     VENDOR = "WLN"
     MODEL = "KD-C1"
+
+
+@directory.register
+class KDC1T(RT22Radio):
+    """WLN KD-C1T (Type-C charging, PMR446, Turkish firmware)"""
+    VENDOR = "WLN"
+    MODEL = "KD-C1T"
+    _magic = b"TUOGRGS"
+    _mode_check = False
+    _patch_ident = False
+    # A real KD-C1T answers 00 00 00 00 00 00 F8 75
+    _fileid = [b"\x00\x00\x00\x00\x00\x00\xF8"]
+    # The vendor software calls value 1 "Chinese"; on this firmware it gives
+    # Turkish prompts. Only the low two bits hold the setting.
+    _voice_list = ["Off", "Turkish", "English"]
+    _voice_mask = 0x03
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return False
+
+    def get_features(self):
+        rf = super().get_features()
+        rf.valid_bands = [(446000000, 446200000)]
+        # Factory channels use non-standard codes such as D123N
+        rf.valid_dtcs_codes = chirp_common.ALL_DTCS_CODES
+        return rf
 
 
 @directory.register
