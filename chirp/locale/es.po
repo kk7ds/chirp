@@ -2797,7 +2797,7 @@ msgstr "La memoria %i no es borrable"
 
 #: ../wxui/radioinfo.py:111
 msgid "Memory Hashes"
-msgstr ""
+msgstr "Hashes de Memoria"
 
 #: ../wxui/memedit.py:120
 msgid "Memory List"
@@ -3333,7 +3333,7 @@ msgstr "Info de Radio: Metadatos de la imagen"
 
 #: ../wxui/radioinfo.py:110
 msgid "Radio Info: Memory Hashes"
-msgstr ""
+msgstr "Info de Radio: Hashes de Memoria"
 
 #: ../drivers/ft60.py:89 ../drivers/ft60.py:91 ../drivers/ft450d.py:582
 #: ../drivers/ft817.py:410
