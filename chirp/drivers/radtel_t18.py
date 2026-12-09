@@ -20,7 +20,7 @@ from chirp import chirp_common, directory, memmap
 from chirp import bitwise, errors, util
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
-    RadioSettingValueBoolean, RadioSettings
+    RadioSettingValueBoolean, RadioSettingValueMap, RadioSettings
 
 LOG = logging.getLogger(__name__)
 
@@ -1303,6 +1303,108 @@ class RT668Radio(RT68Radio):
 
     _frs16 = False
     _pmr = True
+
+
+@directory.register
+class RT668HRadio(RT668Radio):
+    """RETEVIS RT668H"""
+    VENDOR = "Retevis"
+    MODEL = "RT668H"
+    CMD_EXIT = b"b"
+
+    TIMEOUTTIMER_LIST = ["Off", "30 seconds", "60 seconds", "90 seconds",
+                         "120 seconds", "150 seconds", "180 seconds"]
+
+    _magic = b"H32GRAM"
+    _fingerprint = [b"SMP558" + b"\x02"]
+    # The factory software keeps per-channel data in the last three bytes
+    # of each memory; preserve them like the H777H does.
+    _reserved = True
+
+    def _enter_programming_mode(self):
+        _t18_enter_programming_mode(self)
+        # The factory software additionally queries the radio ID and
+        # confirms it before reading or writing the memory.
+        serial = self.pipe
+        try:
+            serial.write(b"\x05")
+            ident = serial.read(6)
+        except Exception:
+            raise errors.RadioError("Error communicating with radio")
+        if len(ident) != 6:
+            LOG.debug("Short radio ID reply:\n%s" % util.hexprint(ident))
+            raise errors.RadioError("Radio did not answer the ID query")
+        LOG.debug("Radio ID reply:\n%s" % util.hexprint(ident))
+
+        try:
+            serial.write(CMD_ACK)
+            ack = serial.read(1)
+        except Exception:
+            raise errors.RadioError("Error communicating with radio")
+        if not ack:
+            raise errors.RadioNoResponse()
+        elif ack != CMD_ACK:
+            raise errors.RadioError("Radio refused to enter programming mode")
+
+    def get_settings(self):
+        top = super().get_settings()
+        basic = top["basic"]
+        _settings = self._memobj.settings
+
+        # The bit that other models of this family use for VOX is the
+        # "code switch" (pairing) option on the RT668H. VOX itself is
+        # controlled by the VOX level setting (Off = disabled).
+        rs = RadioSetting("codeswitch", "Code switch",
+                          RadioSettingValueBoolean(_settings.vox))
+        rs.set_doc("Enables the one-key pairing function, which copies "
+                   "the channel settings of one RT668H to another.")
+        rs.set_apply_callback(
+            lambda s, obj: setattr(obj, "vox", int(bool(s.value))),
+            _settings)
+        basic.append(rs)
+
+        rs = RadioSetting("sidekey2S", "Scramble mode",
+                          RadioSettingValueList(
+                              ["Spec Code", "Encryption"],
+                              current_index=_settings.sidekey2S))
+        rs.set_doc("Selects how the per-channel Spec Code/Scramble option "
+                   "works.")
+        basic.append(rs)
+
+        # Short press stores list position + 1, 1 is unused
+        rs = RadioSetting("sidekey2", "Side Key 1(Short)",
+                          RadioSettingValueMap(
+                              [("Off", 0), ("Scan", 2), ("VOX", 3),
+                               ("Channel Lock", 4)],
+                              mem_val=int(_settings.sidekey2)))
+        rs.set_apply_callback(
+            lambda s, obj: setattr(obj, "sidekey2", s.value.get_mem_val()),
+            _settings)
+        basic.append(rs)
+
+        rs = RadioSetting("sidekey1L", "Side Key 1(Long)",
+                          RadioSettingValueList(
+                              ["Off", "Monitor Momentary", "Scan", "VOX",
+                               "Channel Lock"],
+                              current_index=_settings.sidekey1L))
+        basic.append(rs)
+
+        # Only bit 0 of these bytes is known; keep the others as they are
+        def _set_bit0(setting, obj, name):
+            val = int(getattr(obj, name))
+            setattr(obj, name, (val & 0xFE) | int(bool(setting.value)))
+
+        rs = RadioSetting("rogerbeep", "Roger beep",
+                          RadioSettingValueBoolean(_settings.sidekey2L & 1))
+        rs.set_doc("Sounds a short tone at the end of each transmission.")
+        rs.set_apply_callback(_set_bit0, _settings, "sidekey2L")
+        basic.append(rs)
+
+        rs = RadioSetting("power10w", "Show channel on TX",
+                          RadioSettingValueBoolean(_settings.power10w))
+        basic.append(rs)
+
+        return top
 
 
 @directory.register
