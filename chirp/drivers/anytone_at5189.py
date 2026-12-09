@@ -1,0 +1,345 @@
+# Copyright 2026 Jarno Jaskari OH6KW <jarno.jaskari@gmail.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# AnyTone AT-5189 (QX-589) 4 m mobile.
+#
+# The clone protocol is the same as the AnyTone 778UV family, so the
+# serial helpers from anytone778uv are reused. The memory layout is
+# different (32-byte channel records at 0x2000, 8-character names,
+# 100 Hz frequency units), so it has its own MEM_FORMAT.
+#
+# Memory map (16 KiB image):
+#   0x0010  model string "QX-589V"
+#   0x0100  256 channel flag bytes, 0xFF = empty
+#   0x03E0  two 16-character starting display lines
+#   0x2000  256 channel records x 32 bytes
+
+import logging
+import struct
+
+from chirp import bitwise, chirp_common, directory, errors, memmap
+from chirp.drivers import anytone778uv as at778
+from chirp.settings import (RadioSetting, RadioSettingGroup,
+                            RadioSettings, RadioSettingValueString)
+
+LOG = logging.getLogger(__name__)
+
+MEM_FORMAT = """
+#seekto 0x0010;
+char model[7];
+
+#seekto 0x0100;
+struct {
+  u8 unknown1:3,
+     skip:1,
+     unknown2:4;
+} flags[256];
+
+#seekto 0x03E0;
+char poweron1[16];
+char poweron2[16];
+
+#seekto 0x2000;
+struct {
+  bbcd freq[4];             // 100 Hz units
+  bbcd offset[4];           // 100 Hz units
+  u8 step;                  // index into STEPS
+  u8 unknown1:2,
+     tx_dcs_highbit:1,
+     tx_dcs_invert:1,
+     narrow:1,
+     unknown2:3;
+  u8 unknown3:2,
+     rx_dcs_highbit:1,
+     rx_dcs_invert:1,
+     txpower:2,             // 0 = high, 1 = mid, 2 = low
+     duplex:2;              // 0 = simplex, 2 = minus, 3 = plus
+  u8 unknown4:4,
+     rx_dcs_en:1,
+     rx_ctcss_en:1,
+     tx_dcs_en:1,
+     tx_ctcss_en:1;
+  u8 tx_ctcss;              // same tone table as the 778UV
+  u8 rx_ctcss;
+  u8 tx_dcs;                // low 8 bits of the DCS code index
+  u8 rx_dcs;
+  u8 unknown5;
+  u8 signaling;             // 0x02 = 2tone, others not decoded
+  u8 unknown6;
+  char name[8];
+  u8 unknown7[4];
+  u8 unknown8;
+} memory[256];
+"""
+
+MEMSIZE = 0x4000
+BLOCK = at778.MEMORY_RW_BLOCK_SIZE
+RESP_SIZE = at778.MEMORY_RW_BLOCK_CMD_SIZE
+# The OEM software starts reading at 0x0010 and writes from 0x0100 up.
+READ_START = 0x0000
+WRITE_START = 0x0100
+NUM_CHANNELS = 250
+
+POWER_LEVELS = [chirp_common.PowerLevel("High", watts=25),
+                chirp_common.PowerLevel("Mid", watts=10),
+                chirp_common.PowerLevel("Low", watts=5)]
+DUPLEXES = {0: "", 2: "-", 3: "+"}
+NAME_CHARS = chirp_common.CHARSET_ASCII
+# The OEM software also offers 2.5 kHz, but stores it as 0 like 5 kHz.
+STEPS = [5.0, 6.25, 8.33, 10.0, 12.5, 20.0, 25.0, 30.0, 50.0]
+
+
+def _enter(radio):
+    # Same handshake as at778.enter_program_mode(), but waiting only for
+    # the expected number of bytes: the radio drops out of program mode
+    # if it is left idle for about half a second after the ident.
+    resp = at778.send_serial_command(radio.pipe, b"PROGRAM", 3)
+    if not resp:
+        raise errors.RadioNoResponse()
+    if resp != b"QX\x06":
+        raise errors.RadioError("No initial response from radio")
+    ver = at778.send_serial_command(radio.pipe, b"\x02", 16)
+    ok, _band = at778.check_ver(ver, radio.ALLOWED_RADIO_TYPES)
+    if not ok:
+        raise errors.RadioError("Radio model/version mismatch")
+
+
+def _read_block(radio, addr):
+    cmd = struct.pack(">BHB", 0x52, addr, BLOCK)
+    resp = at778.send_serial_command(radio.pipe, cmd, RESP_SIZE)
+    _hdr, data, valid = at778.parse_read_response(resp)
+    if not valid or len(data) != BLOCK:
+        raise errors.RadioError("Bad read response at 0x%04x" % addr)
+    return data
+
+
+def _handshake(radio):
+    # The radio does not answer any other read until block 0x0040 has
+    # been read first (the OEM software does the same before both
+    # download and upload). Its contents are all zeroes in every capture.
+    _read_block(radio, 0x0040)
+
+
+def do_download(radio):
+    _handshake(radio)
+    data = b"\x00" * READ_START
+    status = chirp_common.Status()
+    status.msg = "Cloning from radio"
+    status.max = MEMSIZE
+    for addr in range(READ_START, MEMSIZE, BLOCK):
+        data += _read_block(radio, addr)
+        status.cur = addr
+        radio.status_fn(status)
+    return memmap.MemoryMapBytes(data)
+
+
+def do_upload(radio):
+    _handshake(radio)
+    status = chirp_common.Status()
+    status.msg = "Cloning to radio"
+    status.max = MEMSIZE
+    for addr in range(WRITE_START, MEMSIZE, BLOCK):
+        cmd = at778.make_write_data_cmd(
+            addr, radio.get_mmap()[addr:addr + BLOCK], BLOCK)
+        resp = at778.send_serial_command(radio.pipe, cmd, 1)
+        if resp != b"\x06":
+            raise errors.RadioError("Radio refused block 0x%04x" % addr)
+        status.cur = addr
+        radio.status_fn(status)
+
+
+@directory.register
+class AnyToneAT5189(chirp_common.CloneModeRadio,
+                    chirp_common.ExperimentalRadio):
+    """AnyTone AT-5189"""
+    VENDOR = "AnyTone"
+    MODEL = "AT-5189"
+    BAUD_RATE = 9600
+    ALLOWED_RADIO_TYPES = {"QX-589": ["V101\xf0"]}
+
+    @classmethod
+    def get_prompts(cls):
+        rp = chirp_common.RadioPrompts()
+        rp.experimental = (
+            "This driver was made from USB captures of the vendor CPS. "
+            "Save a backup with the original CPS before writing to the "
+            "radio.")
+        return rp
+
+    def get_features(self):
+        rf = chirp_common.RadioFeatures()
+        rf.has_bank = False
+        rf.has_ctone = True
+        rf.has_tuning_step = True
+        rf.has_dtcs = True
+        rf.has_dtcs_polarity = True
+        rf.has_rx_dtcs = True
+        rf.has_cross = True
+        rf.has_offset = True
+        rf.has_mode = True
+        rf.has_settings = True
+        rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS", "Cross"]
+        rf.valid_cross_modes = ["Tone->Tone", "DTCS->", "->DTCS",
+                                "Tone->DTCS", "DTCS->Tone", "->Tone",
+                                "DTCS->DTCS"]
+        rf.valid_tones = list(at778.TONE_MAP_TONE_TO_VAL)
+        rf.valid_dtcs_codes = chirp_common.ALL_DTCS_CODES
+        rf.valid_duplexes = list(DUPLEXES.values())
+        rf.valid_modes = ["FM", "NFM"]
+        rf.valid_power_levels = POWER_LEVELS
+        rf.valid_skips = ["", "S"]
+        rf.valid_name_length = 8
+        rf.valid_characters = NAME_CHARS
+        rf.valid_bands = [(66000000, 88000000)]
+        rf.valid_tuning_steps = STEPS
+        rf.memory_bounds = (1, NUM_CHANNELS)
+        return rf
+
+    def sync_in(self):
+        try:
+            _enter(self)
+            self._mmap = do_download(self)
+        except errors.RadioError:
+            raise
+        except Exception as e:
+            LOG.exception("Download failed")
+            raise errors.RadioError("Failed to download: %s" % e)
+        finally:
+            at778.exit_program_mode(self.pipe)
+        self.process_mmap()
+
+    def sync_out(self):
+        try:
+            _enter(self)
+            do_upload(self)
+        except errors.RadioError:
+            raise
+        except Exception as e:
+            LOG.exception("Upload failed")
+            raise errors.RadioError("Failed to upload: %s" % e)
+        finally:
+            at778.exit_program_mode(self.pipe)
+
+    def process_mmap(self):
+        self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return (len(filedata) >= MEMSIZE and
+                filedata[0x10:0x16] == b"QX-589")
+
+    def get_settings(self):
+        basic = RadioSettingGroup("basic", "Basic Settings")
+        for i, name in ((1, "poweron1"), (2, "poweron2")):
+            val = str(getattr(self._memobj, name)).rstrip(" \x00")
+            rs = RadioSetting(name, "Starting display line %i" % i,
+                              RadioSettingValueString(0, 16, val,
+                                                      autopad=False,
+                                                      charset=NAME_CHARS))
+            basic.append(rs)
+        return RadioSettings(basic)
+
+    def set_settings(self, settings):
+        for group in settings:
+            for element in group:
+                if element.get_name() in ("poweron1", "poweron2"):
+                    setattr(self._memobj, element.get_name(),
+                            str(element.value).ljust(16)[:16])
+
+    def get_raw_memory(self, number):
+        return (repr(self._memobj.flags[number - 1]) +
+                repr(self._memobj.memory[number - 1]))
+
+    def _is_empty(self, number):
+        return self._memobj.flags[number - 1].get_raw() == b"\xff"
+
+    def get_memory(self, number):
+        mem = chirp_common.Memory()
+        mem.number = number
+        if self._is_empty(number):
+            mem.empty = True
+            return mem
+        _mem = self._memobj.memory[number - 1]
+        mem.freq = int(_mem.freq) * 100
+        mem.offset = int(_mem.offset) * 100
+        mem.duplex = DUPLEXES.get(int(_mem.duplex), "")
+        mem.name = str(_mem.name).rstrip(" \x00")
+        mem.mode = "NFM" if _mem.narrow else "FM"
+        step = int(_mem.step)
+        mem.tuning_step = STEPS[step] if step < len(STEPS) else 5.0
+        pwr = int(_mem.txpower)
+        mem.power = POWER_LEVELS[pwr if pwr < len(POWER_LEVELS) else 2]
+        mem.skip = "S" if self._memobj.flags[number - 1].skip else ""
+        self._get_tones(mem, _mem)
+        return mem
+
+    def _get_tones(self, mem, _mem):
+        tx = rx = ("", None, None)
+        if _mem.tx_dcs_en:
+            tx = ("DTCS",
+                  at778.dtcs_code_bits_to_val(int(_mem.tx_dcs_highbit),
+                                              int(_mem.tx_dcs)),
+                  "R" if _mem.tx_dcs_invert else "N")
+        elif _mem.tx_ctcss_en:
+            tx = ("Tone", at778.ctcss_tone_bits_to_val(_mem.tx_ctcss), None)
+        if _mem.rx_dcs_en:
+            rx = ("DTCS",
+                  at778.dtcs_code_bits_to_val(int(_mem.rx_dcs_highbit),
+                                              int(_mem.rx_dcs)),
+                  "R" if _mem.rx_dcs_invert else "N")
+        elif _mem.rx_ctcss_en:
+            rx = ("Tone", at778.ctcss_tone_bits_to_val(_mem.rx_ctcss), None)
+        chirp_common.split_tone_decode(mem, tx, rx)
+
+    def _set_tones(self, mem, _mem):
+        tx, rx = chirp_common.split_tone_encode(mem)
+        for prefix, (mode, val, pol) in (("tx", tx), ("rx", rx)):
+            setattr(_mem, prefix + "_ctcss_en", mode == "Tone")
+            setattr(_mem, prefix + "_dcs_en", mode == "DTCS")
+            ctcss = dcs = hibit = 0
+            if mode == "Tone":
+                ctcss = at778.ctcss_code_val_to_bits(val)
+            elif mode == "DTCS":
+                dcs, hibit = at778.dtcs_code_val_to_bits(val)
+            setattr(_mem, prefix + "_ctcss", ctcss)
+            setattr(_mem, prefix + "_dcs", dcs)
+            setattr(_mem, prefix + "_dcs_highbit", hibit)
+            setattr(_mem, prefix + "_dcs_invert",
+                    mode == "DTCS" and pol == "R")
+
+    def set_memory(self, mem):
+        idx = mem.number - 1
+        _mem = self._memobj.memory[idx]
+        _flag = self._memobj.flags[idx]
+        if mem.empty:
+            _flag.set_raw(b"\xff")
+            _mem.set_raw(b"\x00" * 32)
+            return
+        if self._is_empty(mem.number):
+            # Same defaults the OEM software uses for a new channel
+            _mem.set_raw(b"\x00" * 32)
+            _flag.set_raw(b"\xcf")
+            _mem.step = STEPS.index(8.33)
+            _mem.unknown8 = 0x01
+        _mem.freq = mem.freq // 100
+        _mem.name = mem.name.ljust(8)[:8]
+        _mem.duplex = {v: k for k, v in DUPLEXES.items()}.get(mem.duplex, 0)
+        _mem.offset = mem.offset // 100 if _mem.duplex else 0
+        _mem.txpower = POWER_LEVELS.index(mem.power) if mem.power else 2
+        _mem.narrow = mem.mode == "NFM"
+        if mem.tuning_step in STEPS:
+            _mem.step = STEPS.index(mem.tuning_step)
+        _flag.skip = mem.skip == "S"
+        self._set_tones(mem, _mem)
