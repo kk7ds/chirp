@@ -41,6 +41,19 @@ LOG = logging.getLogger(__name__)
 QueryThreadEvent, EVT_QUERY_THREAD = wx.lib.newevent.NewCommandEvent()
 
 
+def get_system_distance_unit():
+    """Use miles for U.S. system locales, and kilometers otherwise."""
+    try:
+        info = wx.Locale.GetLanguageInfo(wx.Locale.GetSystemLanguage())
+        canonical_name = info.CanonicalName.replace('-', '_')
+    except (AttributeError, TypeError):
+        LOG.debug('Unable to determine system locale for distance units')
+        return 'km'
+
+    country = canonical_name.rsplit('_', 1)[-1].split('.')[0].split('@')[0]
+    return 'mi' if country.upper() == 'US' else 'km'
+
+
 class NumberValidator(wx.Validator):
     THING = _('Number')
     MIN = 0
@@ -374,13 +387,26 @@ class RepeaterBookQueryDialog(QuerySourceDialog):
         self._add_grid(grid, _('Latitude'), self._lat)
         self._add_grid(grid, _('Longitude'), self._lon)
 
+        self._active_distance_unit = get_system_distance_unit()
+
+        stored_dist = CONF.get('dist', 'repeaterbook') or ''
+        if stored_dist:
+            try:
+                stored_dist = '%.1f' % repeaterbook.convert_distance(
+                    float(stored_dist), 'km', self._active_distance_unit)
+            except ValueError:
+                LOG.warning('Invalid saved RepeaterBook distance %r',
+                            stored_dist)
         self._dist = wx.TextCtrl(panel,
-                                 value=CONF.get('dist', 'repeaterbook') or '',
+                                 value=stored_dist,
                                  validator=DistValidator())
         self._dist.SetHint(_('Optional: 100'))
-        self._dist.SetToolTip(_('Limit results to this distance (km) from '
-                                'coordinates'))
-        self._add_grid(grid, _('Distance'), self._dist)
+        unit = 'mi' if self._active_distance_unit == 'mi' else 'km'
+        unit_name = _('miles') if unit == 'mi' else _('km')
+        self._dist.SetToolTip(
+            _('Limit results to this distance (%s) from coordinates') %
+            unit_name)
+        self._add_grid(grid, _('Distance (%s)') % unit, self._dist)
 
         self._search = wx.TextCtrl(panel)
         self._search.SetHint(_('Optional: County, Hospital, etc.'))
@@ -435,6 +461,13 @@ class RepeaterBookQueryDialog(QuerySourceDialog):
         is_gmrs = _('GMRS') in self._service.GetStringSelection()
         self._bandfilter.Enable(not is_gmrs)
         self._modefilter.Enable(not is_gmrs)
+
+    def _get_dist_km(self):
+        value = self._dist.GetValue()
+        if not value:
+            return ''
+        return str(repeaterbook.convert_distance(
+            float(value), self._active_distance_unit, 'km'))
 
     def _state_selected(self, event):
         country = self._country.GetStringSelection()
@@ -512,7 +545,7 @@ class RepeaterBookQueryDialog(QuerySourceDialog):
     def do_query(self):
         CONF.set('lat', self._lat.GetValue(), 'repeaterbook')
         CONF.set('lon', self._lon.GetValue(), 'repeaterbook')
-        CONF.set('dist', self._dist.GetValue(), 'repeaterbook')
+        CONF.set('dist', self._get_dist_km(), 'repeaterbook')
         CONF.set('state', self._state.GetStringSelection(), 'repeaterbook')
         CONF.set('country', self._country.GetStringSelection(), 'repeaterbook')
         CONF.set('service', self._service.GetStringSelection(), 'repeaterbook')
@@ -529,7 +562,8 @@ class RepeaterBookQueryDialog(QuerySourceDialog):
             'state': self._state.GetStringSelection(),
             'lat': self._lat.GetValue(),
             'lon': self._lon.GetValue(),
-            'dist': self._dist.GetValue(),
+            'dist': self._get_dist_km(),
+            'distance_unit': self._active_distance_unit,
             'filter': self._search.GetValue(),
             'bands': self._limit_bands,
             'modes': self._limit_modes,
