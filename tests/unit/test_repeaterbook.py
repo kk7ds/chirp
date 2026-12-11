@@ -10,6 +10,7 @@ from unittest import mock
 import pytest
 
 from chirp import chirp_common
+from chirp import settings
 from chirp.sources import base
 from chirp.sources import repeaterbook
 
@@ -156,6 +157,51 @@ class TestRepeaterbook(unittest.TestCase):
         params['lon'] = -140
         rb3 = self._test_with_mocked(dict(params))
         self.assertEqual(sum(rb3.get_features().memory_bounds), -1)
+
+    def test_distance_extras(self):
+        params = {'country': 'United States',
+                  'state': 'Oregon',
+                  'lat': 45,
+                  'lon': -122,
+                  'dist': 0,
+                  'openonly': False,
+                  'cached': False}
+        no_location_params = dict(params, lat=None, lon=None)
+        rb = self._test_with_mocked(params)
+        memory = rb.get_memory(0)
+        extras = {setting.get_name(): setting for setting in memory.extra}
+
+        self.assertEqual({'distance', 'direction'}, set(extras))
+        for setting in extras.values():
+            self.assertFalse(setting.value.get_mutable())
+        self.assertIsInstance(extras['distance'].value,
+                              settings.RadioSettingValueFloat)
+        self.assertEqual('Distance (km)',
+                         extras['distance'].get_shortname())
+        self.assertGreaterEqual(extras['distance'].value.get_value(), 0)
+        self.assertIn(str(extras['direction'].value),
+                      ('N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+                       'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'))
+
+        rb = self._test_with_mocked(no_location_params)
+        self.assertFalse(rb.get_memory(0).extra)
+
+    def test_direction(self):
+        self.assertEqual('E', repeaterbook.direction(0, 0, 0, 1))
+        self.assertEqual('N', repeaterbook.direction(0, 0, 1, 0))
+
+    def test_zero_coordinates_are_a_location(self):
+        params = {'country': 'United States',
+                  'state': 'Oregon',
+                  'lat': 0,
+                  'lon': 0,
+                  'dist': 0,
+                  'openonly': False,
+                  'cached': False}
+        rb = self._test_with_mocked(params)
+        memory = rb.get_memory(0)
+        self.assertEqual({'distance', 'direction'},
+                         {setting.get_name() for setting in memory.extra})
 
     def test_get_data_500(self):
         rb = repeaterbook.RepeaterBook()

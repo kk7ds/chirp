@@ -12,6 +12,7 @@ import wx
 from chirp import chirp_common
 from chirp import errors
 from chirp import platform as chirp_platform
+from chirp import settings
 from chirp.sources import base
 from chirp.sources import fips
 
@@ -75,6 +76,30 @@ def distance(lat_a, lon_a, lat_b, lon_b):
         math.cos(lat_b) * math.sin(dlon / 2)**2
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return earth_radius_km * c
+
+
+def direction(lat_a, lon_a, lat_b, lon_b):
+    """Return the 16-point compass direction from A to B."""
+    lat_a = math.radians(lat_a)
+    lon_a = math.radians(lon_a)
+    lat_b = math.radians(lat_b)
+    lon_b = math.radians(lon_b)
+
+    dlon = lon_b - lon_a
+    y = math.sin(dlon) * math.cos(lat_b)
+    x = (math.cos(lat_a) * math.sin(lat_b) -
+         math.sin(lat_a) * math.cos(lat_b) * math.cos(dlon))
+    bearing = (math.degrees(math.atan2(y, x)) + 360) % 360
+    compass_points = ('N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+                      'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW')
+    return compass_points[int((bearing + 11.25) / 22.5) % 16]
+
+
+def item_coordinates(item):
+    try:
+        return float(item['Lat']), float(item['Long'])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 class RepeaterBook(base.NetworkResultRadio):
@@ -274,9 +299,27 @@ class RepeaterBook(base.NetworkResultRadio):
         m.name = item['Landmark'] or item['Callsign']
         return m
 
+    @staticmethod
+    def add_distance_extra(memory, distance_km, direction):
+        memory.extra = settings.RadioSettingGroup('Extra', 'extra')
+        distance_value = settings.RadioSettingValueFloat(
+            0, 20016, distance_km, 0.1, 1)
+        distance_value.set_mutable(False)
+        memory.extra.append(settings.RadioSetting(
+            'distance', 'Distance (km)', distance_value))
+
+        direction_value = settings.RadioSettingValueString(
+            1, 20, direction, autopad=False)
+        direction_value.set_mutable(False)
+        memory.extra.append(settings.RadioSetting(
+            'direction', 'Direction', direction_value))
+
     def do_fetch(self, status, params):
-        lat = float(params.pop('lat') or 0)
-        lon = float(params.pop('lon') or 0)
+        lat = params.pop('lat')
+        lon = params.pop('lon')
+        has_location = (lat not in (None, '') and lon not in (None, ''))
+        lat = float(lat or 0)
+        lon = float(lon or 0)
         dist = int(params.pop('dist') or 0)
         search_filter = params.pop('filter', '')
         bands = params.pop('bands', [])
@@ -293,7 +336,7 @@ class RepeaterBook(base.NetworkResultRadio):
             return
 
         data = json.loads(open(data_file, 'rb').read())
-        if lat and lon and dist and cached:
+        if has_location and dist and cached:
             self._merge_cached(params.get('service', ''),
                                params.get('country'),
                                data, data_file)
@@ -301,15 +344,14 @@ class RepeaterBook(base.NetworkResultRadio):
         status.send_status(_('Parsing'), 50)
 
         def sorter(item):
-            if lat == 0 and lon == 0:
+            if not has_location:
                 # No sort if not provided
                 return 0
-            if not item.get('Lat') or not item.get('Long'):
+            coords = item_coordinates(item)
+            if not coords:
                 # Invalid or missing coordinates
                 return 0
-            return distance(lat, lon,
-                            float(item.get('Lat', 0)),
-                            float(item.get('Long', 0)))
+            return distance(lat, lon, *coords)
 
         def match(item):
             search_fields = ('County', 'State', 'Landmark', 'Nearest City',
@@ -338,11 +380,10 @@ class RepeaterBook(base.NetworkResultRadio):
                 continue
             if item['Operational Status'] != 'On-air':
                 continue
-            if dist and lat and lon and (
-                distance(lat, lon,
-                         float(item.get('Lat') or 0),
-                         float(item.get('Long') or 0)) > dist):
-                continue
+            coords = item_coordinates(item)
+            if dist and has_location:
+                if not coords or distance(lat, lon, *coords) > dist:
+                    continue
             if not match(item):
                 continue
             if not included_band(item):
@@ -362,6 +403,10 @@ class RepeaterBook(base.NetworkResultRadio):
                 m.mode = 'FM'
             if modes and m.mode not in modes:
                 continue
+            if has_location and coords:
+                distance_km = distance(lat, lon, *coords)
+                self.add_distance_extra(
+                    m, distance_km, direction(lat, lon, *coords))
             m.number = i
             i += 1
             self._memories.append(m)
