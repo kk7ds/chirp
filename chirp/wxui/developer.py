@@ -445,7 +445,10 @@ class ChirpBrowserPanel(wx.lib.scrolledpanel.ScrolledPanel):
                              style=wx.FONTSTYLE_NORMAL,
                              weight=wx.FONTWEIGHT_NORMAL)
         fixed_font = wx.Font(wx.FontInfo().Family(wx.FONTFAMILY_TELETYPE))
-        if not self._initialized:
+        if self._memobj is None:
+            LOG.warning('Driver has no memory object to expose')
+            self._initialized = True
+        elif not self._initialized:
             self._initialize(self._memobj)
             addr = wx.StaticText(
                 self,
