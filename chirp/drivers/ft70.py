@@ -1,5 +1,6 @@
 # Copyright 2010 Dan Smith <dsmith@danplanet.com>
 # Copyright 2017 Nicolas Pike <nick@zbm2.com>
+# Copyright 2026 Federico Zotti <https://github.com/Fede-26>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
