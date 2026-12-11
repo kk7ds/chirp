@@ -1172,7 +1172,6 @@ D710_SKIP = ["", "S"]
 D710_STEPS = [5.0, 6.25, 8.33, 10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 50.0, 100.0]
 
 
-@directory.register
 class TMD710Radio(KenwoodLiveRadio):
     """Kenwood TM-D710"""
     MODEL = "TM-D710"
@@ -1419,21 +1418,6 @@ class TMV71Radio(TMD710Radio):
                                       if not c.isalpha() or
                                       c not in rf.valid_characters.lower())
         return rf
-
-
-@directory.register
-class TMD710GRadio(TMD710Radio):
-    """Kenwood TM-D710G"""
-    MODEL = "TM-D710G"
-
-    @classmethod
-    def get_prompts(cls):
-        rp = chirp_common.RadioPrompts()
-        rp.experimental = ("This radio driver is currently under development, "
-                           "and supports the same features as the TM-D710A/E. "
-                           "There are no known issues with it, but you should "
-                           "proceed with caution.")
-        return rp
 
 
 THK2_DUPLEX = ["", "+", "-"]
