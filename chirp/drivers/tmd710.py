@@ -2156,5 +2156,3 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
         resp0 = _command(radio.pipe, cmc, 1, W8S)
         cmc = radio._make_command(b'Z', radio._block_addr[0], 1, mht0[0:1])
         resp0 = _command(radio.pipe, cmc, 16, W8S)
-        if len(resp0) != 16:
-            raise errors.RadioError('Radio did not ACK final block - retry upload')
