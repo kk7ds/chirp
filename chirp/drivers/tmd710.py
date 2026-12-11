@@ -23,7 +23,7 @@ from chirp import bitwise, errors, util
 from chirp.settings import RadioSettingGroup, RadioSetting, \
     RadioSettingValueBoolean, RadioSettingValueList, \
     RadioSettingValueString, RadioSettingValueInteger, \
-    RadioSettingValueFloat, RadioSettings
+    RadioSettingValueFloat, RadioSettings, RadioSettingSubGroup
 from chirp.drivers import kenwood_live
 
 LOG = logging.getLogger(__name__)
@@ -646,45 +646,48 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         rset.set_apply_callback(_val_list, opts, _pmg[0], "extspkr")
         aud.append(rset)
 
+        vgs = RadioSettingSubGroup("vgs", "VGS Plugin")
+        aud.append(vgs)
+
         rx = RadioSettingValueBoolean(bool(_pmg[0].pbkrpt))
-        sx = "VGS Plugin: Playback repeat"
+        sx = "Playback repeat"
         rset = RadioSetting("pmg/0.pbkrpt", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(0, 60, _pmg[0].pbkint)
-        sx = "     Playback repeat interval (0 - 60 secs)"
+        sx = "Playback repeat interval (0 - 60 secs)"
         rset = RadioSetting("pmg/0.pbkint", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueBoolean(bool(_pmg[0].cntrec))
-        sx = "     Continuous recording"
+        sx = "Continuous recording"
         rset = RadioSetting("pmg/0.cntrec", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         opts = ["Off", "Auto", "Manual"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].ance)
-        sx = "     Announce mode"
+        sx = "Announce mode"
         rset = RadioSetting("pmg/0.ance", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "ance")
-        aud.append(rset)
+        vgs.append(rset)
 
         opts = ["English", "Japanese"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].lang)
-        sx = "     Announce language"
+        sx = "Announce language"
         rset = RadioSetting("pmg/0.lang", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "lang")
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(1, 7, _pmg[0].vcvol + 1)
-        sx = "     Voice volume (1 - 7)"
+        sx = "Voice volume (1 - 7)"
         rset = RadioSetting("pmg/0.vcvol", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "vcvol", -1)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(0, 4, _pmg[0].vcspd)
-        sx = "     Voice speed (0 - 4)"
+        sx = "Voice speed (0 - 4)"
         rset = RadioSetting("pmg/0.vcspd", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         # ===== AUX GROUP =====
         opts = ["9600", "19200", "38400", "57600"]
@@ -736,24 +739,27 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         rset.set_apply_callback(_val_list, opts, _pmg[0], "apo")
         aux.append(rset)
 
+        scan = RadioSettingSubGroup("scan", "Scan")
+        aux.append(scan)
+
         opts = ["Time Operate (TO)", "Carrier Operate (CO)", "Seek"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].scnrsm)
-        sx = "Scan resume mode"
+        sx = "Resume mode"
         rset = RadioSetting("pmg/0.scnrsm", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "scnrsm")
-        aux.append(rset)
+        scan.append(rset)
 
         rx = RadioSettingValueInteger(1, 10, _pmg[0].scntot + 1)
-        sx = "   Scan TO delay (Secs)"
+        sx = "TO delay (Secs)"
         rset = RadioSetting("pmg/0.scntot", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "scntot", -1)
-        aux.append(rset)
+        scan.append(rset)
 
         rx = RadioSettingValueInteger(1, 10, _pmg[0].scncot + 1)
-        sx = "   Scan CO delay (Secs)"
+        sx = "CO delay (Secs)"
         rset = RadioSetting("pmg/0.scncot", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "scncot", -1)
-        aux.append(rset)
+        scan.append(rset)
 
         opts = ["Mode 1: 1ch", "Mode 2: 61ch", "Mode 3: 91ch",
                 "Mode 4: 181ch"]
@@ -884,19 +890,22 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         dtmf.append(rset)
 
         for mx in range(0, 10):
+            contact = RadioSettingSubGroup("dtmf%i" % mx, "DTMF %i" % mx)
+            dtmf.append(contact)
+
             csx = _char_to_str(_dtmn[mx].id).strip()
             rx = RadioSettingValueString(0, 8, csx)
-            sx = "DTMF %i Name (8 chars)" % mx
+            sx = "Name (8 chars)"
             rset = RadioSetting("dtmn.id/%d" % mx, sx, rx)
             rset.set_apply_callback(_pad_str, 8, chr(255), _dtmn, "id", mx)
-            dtmf.append(rset)
+            contact.append(rset)
 
             csx = _char_to_str(_dtmc[mx].code).strip()
             rx = RadioSettingValueString(0, 16, csx)
-            sx = "    Code %i (16 chars)" % mx
+            sx = "Code (16 chars)"
             rset = RadioSetting("dtmc.code/%d" % mx, sx, rx)
             rset.set_apply_callback(_pad_str, 16, chr(255), _dtmc, "code", mx)
-            dtmf.append(rset)
+            contact.append(rset)
 
         # ===== MEMORY GROUP =====
         opts = ["All Bands", "Current Band"]
@@ -960,24 +969,27 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
         # ===== Prog VFO Group =============
         for mx in range(0, 10):
+            vfo = RadioSettingSubGroup("vfo%i" % mx, "VFO-%i" % mx)
+            pvfo.append(vfo)
+
             # Raw freq is 0.1 MHz resolution
             vfx = int(_pmg[0].progvfo[mx].blow) / mhz1
             if vfx == 0:
                 vfx = 118
             rx = RadioSettingValueFloat(118.0, 1299.9, vfx, 0.005, 3)
-            sx = "VFO-%i Low Limit (MHz)" % mx
+            sx = "Low Limit (MHz)"
             rset = RadioSetting("pmg/0.progvfo/%d.blow" % mx, sx, rx)
             rset.set_apply_callback(_mhz_val, _pmg, "progvfo.blow", 0, mx)
-            pvfo.append(rset)
+            vfo.append(rset)
 
             vfx = int(_pmg[0].progvfo[mx].bhigh) / mhz1
             if vfx == 0:
                 vfx = 118
             rx = RadioSettingValueFloat(118.0, 1300.0, vfx, 0.005, 3)
-            sx = "   VFO-%i High Limit (MHz)" % mx
+            sx = "High Limit (MHz)"
             rset = RadioSetting("pmg/0.progvfo/%d.bhigh" % mx, sx, rx)
             rset.set_apply_callback(_mhz_val, _pmg, "progvfo.bhigh", 0, mx)
-            pvfo.append(rset)
+            vfo.append(rset)
 
         # ===== PFK GROUP =====
         opts = ["WX CH", "FRQ.BAND", "CTRL", "MONITOR", "VGS", "VOICE",
@@ -1078,7 +1090,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
         # ===== Sky command Group =============
         rx = RadioSettingValueString(0, 10, _char_to_str(_skyc.cmdr))
-        sx = "Commandr call sign"
+        sx = "Commander call sign"
         rset = RadioSetting("skycmd.cmdr", sx, rx)
         rset.set_apply_callback(_pad_str, 10, chr(0), _skyc, "cmdr")
         skyk.append(rset)
@@ -1104,104 +1116,107 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         _pmn = self._memobj.pm_name
         for ix in range(1, 6):
             nx = ix - 1          # Names are [0-4]
+            pmg = RadioSettingSubGroup("pm%i" % ix, "PM Group %i" % ix)
+            pmm.append(pmg)
+
             rx = RadioSettingValueString(0, 16, _char_to_str(_pmn[nx].pmname))
             sx = "PM Group %i Name" % ix
             rset = RadioSetting("pm_name/%i.pmname" % nx, sx, rx)
             rset.set_apply_callback(_pad_str, 16, chr(0xff), _pmn,
                                     "pmname", nx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueString(0, 8, _char_to_str(_pmg[ix].pwron))
-            sx = "-   Power-On Message"
+            sx = "Power-On Message"
             rset = RadioSetting("pmg/%i.pwron" % ix, sx, rx)
             rset.set_apply_callback(_pad_str, 8, chr(0xff), _pmg, "pwron", ix)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["VFO", "Mem Recall"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].a_mr)
-            sx = "-   A: Left Side VFO/MR"
+            sx = "A: Left Side VFO/MR"
             rset = RadioSetting("pmg/%i.a_mr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "a_mr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 999, _pmg[ix].a_chn)
-            sx = "-   A: Left Side MR Channel"
+            sx = "A: Left Side MR Channel"
             rset = RadioSetting("pmg/%i.a_chn" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].b_mr)
-            sx = "-   B: Right Side VFO/MR"
+            sx = "B: Right Side VFO/MR"
             rset = RadioSetting("pmg/%i.b_mr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "b_mr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 999, _pmg[ix].b_chn)
-            sx = "-   B: Right Side MR Channel"
+            sx = "B: Right Side MR Channel"
             rset = RadioSetting("pmg/%i.b_chn" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 8, _pmg[ix].bright)
-            sx = "-   Brightness level"
+            sx = "Brightness level"
             rset = RadioSetting("pmg/%i.bright" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["Amber", "Green"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].bkltclr)
-            sx = "-   Backlight color"
+            sx = "Backlight color"
             rset = RadioSetting("pmg/%i.bkltclr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "bkltclr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             val = _pmg[ix].bkltcont + 1
             rx = RadioSettingValueInteger(1, 16, val)
-            sx = "-   Contrast level"
+            sx = "Contrast level"
             rset = RadioSetting("pmg/%i.bkltcont" % ix, sx, rx)
             rset.set_apply_callback(_adjraw, _pmg[ix], "bkltcont", -1)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["Positive", "Negative"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].dsprev)
-            sx = "-   Color mode"
+            sx = "Color mode"
             rset = RadioSetting("pmg/%i.dsprev" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "dsprev")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueBoolean(bool(_pmg[ix].beepon))
-            sx = "-   Beep On"
+            sx = "Beep On"
             rset = RadioSetting("pmg/%i.beepon" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             val = _pmg[ix].beepvol + 1     # 1-7 downloads as 0-6
             rx = RadioSettingValueInteger(1, 7, val)
-            sx = "-   Beep volume (1 - 7)"
+            sx = "Beep volume (1 - 7)"
             rset = RadioSetting("pmg/%i.beepvol" % ix, sx, rx)
             rset.set_apply_callback(_adjraw, _pmg[ix], "beepvol", -1)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueBoolean(bool(_pmg[ix].autopm))
-            sx = "-   Auto PM Store"
+            sx = "Auto PM Store"
             rset = RadioSetting("pmg/%i.autopm" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["A: Left", "B: Right"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].txband)
-            sx = "-   X Side (PTT)"
+            sx = "X Side (PTT)"
             rset = RadioSetting("pmg/%i.txband" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "txband")
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["High (50W)", "Medium (10W)", "Low (5W)"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].a_pwr)
-            sx = "-   A-Band transmit power"
+            sx = "A-Band transmit power"
             rset = RadioSetting("pmg/%i.a_pwr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "a_pwr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].b_pwr)
-            sx = "-   B-Band transmit power"
+            sx = "B-Band transmit power"
             rset = RadioSetting("pmg/%i.b_pwr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "b_pwr")
-            pmm.append(rset)
+            pmg.append(rset)
 
         return group       # END get_settings()
 
