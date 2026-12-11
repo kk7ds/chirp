@@ -125,21 +125,22 @@ def _ident(ser):
     raise errors.RadioNoResponse('No response from radio')
 
 
-def _connect_radio(radio):
+def _connect_radio(radio, pre_ident):
     """Determine baud rate and verify radio on-line"""
-    status = chirp_common.Status()
-    status.msg = 'Probing baud rate of radio'
-    _update_status(radio, status)
-    ident = _ident(radio.pipe)
-    radio.pipe.log('Ident done')
-    xid = "ID TM-D710" + radio.SHORT
-    if not ident.startswith('ID '):
-        LOG.warning('Unexpected response format: %r', ident)
-        raise errors.RadioError('Unexpected response from radio')
-    if ident != xid:
-        raise errors.RadioError(
-            'Incorrect model ID (got %s, expected %s)' % (
-                ident, xid))
+    if not pre_ident:
+        # On upload, no detection happens so ident the radio here.
+        status = chirp_common.Status()
+        status.msg = 'Probing baud rate of radio'
+        _update_status(radio, status)
+        ident = _ident(radio.pipe)
+        xid = "ID TM-D710" + radio.SHORT
+        if not ident.startswith('ID '):
+            LOG.warning('Unexpected response format: %r', ident)
+            raise errors.RadioError('Unexpected response from radio')
+        if ident != xid:
+            raise errors.RadioError(
+                'Incorrect model ID (got %s, expected %s)' % (
+                    ident, xid))
     radio.pipe.timeout = 1
 
 
@@ -162,10 +163,11 @@ def _val_list(setting, opts, obj, atrb, fix=0, ndx=-1):
         setattr(obj, atrb, value)
 
 
+@directory.register
 class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     """ Base class for TMD-710 """
     VENDOR = "Kenwood"
-    MODEL = "TM-x710"
+    MODEL = "TM-D710"
     SHORT = "X"       # Short model ID code
 
     _upper = 999         # Number of normal chans
@@ -232,10 +234,24 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
             "back of the 'TX/RX' unit. NOT the Com Port on the head.\n")
         return rp
 
+    @classmethod
+    def detect_from_serial(cls, pipe):
+        ident = _ident(pipe)
+        pipe.timeout = 1
+        for rclass in cls.detected_models():
+            xid = "ID TM-D710" + rclass.SHORT
+            if ident == xid:
+                return rclass
+        if ident:
+            LOG.error('Radio responded as %s', ident)
+            raise errors.RadioError('Unsupported model %s' % ident)
+        else:
+            raise errors.RadioNoResponse('Unable to detect model')
+
     def sync_in(self):
         """Download from radio"""
         try:
-            _connect_radio(self)
+            _connect_radio(self, True)
             data = bytes(self._read_mem())
         except errors.RadioError:
             # Pass through any real errors we raise
@@ -258,7 +274,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     def sync_out(self):
         """Upload to radio"""
         try:
-            _connect_radio(self)
+            _connect_radio(self, False)
             self._write_mem()
         except errors.RadioError:
             raise
@@ -1305,6 +1321,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         return False
 
 
+@directory.detected_by(KenwoodTMx710Radio)
 @directory.register
 class KenwoodTMD710Radio(KenwoodTMx710Radio):
     """ Kenwood TM-D710 VHF/UHF/APRS Radio model. """
@@ -1608,7 +1625,8 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
 
         cmc = b"0M PROGRAM" + TERM
         resp0 = _command(radio.pipe, cmc, 3, W8S)
-        junk = radio.pipe.read(16)       # flushit
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         for bkx in range(0, 0x09c):
             if bkx != 0x07f:            # Skip block 7f !!??
                 cmc = struct.pack('>cHB', b'R', bkx << 8, 0)
@@ -1653,6 +1671,8 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
 
         imgadr = 0
         resp0 = _command(radio.pipe, b"0M PROGRAM" + TERM, 3, W8S)
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         # Read block 0 magic header thingy, save it
         cmc = b"R" + bytes([0, 0, 4])
         resp0 = _command(radio.pipe, cmc, 8, W8S)
@@ -1716,6 +1736,7 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
             raise errors.RadioError(sx)
 
 
+@directory.detected_by(KenwoodTMx710Radio)
 @directory.register
 class KenwoodTMD710GRadio(KenwoodTMx710Radio):
     """ Kenwood TM-D710G VHF/UHF/GPS/APRS Radio model. """
@@ -2036,8 +2057,8 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         cmc = b"0M PROGRAM" + TERM
         resp0 = _command(radio.pipe, cmc, 3, W8S)
-        if resp0[:1] == "?":        # try once more
-            resp0 = _command(radio.pipe, cmc, 3, W8S)
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         if radio.pipe.baudrate != 57600:
             # The G always uses 57600 for PROGRAM mode
             radio.pipe.baudrate = 57600
@@ -2083,6 +2104,8 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         imgadr = 0
         resp0 = _command(radio.pipe, b"0M PROGRAM" + TERM, 3, W8S)
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         if radio.pipe.baudrate != 57600:
             # The G always uses 57600 for PROGRAM mode
             radio.pipe.baudrate = 57600
@@ -2133,3 +2156,5 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
         resp0 = _command(radio.pipe, cmc, 1, W8S)
         cmc = radio._make_command(b'Z', radio._block_addr[0], 1, mht0[0:1])
         resp0 = _command(radio.pipe, cmc, 16, W8S)
+        if len(resp0) != 16:
+            raise errors.RadioError('Radio did not ACK final block - retry upload')
