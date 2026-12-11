@@ -78,28 +78,69 @@ def _command(ser, cmd, rsplen, w8t=0.01):
     return result
 
 
+def _text_command(ser, cmd):
+    """Send a text command line and read one line in response"""
+    # Prefix with a \r in case there was junk on the line before us,
+    # like due to a baud rate change
+    ser.write(b'\r' + cmd.encode() + b'\r')
+    buf = b''
+    saw_error = False
+    while not buf.endswith(b'\r') and len(buf) < 256:
+        char = ser.read(1)
+        if not char:
+            # Timeout before we got to the end of a line.
+            # If we previously saw and ignored an error,
+            # proxy that now instead of indicating no
+            # valid response.
+            if saw_error:
+                return '?'
+            raise errors.RadioError('Timeout reading command response')
+        buf += char
+        if b'?\r' in buf:
+            # we will get a ?\r from the radio in response to the
+            # initial flushing \r (possibly with junk before it),
+            # so when we see that, split it out and keep going.
+            # If we never get anything else we will proxy the ?
+            # because we set saw_error=True here to distinguish
+            # between zero respoonse and the actual timeout after
+            # this.
+            saw_error = True
+            _, buf = buf.split(b'\r')
+    return buf.strip().decode('ascii', errors='replace')
+
+
+def _ident(ser):
+    # Try the default baud rate, followed by the most likely
+    # alternative (the highest speed), followed by the other
+    # potential rates.
+    for baud in (9600, 57600, 19200, 38400):
+        ser.reset_input_buffer()
+        LOG.debug('Trying %i baud', baud)
+        ser.log('Switching to baud %i' % baud)
+        ser.baudrate = baud
+        try:
+            return _text_command(ser, 'ID')
+        except errors.RadioError:
+            pass
+    raise errors.RadioNoResponse('No response from radio')
+
+
 def _connect_radio(radio):
     """Determine baud rate and verify radio on-line"""
     status = chirp_common.Status()
     status.msg = 'Probing baud rate of radio'
     _update_status(radio, status)
-    xid = "D710" + radio.SHORT
-    resp = kenwood_live.KenwoodLiveRadio(None).get_id(radio.pipe)
-    # If we are running at 9600 baud (the default), then the default
-    # timeout of 250ms is too short for some clone-mode responses. 1s should
-    # always be enough.
+    ident = _ident(radio.pipe)
+    radio.pipe.log('Ident done')
+    xid = "ID TM-D710" + radio.SHORT
+    if not ident.startswith('ID '):
+        LOG.warning('Unexpected response format: %r', ident)
+        raise errors.RadioError('Unexpected response from radio')
+    if ident != xid:
+        raise errors.RadioError(
+            'Incorrect model ID (got %s, expected %s)' % (
+                ident, xid))
     radio.pipe.timeout = 1
-    LOG.debug("Got [%s] at %i Baud." % (resp, radio.pipe.baudrate))
-    resp = resp[3:]     # Strip "ID " prefix
-    if len(resp) > 2:   # Got something from "ID"
-        if resp == xid:     # Good comms
-            return
-        else:
-            stx = "Radio responded as %s, not %s." % (resp, xid)
-            raise errors.RadioError(stx)
-    if resp:
-        raise errors.RadioError("Unexpected response from radio")
-    raise errors.RadioNoResponse()
 
 
 def _update_status(self, status, step=1):
@@ -1993,14 +2034,17 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         data = b""
 
-        resp0 = radio.pipe.read(16)     # flush
         cmc = b"0M PROGRAM" + TERM
         resp0 = _command(radio.pipe, cmc, 3, W8S)
         if resp0[:1] == "?":        # try once more
             resp0 = _command(radio.pipe, cmc, 3, W8S)
-        radio.pipe.baudrate = 57600     # PROG mode is always 57.6
-        LOG.debug("Switching to 57600 baud download.")
+        if radio.pipe.baudrate != 57600:
+            # The G always uses 57600 for PROGRAM mode
+            radio.pipe.baudrate = 57600
+            LOG.debug("Switching to 57600 baud download.")
         junk = radio.pipe.read(1)       # trailing byte
+        # Short delay for the radio to switch baud and be ready
+        time.sleep(0.250)
         for blkn in range(0, radio._num_blocks):
             for bkx in range(0, radio._num_packets[blkn]):
                 addr = (radio._block_addr[blkn] << 8) | (bkx << 8)
@@ -2039,9 +2083,13 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         imgadr = 0
         resp0 = _command(radio.pipe, b"0M PROGRAM" + TERM, 3, W8S)
-        radio.pipe.baudrate = 57600
-        LOG.debug("Switching to 57600 baud upload.")
+        if radio.pipe.baudrate != 57600:
+            # The G always uses 57600 for PROGRAM mode
+            radio.pipe.baudrate = 57600
+            LOG.debug("Switching to 57600 baud upload.")
         junk = radio.pipe.read(1)
+        # Short delay for the radio to switch baud and be ready
+        time.sleep(0.250)
         # Read block 0 magic header thingy, save it
         addr = radio._block_addr[0] << 8
         resp0 = _command(radio.pipe,
