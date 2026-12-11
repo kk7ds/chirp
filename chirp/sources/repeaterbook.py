@@ -41,6 +41,7 @@ STATES = {
     'Mexico': MEXICO_STATES,
 }
 MODES = ['FM', 'DV', 'DMR', 'DN']
+KM_PER_MILE = 1.609344
 
 
 def parse_tone(val):
@@ -76,6 +77,17 @@ def distance(lat_a, lon_a, lat_b, lon_b):
         math.cos(lat_b) * math.sin(dlon / 2)**2
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return earth_radius_km * c
+
+
+def convert_distance(value, from_unit, to_unit):
+    if from_unit == to_unit:
+        return value
+    if from_unit == 'km' and to_unit == 'mi':
+        return value / KM_PER_MILE
+    if from_unit == 'mi' and to_unit == 'km':
+        return value * KM_PER_MILE
+    raise ValueError('Unsupported distance units: %s to %s' % (
+        from_unit, to_unit))
 
 
 def direction(lat_a, lon_a, lat_b, lon_b):
@@ -300,13 +312,15 @@ class RepeaterBook(base.NetworkResultRadio):
         return m
 
     @staticmethod
-    def add_distance_extra(memory, distance_km, direction):
+    def add_distance_extra(memory, distance_km, direction, distance_unit):
         memory.extra = settings.RadioSettingGroup('Extra', 'extra')
+        display_distance = convert_distance(distance_km, 'km', distance_unit)
+        unit_label = 'mi' if distance_unit == 'mi' else 'km'
         distance_value = settings.RadioSettingValueFloat(
-            0, 20016, distance_km, 0.1, 1)
+            0, 20016, display_distance, 0.1, 1)
         distance_value.set_mutable(False)
         memory.extra.append(settings.RadioSetting(
-            'distance', 'Distance (km)', distance_value))
+            'distance', 'Distance (%s)' % unit_label, distance_value))
 
         direction_value = settings.RadioSettingValueString(
             1, 20, direction, autopad=False)
@@ -320,7 +334,8 @@ class RepeaterBook(base.NetworkResultRadio):
         has_location = (lat not in (None, '') and lon not in (None, ''))
         lat = float(lat or 0)
         lon = float(lon or 0)
-        dist = int(params.pop('dist') or 0)
+        dist = float(params.pop('dist') or 0)
+        distance_unit = params.pop('distance_unit', 'km')
         search_filter = params.pop('filter', '')
         bands = params.pop('bands', [])
         modes = params.pop('modes', [])
@@ -406,7 +421,8 @@ class RepeaterBook(base.NetworkResultRadio):
             if has_location and coords:
                 distance_km = distance(lat, lon, *coords)
                 self.add_distance_extra(
-                    m, distance_km, direction(lat, lon, *coords))
+                    m, distance_km, direction(lat, lon, *coords),
+                    distance_unit)
             m.number = i
             i += 1
             self._memories.append(m)

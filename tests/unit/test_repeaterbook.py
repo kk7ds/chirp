@@ -186,6 +186,32 @@ class TestRepeaterbook(unittest.TestCase):
         rb = self._test_with_mocked(no_location_params)
         self.assertFalse(rb.get_memory(0).extra)
 
+    def test_distance_extras_miles(self):
+        params = {'country': 'United States',
+                  'state': 'Oregon',
+                  'lat': 45,
+                  'lon': -122,
+                  'dist': 0,
+                  'distance_unit': 'mi',
+                  'openonly': False,
+                  'cached': False}
+        rb = self._test_with_mocked(params)
+        memory = rb.get_memory(0)
+        distance_setting = memory.extra['distance']
+
+        self.assertEqual('Distance (mi)', distance_setting.get_shortname())
+        self.assertIsInstance(distance_setting.value,
+                              settings.RadioSettingValueFloat)
+        self.assertGreaterEqual(distance_setting.value.get_value(), 0)
+
+    def test_distance_conversion(self):
+        self.assertAlmostEqual(
+            1, repeaterbook.convert_distance(
+                repeaterbook.KM_PER_MILE, 'km', 'mi'))
+        self.assertAlmostEqual(
+            repeaterbook.KM_PER_MILE,
+            repeaterbook.convert_distance(1, 'mi', 'km'))
+
     def test_direction(self):
         self.assertEqual('E', repeaterbook.direction(0, 0, 0, 1))
         self.assertEqual('N', repeaterbook.direction(0, 0, 1, 0))
