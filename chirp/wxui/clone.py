@@ -47,10 +47,11 @@ def is_prolific_warning(string):
 
 
 def get_model_label(rclass):
-    detected = ','.join(set([
+    model_strings = set([
         detected_value(rclass, m)
         for m in rclass.detected_models(include_self=False)
-        if not m.is_minor_variant()]))
+        if not m.is_minor_variant()])
+    detected = ','.join(x for x in model_strings if x)
     if len(detected) > (32 - 5):
         detected = 'others'
     return detected
@@ -357,6 +358,11 @@ def detected_value(parent_rclass, rclass):
     if parent_rclass.MODEL != rclass.MODEL:
         # If the model is different, use that
         label = rclass.MODEL
+
+        # If the detected class includes _CloneMode, strip that out
+        if label.endswith('_CloneMode'):
+            label = label.replace('_CloneMode', '')
+
         # If the detected class is a modified MODEL (i.e. 'RT95' and 'RT95 VOX'
         # then strip off the prefix and the delimiter, if any.
         if label.startswith(parent_rclass.MODEL):
