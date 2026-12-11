@@ -1,4 +1,5 @@
 import importlib
+import json
 import logging
 import os
 import struct
@@ -7,6 +8,7 @@ import time
 from chirp import chirp_common
 from chirp import directory
 from chirp import errors
+from chirp import memmap
 from chirp import settings
 from chirp import util
 
@@ -181,6 +183,77 @@ class FakeCloneFail(chirp_common.CloneModeRadio):
         raise errors.RadioError('This always fails')
 
 
+class FakeCloneRadio(chirp_common.CloneModeRadio):
+    VENDOR = 'CHIRP'
+    MODEL = 'Fake Clone Radio'
+    VARIANT = 'JSON'
+
+    def __init__(self, pipe):
+        super().__init__(pipe)
+        if self._mmap is None:
+            self.memories = FakeLiveRadio(None).memories
+            self._update_mmap()
+
+    def _update_mmap(self):
+        memories = []
+        for mem in self.memories:
+            data = {key: value for key, value in mem.__dict__.items()
+                    if key != 'extra'}
+            if mem.power is not None:
+                data['power'] = {
+                    'label': mem.power._label,
+                    'dbm': float(mem.power),
+                }
+            data['extra'] = {
+                setting.get_name(): setting.value.get_value()
+                for setting in mem.extra
+            }
+            memories.append(data)
+
+        data = json.dumps({'memories': memories}, sort_keys=True)
+        self._mmap = memmap.MemoryMapBytes(data.encode('utf-8'))
+
+    def process_mmap(self):
+        data = json.loads(self._mmap.get_packed().decode('utf-8'))
+        self.memories = FakeLiveRadio(None).memories
+        for record in data['memories']:
+            mem = self.memories[record['number'] - 1]
+            for key, value in record.items():
+                if key == 'extra':
+                    for name, setting_value in value.items():
+                        mem.extra[name].value.set_value(setting_value)
+                elif key == 'power' and value is not None:
+                    mem.power = chirp_common.PowerLevel(
+                        value['label'], dBm=value['dbm'])
+                else:
+                    setattr(mem, key, value)
+
+    def get_features(self):
+        rf = chirp_common.RadioFeatures()
+        rf.memory_bounds = (1, 10)
+        rf.has_bank = False
+        rf.valid_name_length = 8
+        rf.valid_characters = chirp_common.CHARSET_ASCII
+        rf.valid_special_chans = ['Special']
+        return rf
+
+    def get_memory(self, number):
+        if number == 'Special':
+            number = len(self.memories)
+        return self.memories[number - 1]
+
+    def set_memory(self, mem):
+        self.memories[mem.number - 1] = mem.dupe()
+        self._update_mmap()
+
+    def sync_in(self):
+        self.memories = FakeLiveRadio(None).memories
+        self._update_mmap()
+
+    def sync_out(self):
+        self._update_mmap()
+
+
 class FakeKenwoodSerial:
     def __init__(self, *a, **k):
         self._rbuf = b''
@@ -273,6 +346,7 @@ def register_fakes():
     directory.register(FakeLiveSlowRadio)
     directory.register(FakeLiveRadioWithErrors)
     directory.register(FakeCloneFail)
+    directory.register(FakeCloneRadio)
 
 
 def encode_uvpro_rf_ch(idx, rx_hz, tx_hz, name='', byte13=0xC0):
