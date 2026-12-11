@@ -51,6 +51,7 @@ from chirp.drivers import (
 )
 
 import struct
+import time
 
 LOG = logging.getLogger(__name__)
 
@@ -329,17 +330,26 @@ def get_default_features(self):
 
 
 def _enter_programming_mode(radio):
+    """Start a clone session: magic, F, optional M, encryption setup"""
     serial = radio.pipe
     mml_jc8810._enter_programming_mode(radio)
 
+    model = None
     try:
         ident = serial.read(8)
+        if radio._model_ident:
+            # Some models only accept the encryption setup after M
+            serial.write(b"M")
+            model = serial.read(12)
         serial.write(radio._cryptsetup)
         ack = serial.read(1)
         if ack != CMD_ACK:
             raise errors.RadioError("Error setting up encryption")
     except Exception:
         raise errors.RadioError("Error communicating with radio")
+    if model is not None and not model.startswith(radio._model_ident):
+        LOG.debug(util.hexprint(model))
+        raise errors.RadioError("Radio returned unknown model %r" % model)
     if ident not in radio._fingerprint2:
         LOG.debug(util.hexprint(ident))
         raise errors.RadioError("Radio returned unknown secondary"
@@ -347,13 +357,15 @@ def _enter_programming_mode(radio):
 
 
 def _exit_programming_mode(radio):
+    """End the clone session"""
     mml_jc8810._exit_programming_mode(radio)
 
 
 def _read_block(radio, block_addr, block_size):
+    """Read one block from the radio and return it decrypted"""
     serial = radio.pipe
 
-    cmd = struct.pack(">cHb", b'R', block_addr, block_size)
+    cmd = struct.pack(">cHB", b'R', block_addr, block_size)
     expectedresponse = b"R" + cmd[1:]
 
     try:
@@ -373,9 +385,10 @@ def _read_block(radio, block_addr, block_size):
 
 
 def _write_block(radio, block_addr, block_size):
+    """Write one block of the image to the radio and wait for the ACK"""
     serial = radio.pipe
 
-    cmd = struct.pack(">cHb", b'W', block_addr, block_size)
+    cmd = struct.pack(">cHB", b'W', block_addr, block_size)
     data = radio.get_mmap()[block_addr:block_addr + block_size]
     if block_addr < 0xf000:
         data = baofeng_uv17Pro._crypt(1, data)
@@ -387,9 +400,13 @@ def _write_block(radio, block_addr, block_size):
     except Exception:
         raise errors.RadioError("Failed to send block "
                                 "to radio at %04x" % block_addr)
+    if radio._write_pause and block_addr >= 0x8000:
+        # Some models need time to store a settings block
+        time.sleep(radio._write_pause)
 
 
 def do_download(radio):
+    """Download the image from the radio; returns a MemoryMapBytes"""
     LOG.debug("Downloading...")
     _enter_programming_mode(radio)
 
@@ -401,19 +418,34 @@ def do_download(radio):
     status.cur = 0
     status.max = radio._memsize
 
-    for addr in range(0, radio._memsize, radio.BLOCK_SIZE):
-        status.cur = addr + radio.BLOCK_SIZE
-        radio.status_fn(status)
+    if radio._download_ranges is None:
+        for addr in range(0, radio._memsize, radio.BLOCK_SIZE):
+            status.cur = addr + radio.BLOCK_SIZE
+            radio.status_fn(status)
 
-        block = _read_block(radio, addr, radio.BLOCK_SIZE)
-        data += block
+            block = _read_block(radio, addr, radio.BLOCK_SIZE)
+            data += block
 
-        radio.pipe.log('Sending request for %04x' % addr)
+            radio.pipe.log('Sending request for %04x' % addr)
+    else:
+        # Read only the listed ranges; the gaps stay 0xFF in the image
+        image = bytearray(b"\xff" * radio._memsize)
+        for start_addr, end_addr in radio._download_ranges:
+            for addr in range(start_addr, end_addr, radio.BLOCK_SIZE):
+                status.cur = addr + radio.BLOCK_SIZE
+                radio.status_fn(status)
+                radio.pipe.log('Sending request for %04x' % addr)
+                image[addr:addr + radio.BLOCK_SIZE] = _read_block(
+                    radio, addr, radio.BLOCK_SIZE)
+        data = bytes(image)
+
+    data = radio._download_extra(data)
 
     return memmap.MemoryMapBytes(data)
 
 
 def do_upload(radio):
+    """Upload the image to the radio"""
     LOG.debug("Uploading...")
     status = chirp_common.Status()
     status.msg = "Uploading to radio"
@@ -421,16 +453,19 @@ def do_upload(radio):
     _enter_programming_mode(radio)
 
     status.cur = 0
+    ranges = radio._get_upload_ranges()
     # calc actual upload size
-    for r in radio._ranges:
+    for r in ranges:
         status.max += (r[1] - r[0]) + 1
 
-    for start_addr, end_addr in radio._ranges:
+    for start_addr, end_addr in ranges:
         for addr in range(start_addr, end_addr, radio.BLOCK_SIZE_UP):
             status.cur = addr + radio.BLOCK_SIZE_UP
             radio.status_fn(status)
             radio.pipe.log('Sending address %04x' % addr)
             _write_block(radio, addr, radio.BLOCK_SIZE_UP)
+
+    radio._upload_extra()
 
 
 @directory.register
@@ -503,6 +538,12 @@ class RT900BT(chirp_common.CloneModeRadio):
 
     _calibration = (0xF000, 0xF250)  # Calibration data
     _memsize = 0xF250  # Including calibration data
+    # Ranges read by do_download(); None reads 0.._memsize in one pass
+    _download_ranges = None
+    # Seconds to wait after writing a block at 0x8000 or above
+    _write_pause = 0
+    # Start of the answer to M (model); None: M is not sent
+    _model_ident = None
 
     _has_bt_denoise = True
     _has_am_per_channel = True
@@ -533,6 +574,24 @@ class RT900BT(chirp_common.CloneModeRadio):
     _code_list_dcsn = ["D%03iN" % x for x in _dcs]
     _code_list_dcsi = ["D%03iI" % x for x in _dcs]
     _code_list = _code_list_ctcss + _code_list_dcsn + _code_list_dcsi
+
+    def _get_upload_ranges(self):
+        """Return the (start, end) address ranges do_upload() writes"""
+        return self._ranges
+
+    def _download_extra(self, data):
+        """Read model specific extra blocks after the main download.
+
+        Called by do_download() while still in programming mode, with the
+        downloaded image as bytes; returns the (possibly extended) image.
+        """
+        return data
+
+    def _upload_extra(self):
+        """Write model specific extra blocks after the main upload.
+
+        Called by do_upload() while still in programming mode.
+        """
 
     def sync_in(self):
         """Download from radio"""
@@ -2427,3 +2486,894 @@ class BJ7800VhfUfh(BJ7800):
     VENDOR = "Bajeton"
     MODEL = "BJ7800"
     VARIANT = "VHF/UHF"
+
+
+# Memory layout; %d = number of channels, %d = number of zones
+RT950PRO_MEM_FORMAT = """
+struct {
+  lbcd rxfreq[4];     // 0-3
+  lbcd txfreq[4];     // 4-7
+  ul16 rxtone;        // 8-9
+  ul16 txtone;        // A-B
+  u8 unknown1:4,      // C
+     scode:4;         //     Signaling
+  u8 unknown2:6,      // D
+     pttid:2;         //     PTT-ID
+  u8 scramble:4,      // E   Scramble 0 = Off, 1-8
+     txpower:4;       //     Power Level  0 = H, 1 = M, 2 = L
+  u8 learning:1,      // F   FHSS Learning
+     narrow:1,        //     Bandwidth  0 = Wide, 1 = Narrow
+     encrypt:2,       //     Encrypt
+     bcl:1,           //     BCL
+     scan:1,          //     Scan  0 = Skip, 1 = Scan
+     unknown3:1,      //     0 on all channels of a test radio
+     am_modulation:1; //     Per chan AM modulation
+  ul24 code;          // 0-2 FHSS Code (little-endian, 0-0x7FFFFF)
+  u8 code_flag;       // 3   0xA0 when Code set, 0xFF when blank
+  char name[12];      // 4-F 12-character Alpha Tag
+} memory[%d];
+
+// vfo settings, 32 bytes
+struct vfo {
+  u8 freq[8];         // 0-7  RX freq, one digit per byte, 10 Hz units
+  ul16 rxtone;        // 8-9
+  ul16 txtone;        // A-B
+  u8 unknown0;        // C
+  u8 unknown1:7,      // D
+     bcl:1;           //      Busy lockout
+  u8 unknown2:2,      // E
+     sftd:2,          //      Offset direction 0 = None, 1 = +, 2 = -
+     scode:4;         //      Signaling 0-14 (shown as 1-15)
+  u8 unknown3;        // F
+  u8 scramble:4,      // 10   Scramble 0 = Off, 1-8
+     txpower:4;       //      TX power 0 = High, 1 = Middle, 2 = Low
+  u8 learning:1,      // 11
+     widenarr:1,      //      Bandwidth 0 = Wide, 1 = Narrow
+     voicepri:2,      //      Encryption 0 = Off, 1-3
+     unknown4:3,
+     rxmod:1;         //      RX modulation 0 = FM, 1 = AM
+  u8 unknown5:4,      // 12
+     band:4;          //      0 = VHF (below 300 MHz), 1 = UHF
+  u8 unknown6:4,      // 13
+     step:4;          //      Step index, see RT950Pro._step_map
+  u8 offset[7];       // 14-1A TX offset, one digit per byte, 100 Hz units
+  u8 unknown7[5];     // 1B-1F
+};
+
+#seekto 0x8000;
+struct {
+  struct vfo a;
+  struct vfo b;
+  struct vfo c;
+} vfo;
+
+#seekto 0x9000;
+struct {
+  u8 unused_9000:4, sql:4;               // 9000 Squelch Level
+  u8 unused_9001:4, save:4;              // 9001 Battery Save
+  u8 unused_9002:4, vox:4;               // 9002 VOX Gain
+  u8 unused_9003:4, abr:4;               // 9003 Auto Backlight
+  u8 unused_9004:4, tdr:4;               // 9004 TDR
+  u8 unused_9005:4, tot:4;               // 9005 Time-out Timer
+  u8 unused_9006:4, beep:4;              // 9006 Key Beep
+  u8 unused_9007:4, voice:4;             // 9007 Voice Prompt
+  u8 unused_9008:4, language:4;          // 9008 Menu Language
+  u8 unused_9009:4, dtmfst:4;            // 9009 DTMF Mode
+  u8 unused_900a:4, screv:4;             // 900A Scan Mode
+  u8 unused_900b:4, pttid:4;             // 900B PTT ID
+  u8 unused_900c:4, pttlt:4;             // 900C Send ID Delay
+  u8 unused_900d:4, mdfa:4;              // 900D Display Mode A
+  u8 unused_900e:4, mdfb:4;              // 900E Display Mode B
+  u8 unused_900f:4, mdfc:4;              // 900F Display Mode C
+  u8 unused_9010:4, autolk:4;            // 9010 Auto Key Lock
+  u8 unused_9011:4, almode:4;            // 9011 Alarm Mode
+  u8 unused_9012:4, alarmsound:4;        // 9012 Alarm Sound
+  u8 unknown_9013;                       // 9013
+  u8 unused_9014:4, ste:4;               // 9014 Tail Noise Clear
+  u8 unused_9015:4, rpste:4;             // 9015 Repeater Noise Clear
+  u8 unused_9016:4, rptrl:4;             // 9016 Repeater Noise Detect
+  u8 unused_9017:4, roger:4;             // 9017 Roger Beep
+  u8 unused_9018:4, workarea:4;          // 9018 Current Work Mode
+  u8 unused_9019:4, fmradio:4;           // 9019 FM Radio
+  u8 unused_901a:2,                      // 901A
+     vfomrc:2,                           //      Work Mode C
+     vfomrb:2,                           //      Work Mode B
+     vfomra:2;                           //      Work Mode A
+  u8 unused_901b:4, kblock:4;            // 901B Keypad Lock
+  u8 unused_901c:4, ponmsg:4;            // 901C Power-on Message
+  u8 unused_901d:4, bluetooth:4;         // 901D Bluetooth Enable
+  u8 unused_901e:4, tone:4;              // 901E Tone-burst
+  u8 unknown_901f;                       // 901F
+  u8 unused_9020:4, voxd:4;              // 9020 VOX Delay
+  u8 unused_9021:4, menuquit:4;          // 9021 Menu Auto Quit
+  u8 unknown_9022;                       // 9022
+  u8 unknown_9023;                       // 9023
+  u8 unused_9024:4, pwrondelay:4;        // 9024 Power On Delay
+  u8 unused_9025:4, wxch:4;              // 9025 Weather Channel
+  u8 unused_9026:4, divide_channel:4;    // 9026 Channel Divide
+  u8 unused_9027:4, qtsave:4;            // 9027 Sub-audio Scan Save
+  u8 unused_9028:4, vox_switch:4;        // 9028 VOX Enable
+  u8 unused_9029:4, pf1_short:4;         // 9029 PF1 Short
+  u8 unused_902a:4, pf1_long:4;          // 902A PF1 Long
+  u8 unused_902b:4, pf2_short:4;         // 902B PF2 Short
+  u8 unused_902c:4, pf2_long:4;          // 902C PF2 Long
+  u8 unused_902d:4, area_a:4;            // 902D Work Area A
+  u8 unused_902e:4, area_b:4;            // 902E Work Area B
+  u8 unused_902f:4, area_c:4;            // 902F Work Area C
+  u8 unknown_9030[9];                    // 9030-9038
+  u8 unused_9039:4, abuvxfer:4;          // 9039 A/B U/V Transfer
+  u8 unused_903a:4, soundxfer:4;         // 903A Sound Transfer
+  struct {
+    u8 unused:3,
+       func:5;
+  } key_long[10];                        // 903B-9044 Keys 0-9 Long
+  u8 unused_9045:4, rxinterrupt:4;       // 9045 Radio RX Interruption
+  u8 unused_9046:4, breathing:4;         // 9046 Breathing Light
+  u8 unused_9047:4, noaaalarm:4;         // 9047 NOAA Alarm
+  u8 unused_9048:4, radiobacklight:4;    // 9048 Radio Backlight
+  ul16 scanlow;                          // 9049 VFO Scan Low, MHz
+  ul16 scanhigh;                         // 904B VFO Scan High, MHz
+} settings;
+
+#seekto 0xA000;
+struct {
+  u8 id[5];           // A000 own DTMF ID, symbol indexes, 0xFF ends
+  u8 unknown_a005;
+  u8 unused_a006:4,   // A006
+     pttmode:4;       //      PTT ID mode 0 = Off, BOT, EOT, Both
+  u8 sendtime;        // A007 DTMF speed on time: 50/100/200/300/500 ms
+  u8 stoptime;        // A008 DTMF speed off time: same list
+} dtmf;
+
+#seekto 0xA020;
+struct {
+  u8 code[6];         //      DTMF code group, symbol indexes, 0xFF ends
+  u8 unused[10];
+} pttid[22];
+
+#seekto 0xB000;       // same layout as the RT-920
+struct {
+  ul16 freq;          // 10 kHz units
+} fm_vfo;
+struct {
+  ul16 freq;
+} fm_freqs[15];
+
+#seekto 0xB021;
+struct {
+  u8 workmode;        // VFO/Ch
+} ssb_settings;
+
+#seekto 0xB022;
+struct {
+  ul16 freq;          // 1 kHz units
+} am_vfo;
+struct {
+  ul16 freq;
+} am_freqs[15];
+
+#seekto 0xB043;
+struct {
+  u8 modulation;      // modulation mode
+  u8 am_rxgain;       // AM RX gain
+} ssb;
+
+#seekto 0xB045;
+struct {
+  ul16 freq;          // 1 kHz units
+  u8 bandwidth;
+  il16 beatfreq;
+} hf_vfo;
+struct {
+  ul16 freq;
+  u8 bandwidth;
+  il16 beatfreq;
+} hf_freqs[15];
+
+#seekto 0xB096;
+struct {
+  u8 ssb;
+  u8 am;
+  u8 ssb_rxgain;
+} stepfreq;
+
+#seekto 0xC000;
+struct {
+  char name[12];
+  u8 unused[4];
+} zones[%d];
+
+#seekto 0xD010;       // RT-920: 0xC010
+struct {
+  char name[12];
+  u8 unused[4];
+} fm_names[15];
+
+#seekto 0xD110;
+struct {
+  char name[12];
+  u8 unused[4];
+} am_names[15];
+
+#seekto 0xD210;
+struct {
+  char name[12];
+  u8 unused[4];
+} hf_names[15];
+
+// APRS has its own address space (read T, write X); the driver keeps it
+// after the main memory, at image offset 0xD300
+#seekto 0xD300;
+struct {
+  u8 unused_00:4, aprs_switch:4;    // 00 APRS Enable
+  u8 unused_01:4, gps_switch:4;     // 01 GPS Enable
+  u8 unknown_02[15];                // 02-10 units, time zone, position
+  char callsign[6];                 // 11-16 Callsign, 0xFF padded
+  u8 unused_17:4, ssid:4;           // 17 SSID
+  u8 unknown_18[5];                 // 18-1C
+  u8 unused_1d:4, priority:4;       // 1D Priority
+  u8 unused_1e:4, txdelay:4;        // 1E Data TX Delay
+  u8 unknown_1f;                    // 1F
+  u8 unused_20:4, prompttone:4;     // 20 RX Prompt Tone
+  u8 unused_21:4, autopopup:4;      // 21 RX Auto Popup
+  u8 unknown_22[6];                 // 22-27
+  u8 unused_28:4, fwdchannel:4;     // 28 Forward Channel
+  u8 unknown_29;                    // 29
+  u8 unused_2a:4, fwdwait:4;        // 2A Forward Wait
+  u8 unknown_2b[36];                // 2B-4E
+  char message[40];                 // 4F-76 Custom Message, 0x00 padded
+  u8 unknown_77[9];                 // 77-7F
+} aprs;
+"""
+
+RT950PRO_CHANNELS = 990  # 10 zones of 99 channels (firmware 0.29)
+RT950PRO_ZONES = 10  # zones, each with a name at 0xC000
+RT950PRO_DTMF = "0123456789ABCD*#"  # DTMF symbol per stored index
+RT950PRO_APRS = 0xD300  # image offset of the APRS block
+
+
+@directory.register
+class RT950Pro(RT920):
+    # ==========
+    # Notice to developers:
+    # The RT-950 Pro support in this driver is based upon firmware 0.29
+    # (10 zones of 99 channels) and the vendor CPS V1.3.3.
+    # ==========
+    """Radtel RT-950 Pro"""
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    BAUD_RATE = 115200
+    BLOCK_SIZE = 0x80
+    BLOCK_SIZE_UP = 0x80
+    VALID_BANDS = [(18000000, 64000000),
+                   (118000000, 137000000),
+                   (70000000, 118000000),
+                   (136000000, 174000000),
+                   (174000000, 400000000),
+                   (400000000, 480000000),
+                   (480000000, 580000000)]
+    _AIRBAND = (118000000, 137000000)  # AM only
+    _AIRBANDS = [_AIRBAND]  # as used by in_range()
+    _LOW_HF = (18000000, 64000000)  # FM only
+
+    POWER_LEVELS = [
+        chirp_common.PowerLevel("High", watts=10.00),
+        chirp_common.PowerLevel("Medium", watts=5.00),
+        chirp_common.PowerLevel("Low", watts=1.00),
+    ]
+
+    _magic = b"PROGRAMBT9000U"  # starts the clone session
+    _fingerprint = [b"\x01\x36\x01\x74\x04\x00\x05\x20",
+                    ]  # fw 0.29
+    _fingerprint2 = [b"\x02\x00\x02\x60\x01\x03\x30\x04",
+                     ]  # fw 0.29
+    # The radio answers M with "RT-950      " and does not acknowledge the
+    # SEND frame without it
+    _model_ident = b"RT-950"
+
+    _upper = 990  # last channel number
+    _mem_params = (_upper,  # number of channels
+                   )
+    _banks = 10  # zones, shown as banks in Zone CH Mode
+    _download_ranges = [
+        (0x0000, 0x8000),  # 990 channels of 32 bytes, rest unused
+        (0x8000, 0x8100),  # VFO A, B, C
+        (0x9000, 0x9100),  # Function settings
+        (0xA000, 0xA200),  # DTMF
+        (0xB000, 0xB200),  # FM/AM/SSB modulation parameters
+        (0xC000, 0xC100),  # Zone names
+        (0xD000, 0xD300),  # FM/AM/SSB channel names
+    ]
+    _memsize = RT950PRO_APRS + 0x80  # main memory plus the APRS block
+    # Channels 961-990: written only when one of them was changed, see
+    # _get_upload_ranges()
+    _high_channels = (0x7800, 0x7C00)
+    _ranges = [
+        (0x0000, 0x7800),  # Channels 1-960
+        # VFO A, B, C and the radio's own state at 0x8080-0x80FF; the radio
+        # erased 0x8080-0x80FF when only 0x8000-0x807F was written
+        (0x8000, 0x8100),
+        (0x9000, 0x9080),  # Function settings (0x9080-0x90FF left alone)
+        (0xA000, 0xA200),  # DTMF
+        (0xB000, 0xB200),  # FM/AM/SSB modulation parameters
+        (0xD000, 0xD300),  # FM/AM/SSB channel names
+        (0xC000, 0xC100),  # Zone names
+    ]
+    _write_pause = 0.05  # seconds after each block at 0x8000 and up
+
+    _valid_chars = chirp_common.CHARSET_ALPHANUMERIC + \
+        "`~!@#$%^&*()-=_+[]\\{}|;':\",./<>?"
+    # VFO Scramble, 0-8
+    _scramble_map = [("Off", 0)] + [("Scramble %i" % x, x)
+                                    for x in range(1, 9)]
+    # VFO Encryption, 0-3
+    _voicepri_list = ["Off", "Encryption 1", "Encryption 2",
+                      "Encryption 3"]
+    # Index 0-9 as in the CPS; 10-13 only in the radio's Step menu
+    _step_map = [("2.5KHz", 0), ("5.0KHz", 1), ("6.25KHz", 2),
+                 ("8.33KHz", 3), ("10.0KHz", 4), ("12.5KHz", 5),
+                 ("20.0KHz", 6), ("25.0KHz", 7), ("50.0KHz", 8),
+                 ("100.0KHz", 9), ("10Hz", 10), ("50Hz", 11),
+                 ("100Hz", 12), ("500Hz", 13)]
+
+    _am_step_freq_list = ["1K", "5K", "10K", "100K"]  # AM Step Freq
+
+    _has_bt_denoise = False  # no Bluetooth noise reduction setting
+    _has_am_per_channel = True  # AM bit in each channel
+    _has_single_mode = False  # no single/dual display setting
+    _has_zone_or_channel = False  # no RT-920 zone/channel switch
+    _has_zone_names = True  # zone names at 0xC000, shown as bank names
+    _has_hf = True  # FM, AM and HF sub-devices
+
+    def process_mmap(self):
+        """Parse the image; remember channels 961-990 and APRS as read"""
+        if len(self._mmap) < self._memsize:
+            # Images saved before APRS support end at 0xD300; an empty
+            # APRS block is added and is not uploaded
+            self._mmap = memmap.MemoryMapBytes(
+                self._mmap.get_packed() +
+                b"\xff" * (self._memsize - len(self._mmap)))
+        mem_format = RT950PRO_MEM_FORMAT % (RT950PRO_CHANNELS,
+                                            RT950PRO_ZONES)
+        self._memobj = bitwise.parse(mem_format, self._mmap)
+        start, end = self._high_channels
+        self._high_channels_read = self._mmap[start:end]
+        self._aprs_read = self._mmap[RT950PRO_APRS:RT950PRO_APRS + 0x80]
+
+    def _download_extra(self, data):
+        """Read the APRS block (command T) and add it to the image"""
+        # The APRS block is read with T from its own address space
+        self.pipe.write(struct.pack(">cHB", b"T", 0, 0x80))
+        response = self.pipe.read(4 + 0x80)
+        if len(response) != 4 + 0x80:
+            raise errors.RadioError("Failed to read the APRS block")
+        aprs = baofeng_uv17Pro._crypt(1, response[4:])
+        return data[:RT950PRO_APRS] + aprs
+
+    def _upload_extra(self):
+        """Write the APRS block (command X) when it was changed"""
+        # The APRS block is written with X, only when it was changed; the
+        # radio can take many seconds to store it
+        data = self._mmap[RT950PRO_APRS:RT950PRO_APRS + 0x80]
+        if data == self._aprs_read:
+            return
+        self.pipe.write(struct.pack(">cHB", b"X", 0, 0x80) +
+                        baofeng_uv17Pro._crypt(1, data))
+        timeout = self.pipe.timeout
+        self.pipe.timeout = 30
+        try:
+            ack = self.pipe.read(1)
+        finally:
+            self.pipe.timeout = timeout
+        if ack != CMD_ACK:
+            raise errors.RadioError(
+                "The radio did not acknowledge the APRS block; "
+                "APRS settings may not be saved")
+        time.sleep(0.6)
+
+    def _get_upload_ranges(self):
+        """Return _ranges, plus channels 961-990 when one was changed"""
+        # Channels 961-990 share their address range with calibration-like
+        # data on older firmware, so they are only written when changed.
+        start, end = self._high_channels
+        ranges = list(self._ranges)
+        if self._mmap[start:end] != self._high_channels_read:
+            ranges.insert(1, self._high_channels)
+        return ranges
+
+    def sync_in(self):
+        """Download from radio, with a read timeout of at least 3 s"""
+        # Flash access can take seconds on this radio
+        self.pipe.timeout = max(self.pipe.timeout or 0, 3)
+        super().sync_in()
+
+    def sync_out(self):
+        """Upload to radio, with an ACK timeout of at least 10 s"""
+        self.pipe.timeout = max(self.pipe.timeout or 0, 10)
+        super().sync_out()
+
+    def get_features(self):
+        """Return the features; banks only in Zone CH Mode"""
+        rf = get_default_features(self)
+        rf.valid_bands = self.VALID_BANDS
+        rf.valid_modes = ["FM", "NFM", "AM"]
+        # Frequencies are stored in 10 Hz units; no per-channel step
+        rf.has_nostep_tuning = True
+        rf.valid_tuning_steps = []
+        if self._memobj is not None:
+            rf.has_bank = not self._memobj.settings.divide_channel
+        else:
+            rf.has_bank = False
+        rf.has_bank_names = self._has_zone_names
+        rf.has_sub_devices = self._has_hf
+        # The zone tabs come and go with Channel Divide
+        rf.has_dynamic_subdevices = True
+        return rf
+
+    def _zone_mode(self):
+        """Return True when Channel Divide is Zone CH Mode"""
+        return (self._memobj is not None and
+                not self._memobj.settings.divide_channel)
+
+    def get_sub_devices(self):
+        """Return the VHF/UHF list, a tab per zone (Zone CH Mode only)
+        and the FM, AM and HF lists
+        """
+        devices = [RT950ProVhfUhf(self._mmap)]
+        if self._zone_mode():
+            # In Zone CH Mode the radio shows each zone as its own list of
+            # 99 channels, as the vendor CPS does; one tab per zone, next
+            # to the full list with banks
+            for zone in range(RT950PRO_ZONES):
+                name = str(self._memobj.zones[zone].name).rstrip("\xff\x00 ")
+                variant = "Zone %i" % (zone + 1)
+                if name:
+                    variant += " " + name
+                zone_cls = type("RT950ProZone%i" % (zone + 1),
+                                (RT950ProZone,),
+                                {"VARIANT": variant, "_zone": zone})
+                devices.append(zone_cls(self._mmap))
+        devices += [RT950ProFM(self._mmap),
+                    RT950ProAM(self._mmap),
+                    RT950ProHF(self._mmap)]
+        return devices
+
+    @classmethod
+    def get_prompts(cls):
+        """Return the prompts, with the beta warning for firmware 0.29"""
+        rp = super().get_prompts()
+        rp.experimental = \
+            ('This driver is a beta version for the RT-950 Pro'
+             ' running firmware 0.29 (10 zones of 99 channels).\n'
+             '\n'
+             'Please save an unedited copy of your first successful\n'
+             'download to a CHIRP Radio Images(*.img) file.\n\n'
+             'PROCEED AT YOUR OWN RISK!'
+             )
+        return rp
+
+    def get_memory(self, number):
+        """Return a channel; narrow AM is shown as AM"""
+        mem = super().get_memory(number)
+        if mem.mode == "NAM":
+            # The radio has no narrow AM; the bandwidth bit is ignored
+            mem.mode = "AM"
+        return mem
+
+    def set_memory(self, mem):
+        """Store a channel; airband is AM only, 18-64 MHz FM only"""
+        super().set_memory(mem)
+        if mem.empty:
+            return
+        _mem = self._memobj.memory[mem.number - 1]
+        if chirp_common.in_range(mem.freq, self._AIRBANDS):
+            # Airband is AM only
+            _mem.am_modulation = 1
+            _mem.narrow = 0
+        elif chirp_common.in_range(mem.freq, [self._LOW_HF]):
+            # 18-64 MHz is FM only
+            _mem.am_modulation = 0
+
+    def validate_memory(self, mem):
+        """Warn when the mode does not fit the band rules of the radio"""
+        msgs = super().validate_memory(mem)
+        if chirp_common.in_range(mem.freq, [self._LOW_HF]) and \
+                mem.mode == "AM":
+            msgs.append(chirp_common.ValidationWarning(
+                "AM is not available at 18-64 MHz; FM will be used"))
+        elif chirp_common.in_range(mem.freq, self._AIRBANDS) and \
+                mem.mode != "AM":
+            msgs.append(chirp_common.ValidationWarning(
+                "Airband (118-137 MHz) is AM only; AM will be used"))
+        return msgs
+
+    @staticmethod
+    def _map_setting(name, label, options, value):
+        """Return a MemSetting for a list stored as its index.
+
+        A stored value outside the list is shown as 'Unknown (n)' and kept
+        unless another value is chosen.
+        """
+        choices = [(text, index) for index, text in enumerate(options)]
+        if int(value) >= len(options):
+            choices.append(("Unknown (%i)" % int(value), int(value)))
+        rs = RadioSettingValueMap(choices, int(value))
+        return MemSetting(name, label, rs)
+
+    @staticmethod
+    def _int_setting(name, label, low, high, value):
+        """Return a setting for an integer, clamped for display.
+
+        A stored value outside low-high is shown as the nearest limit and
+        only written when the setting is changed.
+        """
+        def apply_int(setting, obj, field):
+            if setting.value.changed():
+                setattr(obj, field, int(setting.value))
+
+        rs = RadioSettingValueInteger(low, high,
+                                      min(max(int(value), low), high))
+        rset = RadioSetting(name, label, rs)
+        path, field = name.rsplit(".", 1)
+        return rset, (apply_int, path, field)
+
+    def _function_settings(self):
+        """Return the group Function Settings (0x9000)"""
+        _settings = self._memobj.settings
+        funcs = RadioSettingGroup("function", "Function Settings")
+
+        def add_int(field, label, low, high):
+            rset, (apply, path, name) = self._int_setting(
+                "settings." + field, label, low, high,
+                getattr(_settings, field))
+            rset.set_apply_callback(apply, _settings, name)
+            funcs.append(rset)
+
+        def add_list(field, label, options):
+            funcs.append(self._map_setting("settings." + field, label,
+                                           options,
+                                           getattr(_settings, field)))
+
+        def add_bool(field, label):
+            add_list(field, label, ["Off", "On"])
+
+        add_int("sql", "Squelch Level", 0, 9)
+        add_int("save", "Battery Save", 0, 3)
+        add_int("vox", "VOX Gain", 0, 9)
+        add_int("voxd", "VOX Delay", 0, 9)
+        add_int("abr", "Auto Backlight", 0, 9)
+        add_int("tot", "Time-out Timer", 0, 9)
+        add_bool("beep", "Key Beep")
+        add_list("voice", "Voice Prompt", ["Off", "English", "Chinese"])
+        add_list("language", "Menu Language",
+                 ["English", "Chinese", "Other"])
+        add_list("dtmfst", "DTMF Mode", ["Off", "DT-ST", "ANI-ID", "DTMF"])
+        add_list("screv", "Scan Mode", ["Time", "Carrier", "Search"])
+        add_list("pttid", "PTT ID", ["Off", "BOT", "EOT", "Both"])
+        for vfo in "abc":
+            add_list("mdf" + vfo, "Display Mode " + vfo.upper(),
+                     ["Channel", "Frequency", "Name"])
+        add_bool("autolk", "Auto Key Lock")
+        add_list("almode", "Alarm Mode", ["Local", "Remote", "Tone"])
+        add_list("alarmsound", "Alarm Sound", ["Off", "Type 1", "Type 2"])
+        add_bool("ste", "Tail Noise Clear")
+        add_bool("rpste", "Repeater Noise Clear")
+        add_bool("roger", "Roger Beep")
+        add_bool("fmradio", "FM Radio")
+        add_bool("kblock", "Keypad Lock")
+        add_list("ponmsg", "Power-on Message",
+                 ["Full", "Message", "Voltage"])
+        add_bool("bluetooth", "Bluetooth Enable")
+        add_bool("vox_switch", "VOX Enable")
+        add_list("pwrondelay", "Power On Delay",
+                 ["%.1f s" % ((x + 1) * 0.2) for x in range(15)])
+        add_bool("rxinterrupt", "Radio RX Interruption")
+        add_bool("breathing", "Breathing Light")
+        add_bool("noaaalarm", "NOAA Alarm")
+        add_bool("radiobacklight", "Radio Backlight")
+        add_int("scanlow", "VFO Scan Low (MHz)", 18, 999)
+        add_int("scanhigh", "VFO Scan High (MHz)", 18, 999)
+
+        rset = self._map_setting("settings.divide_channel", "Channel Divide",
+                                 ["Zone CH Mode", "All CH Mode"],
+                                 _settings.divide_channel)
+        # The zone tabs and banks follow this setting
+        rset.set_volatile(True)
+        funcs.append(rset)
+        return funcs
+
+    def _vfo_settings(self, which):
+        """Return the group of VFO A, B or C (which = 'a', 'b' or 'c')"""
+        vfo = getattr(self._memobj.vfo, which)
+        name = "vfo.%s." % which
+        group = RadioSettingGroup("vfo" + which, "VFO " + which.upper())
+
+        def freq_text(digits, unit):
+            value = 0
+            for digit in digits:
+                if digit > 9:
+                    return ""  # not set
+                value = value * 10 + digit
+            return chirp_common.format_freq(value * unit)
+
+        def apply_digits(setting, obj, field, count, unit):
+            # Only an edited frequency is written; the band is then set
+            # from it as the CPS does
+            if not setting.value.changed():
+                return
+            text = str(setting.value).strip()
+            value = chirp_common.parse_freq(text) // unit if text else 0
+            digits = getattr(obj, field)
+            for i in range(count - 1, -1, -1):
+                digits[i] = value % 10
+                value //= 10
+            if field == "freq":
+                obj.band = 1 if chirp_common.parse_freq(text or "0") >= \
+                    300000000 else 0
+
+        rs = RadioSettingValueString(0, 10, freq_text(vfo.freq, 10))
+        rset = RadioSetting(name + "freq", "Rx Freq", rs)
+        rset.set_apply_callback(apply_digits, vfo, "freq", 8, 10)
+        group.append(rset)
+
+        for field, label in (("rxtone", "Rx QT/DQT"),
+                             ("txtone", "Tx QT/DQT")):
+            code = int(getattr(vfo, field))
+            try:
+                tone = self.decode(code)
+                current = self._code_list.index(tone)
+            except (IndexError, ValueError, InvalidValueError):
+                current = 0
+            rs = RadioSettingValueList(self._code_list,
+                                       current_index=current)
+            rset = RadioSetting(name + field, label, rs)
+            rset.set_apply_callback(self._apply_changed_tone, vfo, field)
+            group.append(rset)
+
+        group.append(self._map_setting(name + "bcl", "Busy Lockout",
+                                       ["Off", "On"], vfo.bcl))
+        group.append(self._map_setting(name + "sftd", "Offset Dir",
+                                       ["None", "Plus", "Minus"], vfo.sftd))
+        group.append(self._map_setting(name + "scode", "Signalling",
+                                       ["%i" % x for x in range(1, 16)],
+                                       vfo.scode))
+        group.append(self._map_setting(
+            name + "txpower", "Tx Power", ["High", "Middle", "Low"],
+            vfo.txpower))
+        group.append(self._map_setting(
+            name + "scramble", "Scramble",
+            [x[0] for x in self._scramble_map], vfo.scramble))
+        group.append(self._map_setting(name + "widenarr", "Bandwidth",
+                                       ["Wide", "Narrow"], vfo.widenarr))
+        group.append(self._map_setting(name + "voicepri", "Encryption",
+                                       self._voicepri_list, vfo.voicepri))
+        group.append(self._map_setting(name + "rxmod", "RX Modulation",
+                                       ["FM", "AM"], vfo.rxmod))
+        group.append(self._map_setting(name + "step", "Step Freq",
+                                       [x[0] for x in self._step_map],
+                                       vfo.step))
+
+        rs = RadioSettingValueString(0, 10, freq_text(vfo.offset, 100))
+        rset = RadioSetting(name + "offset", "Offset Freq", rs)
+        rset.set_apply_callback(apply_digits, vfo, "offset", 7, 100)
+        group.append(rset)
+        return group
+
+    def _apply_changed_tone(self, setting, obj, which):
+        """Write a VFO tone only when it was changed."""
+        if setting.value.changed():
+            self.apply_vfo_tone(setting, obj, which)
+
+    @staticmethod
+    def _decode_dtmf(codes):
+        """Return the DTMF symbols up to the first 0xFF."""
+        text = ""
+        for code in codes:
+            if int(code) >= len(RT950PRO_DTMF):
+                break
+            text += RT950PRO_DTMF[int(code)]
+        return text
+
+    def _dtmf_settings(self):
+        """Return the group DTMF Settings (0xA000)"""
+        dtmf = RadioSettingGroup("dtmf", "DTMF Settings")
+
+        def apply_code(setting, obj, length):
+            if not setting.value.changed():
+                return
+            text = str(setting.value).strip().upper()
+            for i in range(length):
+                obj[i] = (RT950PRO_DTMF.index(text[i]) if i < len(text)
+                          else 0xFF)
+
+        rs = RadioSettingValueString(
+            0, 5, self._decode_dtmf(self._memobj.dtmf.id), False)
+        rs.set_charset(RT950PRO_DTMF)
+        rset = RadioSetting("dtmf.id", "Current ID", rs)
+        rset.set_apply_callback(apply_code, self._memobj.dtmf.id, 5)
+        dtmf.append(rset)
+
+        dtmf.append(self._map_setting("dtmf.pttmode", "PTT ID Mode",
+                                      ["Off", "BOT", "EOT", "Both"],
+                                      self._memobj.dtmf.pttmode))
+        speeds = ["50 ms", "100 ms", "200 ms", "300 ms", "500 ms"]
+        dtmf.append(self._map_setting("dtmf.sendtime", "DTMF Speed (On Time)",
+                                      speeds, self._memobj.dtmf.sendtime))
+        dtmf.append(self._map_setting("dtmf.stoptime",
+                                      "DTMF Speed (Off Time)",
+                                      speeds, self._memobj.dtmf.stoptime))
+
+        # The memory has room for 22 code groups; the vendor CPS shows 15
+        for i in range(15):
+            code = self._memobj.pttid[i].code
+            rs = RadioSettingValueString(0, 6, self._decode_dtmf(code),
+                                         False)
+            rs.set_charset(RT950PRO_DTMF)
+            rset = RadioSetting("pttid/%i.code" % i,
+                                "Code Group %i" % (i + 1), rs)
+            rset.set_apply_callback(apply_code, code, 6)
+            dtmf.append(rset)
+        return dtmf
+
+    def _modulation_settings(self):
+        """Return the group FM/AM/SSB Modulation (0xB000)"""
+        mod = RadioSettingGroup("modulation", "FM/AM/SSB Modulation")
+        mod.append(self._map_setting(
+            "ssb_settings.workmode", "Work Mode", self._ssb_workmode_list,
+            self._memobj.ssb_settings.workmode))
+        mod.append(self._map_setting(
+            "ssb.modulation", "Modulation Mode", self._ssb_modulation_list,
+            self._memobj.ssb.modulation))
+        mod.append(self._map_setting(
+            "stepfreq.am", "AM Step Freq", self._am_step_freq_list,
+            self._memobj.stepfreq.am))
+        mod.append(self._map_setting(
+            "ssb.am_rxgain", "AM Rx Gain", self._rx_gain_list,
+            self._memobj.ssb.am_rxgain))
+        mod.append(self._map_setting(
+            "stepfreq.ssb", "SSB Step Freq", self._ssb_step_freq_list,
+            self._memobj.stepfreq.ssb))
+        mod.append(self._map_setting(
+            "stepfreq.ssb_rxgain", "SSB Rx Gain", self._rx_gain_list,
+            self._memobj.stepfreq.ssb_rxgain))
+        return mod
+
+    def _aprs_settings(self):
+        """Return the group APRS (APRS block, image offset 0xD300)"""
+        _aprs = self._memobj.aprs
+        aprs = RadioSettingGroup("aprs", "APRS")
+
+        def text_of(chars):
+            return "".join(str(c) for c in chars).split("\x00")[0]\
+                .rstrip("\xff ")
+
+        def apply_text(setting, obj, field, length, pad):
+            if not setting.value.changed():
+                return
+            text = str(setting.value).strip()[:length]
+            setattr(obj, field, text.ljust(length, pad))
+
+        def add_text(field, label, length, pad, charset):
+            rs = RadioSettingValueString(0, length,
+                                         text_of(getattr(_aprs, field)),
+                                         False)
+            rs.set_charset(charset)
+            rset = RadioSetting("aprs." + field, label, rs)
+            rset.set_apply_callback(apply_text, _aprs, field, length, pad)
+            aprs.append(rset)
+
+        def add_list(field, label, options):
+            aprs.append(self._map_setting("aprs." + field, label, options,
+                                          getattr(_aprs, field)))
+
+        add_list("aprs_switch", "APRS Enable", ["Off", "On"])
+        add_list("gps_switch", "GPS Enable", ["Off", "On"])
+        add_text("callsign", "Callsign", 6, "\xff",
+                 chirp_common.CHARSET_UPPER_NUMERIC)
+        add_list("ssid", "SSID", ["%i" % x for x in range(16)])
+        # Lists as in the vendor CPS (APRS Info screen)
+        add_list("priority", "Priority", ["Call", "APRS"])
+        add_list("txdelay", "Data TX Delay",
+                 ["%i ms" % x for x in (100, 150, 200, 250, 300, 400, 500,
+                                        750, 1000)])
+        add_list("prompttone", "RX Prompt Tone", ["Off", "On"])
+        add_list("autopopup", "RX Auto Popup", ["Off", "On"])
+        add_list("fwdchannel", "Forward Channel",
+                 ["CH A", "CH B", "CH A + CH B"])
+        add_list("fwdwait", "Forward Wait", ["%i sec" % x for x in range(10)])
+        add_text("message", "Custom Message", 40, "\x00",
+                 chirp_common.CHARSET_ASCII)
+        return aprs
+
+    def get_settings(self):
+        """Return all settings; APRS only when the image holds that block"""
+        group = RadioSettings(self._function_settings())
+        for which in "abc":
+            group.append(self._vfo_settings(which))
+        group.append(self._dtmf_settings())
+        group.append(self._modulation_settings())
+        if self._aprs_read != b"\xff" * 0x80:
+            # Not offered for an image saved without the APRS block
+            group.append(self._aprs_settings())
+        return group
+
+
+class RT950ProVhfUhf(RT950Pro):
+    """Radtel RT-950 Pro VHF/UHF subdevice"""
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    VARIANT = "VHF/UHF"
+
+
+class RT950ProZone(RT950Pro):
+    """Radtel RT-950 Pro zone subdevice: channels 1-99 of one zone
+
+    Memory n of zone z is channel (z * 99) + n of the radio; the data is
+    shared with the VHF/UHF list.
+    """
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    VARIANT = "Zone"
+    _zone = 0  # zone index 0-9; set per zone in get_sub_devices()
+    _zone_size = 99  # channels per zone
+
+    def get_features(self):
+        """Return the features of one zone: memories 1-99, no banks"""
+        rf = super().get_features()
+        rf.memory_bounds = (1, self._zone_size)
+        rf.has_sub_devices = False
+        rf.has_dynamic_subdevices = False
+        rf.has_bank = False
+        rf.has_settings = False
+        return rf
+
+    def get_sub_devices(self):
+        """A zone has no sub-devices"""
+        return []
+
+    def _channel(self, number):
+        """Return the radio channel of memory number in this zone"""
+        return self._zone * self._zone_size + number
+
+    def get_raw_memory(self, number):
+        """Return the raw channel record of memory number"""
+        return super().get_raw_memory(self._channel(number))
+
+    def get_memory(self, number):
+        """Return memory number of this zone, numbered 1-99"""
+        mem = super().get_memory(self._channel(number))
+        mem.number = number
+        return mem
+
+    def set_memory(self, mem):
+        """Store memory number of this zone in its radio channel"""
+        channel = mem.dupe()
+        channel.number = self._channel(mem.number)
+        super().set_memory(channel)
+
+
+class RT950ProFM(RT920FM, RT950Pro):
+    """Radtel RT-950 Pro FM broadcast subdevice"""
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    VARIANT = "FM Broadcast"
+    # Without the band rules of RT950Pro.validate_memory()
+    validate_memory = RT900BT.validate_memory
+
+
+class RT950ProAM(RT920AM, RT950Pro):
+    """Radtel RT-950 Pro AM broadcast subdevice"""
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    VARIANT = "AM Broadcast"
+    # Without the band rules of RT950Pro.validate_memory()
+    validate_memory = RT900BT.validate_memory
+
+
+class RT950ProHF(RT920HF, RT950Pro):
+    """Radtel RT-950 Pro HF LSB, USB, CW subdevice"""
+    VENDOR = "Radtel"
+    MODEL = "RT-950 Pro"
+    VARIANT = "HF"
+    # Without the band rules of RT950Pro.validate_memory()
+    validate_memory = RT900BT.validate_memory
