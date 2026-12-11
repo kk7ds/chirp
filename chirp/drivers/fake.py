@@ -19,7 +19,14 @@ class FakeLiveRadio(chirp_common.LiveRadio):
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        self.settings = {'knob': 5}
+        self.settings = {
+            'knob': 5,
+            'float_value': 2.5,
+            'boolean_value': True,
+            'list_value': 'Medium',
+            'map_value': 'Low',
+            'string_value': 'CHIRP',
+        }
         self.memories = []
         for i in range(1, 12):
             m = chirp_common.Memory(i, empty=i > 5, name='channel %i' % i)
@@ -33,6 +40,22 @@ class FakeLiveRadio(chirp_common.LiveRadio):
                 'int_value', 'Int Value',
                 settings.RadioSettingValueInteger(
                     -100, 100, 10)))
+            m.extra.append(settings.RadioSetting(
+                'boolean_value', 'Boolean Value',
+                settings.RadioSettingValueBoolean(i % 2 == 0)))
+            m.extra.append(settings.RadioSetting(
+                'list_value', 'List Value',
+                settings.RadioSettingValueList(
+                    ['Low', 'Medium', 'High'], current_index=i % 3)))
+            m.extra.append(settings.RadioSetting(
+                'map_value', 'Map Value',
+                settings.RadioSettingValueMap(
+                    [('Off', 0), ('Low', 5), ('High', 10)],
+                    mem_val=[0, 5, 10][i % 3])))
+            m.extra.append(settings.RadioSetting(
+                'string_value', 'String Value',
+                settings.RadioSettingValueString(
+                    0, 16, 'Memory %02i' % i, autopad=False)))
             self.memories.append(m)
         self.memories[-1].extd_number = 'Special'
 
@@ -68,12 +91,36 @@ class FakeLiveRadio(chirp_common.LiveRadio):
                 'knob', 'A knob',
                 settings.RadioSettingValueInteger(0, 10,
                                                   self.settings['knob'])))
+        g.append(settings.RadioSetting(
+            'float_value', 'A float',
+            settings.RadioSettingValueFloat(
+                -100, 100, self.settings['float_value'], 0.1, 1)))
+        g.append(settings.RadioSetting(
+            'boolean_value', 'A boolean',
+            settings.RadioSettingValueBoolean(
+                self.settings['boolean_value'])))
+        list_options = ['Low', 'Medium', 'High']
+        g.append(settings.RadioSetting(
+            'list_value', 'A list',
+            settings.RadioSettingValueList(
+                list_options,
+                current_index=list_options.index(
+                    self.settings['list_value']))))
+        map_entries = [('Off', 0), ('Low', 5), ('High', 10)]
+        g.append(settings.RadioSetting(
+            'map_value', 'A map',
+            settings.RadioSettingValueMap(
+                map_entries, user_option=self.settings['map_value'])))
+        g.append(settings.RadioSetting(
+            'string_value', 'A string',
+            settings.RadioSettingValueString(
+                0, 16, self.settings['string_value'], autopad=False)))
         return settings.RadioSettings(g)
 
     def set_settings(self, rs):
         for e in rs:
             if isinstance(e, settings.RadioSetting):
-                self.settings[e.name] = e.value
+                self.settings[e.get_name()] = e.value.get_value()
             else:
                 self.set_settings(e)
 
