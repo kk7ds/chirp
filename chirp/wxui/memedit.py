@@ -312,6 +312,20 @@ class ChirpMemoryColumn(object):
             _('Internal error: unable to prompt for %s') % self._name)
 
 
+class ChirpFloatColumn(ChirpMemoryColumn):
+    @staticmethod
+    def get_sortable_value(value):
+        try:
+            return float(value)
+        except ValueError:
+            return 0
+
+    def _render_value(self, memory, value):
+        if isinstance(value, settings.RadioSettingValueFloat):
+            return value.format()
+        return super()._render_value(memory, value)
+
+
 class ChirpFrequencyColumn(ChirpMemoryColumn):
     DEFAULT = 0
 
@@ -729,6 +743,8 @@ def get_column_for_extra(radio, setting):
     label = title_case_special(setting.get_shortname())
     if isinstance(value, settings.RadioSettingValueString):
         return ChirpMemoryColumn(field, radio, label=label)
+    elif isinstance(value, settings.RadioSettingValueFloat):
+        return ChirpFloatColumn(field, radio, label=label)
     elif isinstance(value, settings.RadioSettingValueList):
         return ChirpChoiceColumn(field, radio, value.get_options(),
                                  label=label)

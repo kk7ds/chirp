@@ -24,6 +24,15 @@ class FakeLiveRadio(chirp_common.LiveRadio):
         for i in range(1, 12):
             m = chirp_common.Memory(i, empty=i > 5, name='channel %i' % i)
             m.freq = 146520000
+            m.extra = settings.RadioSettingGroup('Extra', 'extra')
+            m.extra.append(settings.RadioSetting(
+                'float_value', 'Float Value',
+                settings.RadioSettingValueFloat(
+                    -100, 100, i + 0.5, 0.1, 1)))
+            m.extra.append(settings.RadioSetting(
+                'int_value', 'Int Value',
+                settings.RadioSettingValueInteger(
+                    -100, 100, 10)))
             self.memories.append(m)
         self.memories[-1].extd_number = 'Special'
 
