@@ -892,10 +892,9 @@ class THUV88Radio(chirp_common.CloneModeRadio):
         if self._txchselect_options:
             rx = RadioSettingValueList(
                 self._txchselect_options, current_index=_settings.txChSelect)
-            rset = RadioSetting("basicsettings.txChSelect",
-                        "Priority Transmit", rx)
+            rset = RadioSetting(
+                "basicsettings.txChSelect","Priority Transmit", rx)
             basic.append(rset)
-       
 
         # Menu 03 - VOX Level
         rx = RadioSettingValueInteger(1, 7, _settings.voxLevel + 1)
@@ -919,8 +918,8 @@ class THUV88Radio(chirp_common.CloneModeRadio):
         if self._ledmode_options:
             rx = RadioSettingValueList(
                 self._ledmode_options, current_index=_settings.ledMode)
-            rset = RadioSetting("basicsettings.ledMode",
-                        "LED Display Mode", rx)
+            rset = RadioSetting(
+                "basicsettings.ledMode","LED Display Mode", rx)
             basic.append(rset)
 
         # Menu 08 - Light
@@ -1471,7 +1470,7 @@ class RA89(THUV88Radio):
 
     _hasSideKeys = True
     _ledmode_options = [
-        "Off", "On", "5s", "10s", "15s", "20s", "25s","30s"]
+        "Off", "On", "5s", "10s", "15s", "20s", "25s", "30s"]
 
     _magic0 = b"\xFE\xFE\xEE\xEF\xE0" + b"UV99" + b"\xFD"
     _magic2 = b"\xFE\xFE\xEE\xEF\xE2" + b"UV99" + b"\xFD"
