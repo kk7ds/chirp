@@ -98,23 +98,28 @@ struct {
 struct {
   char name[16];
 } names[1200];
-"""
 
-# Radio-wide menu settings. The OEM software calls the parent group
-# "Menu (TX/RX)"; RX is its first page.
-D74_MEM_FORMAT = """
-#seekto 0x1000;
-struct {
+// Radio-wide menu settings, in the order the OEM "Menu (TX/RX)" pages show
+// them. The TH-D74 and TH-D75 share this layout; the TM-D750's block drops
+// the MW/SW antenna item, so that radio needs its own definition.
+struct menu_settings {
   u8 beat_shift;
-  u8 unknown_1001;
+  u8 tx_inhibit;
   u8 usb_output;
-  u8 unknown_1003;
+  u8 tot;
   u8 unknown_1004;
   u8 mw_sw_antenna;
-  u8 unknown_1006;
+  u8 mic_sensitivity;
   u8 unknown_1007:7,
      wx_alert:1;
-} rx_settings;
+};
+"""
+
+# The menu block of the TH-D74/TH-D75. RX and TX are the first two pages of
+# the OEM "Menu (TX/RX)" group.
+D74_MEM_FORMAT = """
+#seekto 0x1000;
+struct menu_settings menu;
 """
 
 
@@ -136,11 +141,14 @@ MODES = ['FM', 'DV', 'AM', 'LSB', 'USB', 'CW', 'NFM',
 DSQL_MODES = ['', 'Code', 'Callsign']
 FINE_STEPS = [20, 100, 500, 1000]
 
-# RX menu settings, as presented by the "Menu (TX/RX) -> RX" page of the
+# RX and TX menu settings, as presented by the "Menu (TX/RX)" pages of the
 # OEM software
 BEAT_SHIFTS = ['Type%i' % (i + 1) for i in range(8)]
 USB_OUTPUTS = ['AF', 'IF', 'Detect']
 MW_SW_ANTENNAS = ['ANT Connector', 'Bar Antenna']
+TOT_TIMES = ['0.5', '1.0', '1.5', '2.0', '2.5', '3.0', '3.5', '4.0', '4.5',
+             '5.0', '10.0']
+MIC_SENSITIVITIES = ['High', 'Medium', 'Low']
 
 
 class KenwoodGroup(chirp_common.NamedBank):
@@ -664,22 +672,35 @@ class THD74Radio(chirp_common.CloneModeRadio,
     def get_settings(self):
         txrx = settings.RadioSettingGroup('txrx', 'TX/RX')
         txrx.append(self._get_rx_settings())
+        txrx.append(self._get_tx_settings())
         return settings.RadioSettings(txrx)
 
     def _get_rx_settings(self):
-        _rx = self._memobj.rx_settings
+        _menu = self._memobj.menu
         group = settings.RadioSettingGroup('rx', 'RX')
         group.append(self._list_setting(
-            'rx_settings.beat_shift', 'Beat Shift',
-            BEAT_SHIFTS, _rx.beat_shift))
+            'menu.beat_shift', 'Beat Shift',
+            BEAT_SHIFTS, _menu.beat_shift))
         group.append(self._list_setting(
-            'rx_settings.usb_output', 'USB Output Select',
-            USB_OUTPUTS, _rx.usb_output))
+            'menu.usb_output', 'USB Output Select',
+            USB_OUTPUTS, _menu.usb_output))
         group.append(self._list_setting(
-            'rx_settings.mw_sw_antenna', 'MW/SW Antenna',
-            MW_SW_ANTENNAS, _rx.mw_sw_antenna))
+            'menu.mw_sw_antenna', 'MW/SW Antenna',
+            MW_SW_ANTENNAS, _menu.mw_sw_antenna))
         group.append(self._bool_setting(
-            'rx_settings.wx_alert', 'WX Alert', _rx.wx_alert))
+            'menu.wx_alert', 'WX Alert', _menu.wx_alert))
+        return group
+
+    def _get_tx_settings(self):
+        _menu = self._memobj.menu
+        group = settings.RadioSettingGroup('tx', 'TX')
+        group.append(self._bool_setting(
+            'menu.tx_inhibit', 'Transmit Inhibit', _menu.tx_inhibit))
+        group.append(self._list_setting(
+            'menu.tot', 'Time-out Timer [min]', TOT_TIMES, _menu.tot))
+        group.append(self._list_setting(
+            'menu.mic_sensitivity', 'Microphone Sensitivity',
+            MIC_SENSITIVITIES, _menu.mic_sensitivity))
         return group
 
     def set_settings(self, new_settings):

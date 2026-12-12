@@ -40,21 +40,22 @@ D750_FILE_HEADER = (
     b'K21' + (b'\xFF' * 13) +
     (b'\xFF' * (7 * 16)))
 
-# The D750 does not keep the TH-D75 menu settings at 0x1000; the RX items
-# live in the configuration block at 0x50500 and the squelch items in the
-# block at 0x51400.
+# The D750 does not keep the TH-D75 menu settings at 0x1000; its menu block
+# is at 0x50500 and lacks the MW/SW antenna item, so the items after it sit
+# one byte earlier and the shared menu_settings struct cannot be reused.
+# The squelch/TX items live in the configuration block at 0x51400.
 D750_MEM_FORMAT = """
 #seekto 0x50500;
 struct {
   u8 beat_shift;
-  u8 unknown_50501;
+  u8 tx_inhibit;
   u8 unknown_50502;
-  u8 unknown_50503;
+  u8 tot;
   u8 unknown_50504;
-  u8 unknown_50505;
+  u8 mic_sensitivity;
   u8 unknown_50506:7,
      wx_alert:1;
-} rx_config;
+} menu;
 
 #seekto 0x51403;
 struct {
@@ -65,9 +66,10 @@ struct {
   u8 hangup_time;
   u8 unknown_51406;
   u8 mute_hangup_time;
-  u8 unknown_51408[15];
+  u8 unknown_51408[14];
+  u8 tx_notification;
   u8 monitor_type;
-} rx_squelch;
+} txrx_settings;
 """
 
 HANGUP_TIMES = ['Off', '125', '250', '500']
@@ -262,34 +264,41 @@ class TMD750Radio(thd74.THD75Radio):
         return rf
 
     def _get_rx_settings(self):
-        _rx = self._memobj.rx_config
-        _sq = self._memobj.rx_squelch
+        _menu = self._memobj.menu
+        _txrx = self._memobj.txrx_settings
         group = settings.RadioSettingGroup('rx', 'RX')
         group.append(self._list_setting(
-            'rx_config.beat_shift', 'Beat Shift',
-            thd74.BEAT_SHIFTS, _rx.beat_shift))
+            'menu.beat_shift', 'Beat Shift',
+            thd74.BEAT_SHIFTS, _menu.beat_shift))
 
         group.append(self._list_setting(
-            'rx_squelch.mute_hangup_time', 'Mute Hangup Time [ms]',
-            MUTE_HANGUP_TIMES, _sq.mute_hangup_time))
+            'txrx_settings.mute_hangup_time', 'Mute Hangup Time [ms]',
+            MUTE_HANGUP_TIMES, _txrx.mute_hangup_time))
         group.append(self._list_setting(
-            'rx_squelch.monitor_type', 'MONITOR Type',
-            MONITOR_TYPES, _sq.monitor_type))
+            'txrx_settings.monitor_type', 'MONITOR Type',
+            MONITOR_TYPES, _txrx.monitor_type))
         group.append(self._bool_setting(
-            'rx_config.wx_alert', 'WX Alert', _rx.wx_alert))
+            'menu.wx_alert', 'WX Alert', _menu.wx_alert))
 
         squelch = settings.RadioSettingSubGroup('smeter_squelch',
                                                 'S-Meter Squelch')
         squelch.append(self._bool_setting(
-            'rx_squelch.smeter_a', 'A Band', _sq.smeter_a))
+            'txrx_settings.smeter_a', 'A Band', _txrx.smeter_a))
         squelch.append(self._bool_setting(
-            'rx_squelch.smeter_b', 'B Band', _sq.smeter_b))
+            'txrx_settings.smeter_b', 'B Band', _txrx.smeter_b))
         squelch.append(self._list_setting(
-            'rx_squelch.hangup_time', 'Hangup Time [ms]',
-            HANGUP_TIMES, _sq.hangup_time))
+            'txrx_settings.hangup_time', 'Hangup Time [ms]',
+            HANGUP_TIMES, _txrx.hangup_time))
 
         group.append(squelch)
 
+        return group
+
+    def _get_tx_settings(self):
+        group = super()._get_tx_settings()
+        group.append(self._bool_setting(
+            'txrx_settings.tx_notification', 'TX Notification',
+            self._memobj.txrx_settings.tx_notification))
         return group
 
     def _get_used_flag(self, mem):
