@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 14:43-0800\n"
+"POT-Creation-Date: 2026-12-11 16:32-0800\n"
 "PO-Revision-Date: 2025-11-26 22:39-0300\n"
 "Last-Translator: Luiz Ricardo Prado <luizrcsprado@outlook.com>\n"
 "Language-Team: Language pt-BR\n"
@@ -18,26 +18,26 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-Generator: Poedit 3.8\n"
 
-#: ../wxui/query_sources.py:64
+#: ../wxui/query_sources.py:77
 #, python-format
 msgid "%(value)s must be between %(min)i and %(max)i"
 msgstr "%(value)s deve estar entre %(min)i e %(max)i"
 
-#: ../wxui/memedit.py:2247
+#: ../wxui/memedit.py:2263
 #, python-format
 msgid "%i Memories and shift all up"
 msgid_plural "%i Memories and shift all up"
 msgstr[0] "%i Memories and shift all up"
 msgstr[1] "%i Memories and shift all up"
 
-#: ../wxui/memedit.py:2238
+#: ../wxui/memedit.py:2254
 #, python-format
 msgid "%i Memory"
 msgid_plural "%i Memories"
 msgstr[0] "%i Memória"
 msgstr[1] "%i Memórias"
 
-#: ../wxui/memedit.py:2242
+#: ../wxui/memedit.py:2258
 #, python-format
 msgid "%i Memory and shift block up"
 msgid_plural "%i Memories and shift block up"
@@ -84,7 +84,7 @@ msgstr "(Isso já funcionou antes? Rádio novo? Funciona com o software original
 msgid "(none)"
 msgstr "(nenhum)"
 
-#: ../wxui/memedit.py:2643
+#: ../wxui/memedit.py:2659
 #, python-format
 msgid "...and %i more"
 msgstr "...e %i mais"
@@ -993,7 +993,7 @@ msgstr ""
 "\"CLONE\" aparecerá no visor).\n"
 "5. Pressione a tecla [moni] (\"-RX-\" aparecerá no LCD).\n"
 
-#: ../drivers/ft70.py:573
+#: ../drivers/ft70.py:639
 msgid ""
 "1. Turn radio on.\n"
 "2. Connect cable to DATA terminal.\n"
@@ -1011,7 +1011,7 @@ msgstr ""
 "5. Pressione a tecla [MODE] e a mensagem (\"-WAIT-\" aparecerá no LCD).\n"
 "Em seguida, clique em OK"
 
-#: ../drivers/ft70.py:565
+#: ../drivers/ft70.py:631
 msgid ""
 "1. Turn radio on.\n"
 "2. Connect cable to DATA terminal.\n"
@@ -1105,7 +1105,7 @@ msgstr "Acordo"
 msgid "Aircraft frequencies must be aligned to 25kHz, 8.33kHz, be or a valid channel"
 msgstr ""
 
-#: ../wxui/query_sources.py:452 ../wxui/query_sources.py:453
+#: ../wxui/query_sources.py:485 ../wxui/query_sources.py:486
 msgid "All"
 msgstr "Tudo"
 
@@ -1129,7 +1129,7 @@ msgstr ""
 msgid "Always start with recent list"
 msgstr "Comece sempre pela lista mais recente."
 
-#: ../wxui/query_sources.py:354 ../wxui/query_sources.py:444
+#: ../wxui/query_sources.py:367 ../wxui/query_sources.py:477
 msgid "Amateur"
 msgstr "Amador"
 
@@ -1169,7 +1169,7 @@ msgstr ""
 msgid "Assigns the second function the DSP/SEL knob takes on after it is pressed briefly: adjusting the CW sidetone volume, the CW keyer speed, the microphone gain or the RF power, or tuning in 100 kHz or 1 MHz steps."
 msgstr ""
 
-#: ../wxui/query_sources.py:1136
+#: ../wxui/query_sources.py:1170
 msgid "Attempting login..."
 msgstr ""
 
@@ -1189,8 +1189,8 @@ msgstr "Módulos disponíveis"
 msgid "Bandplan"
 msgstr "Plano de banda"
 
-#: ../wxui/query_sources.py:481 ../wxui/query_sources.py:700
-#: ../wxui/query_sources.py:858
+#: ../wxui/query_sources.py:514 ../wxui/query_sources.py:734
+#: ../wxui/query_sources.py:892
 msgid "Bands"
 msgstr "Bandas"
 
@@ -1247,12 +1247,12 @@ msgstr ""
 msgid "CW beacon message 3, up to 40 characters, sent in CW mode by the PLAY3 function of a programmable button. The radio can send A to Z, 0 to 9, /, space and @."
 msgstr ""
 
-#: ../wxui/query_sources.py:178
+#: ../wxui/query_sources.py:191
 #, python-format
 msgid "Cached results can only be included for a proximity query with Latitude, Longitude, and Distance set. Please uncheck \"%s\""
 msgstr "Os resultados em cache só podem ser incluídos em consultas de proximidade com latitude, longitude e distância definidas. Desmarque \"%s\"."
 
-#: ../wxui/query_sources.py:1067
+#: ../wxui/query_sources.py:1101
 msgid "Canada"
 msgstr "Canadá"
 
@@ -1264,7 +1264,7 @@ msgstr "Alterar essa configuração requer atualizar as configurações da image
 msgid "Channel frequencies are from the repeater's point of view. The receive frequency is the 467 MHz input. Duplex is minus and the offset is 5 MHz, so the repeater transmits on the 462 MHz output. A station using this repeater listens on the repeater output and transmits on the input."
 msgstr ""
 
-#: ../wxui/memedit.py:1884
+#: ../wxui/memedit.py:1900
 #, python-format
 msgid "Channels with equivalent TX and RX %s are represented by tone mode of \"%s\""
 msgstr "Canais com valores equivalentes de TX e RX %s são representados pelo modo de tom \"%s\""
@@ -1273,21 +1273,21 @@ msgstr "Canais com valores equivalentes de TX e RX %s são representados pelo mo
 msgid "Chirp Image Files"
 msgstr "Arquivos de imagem Chirp"
 
-#: ../wxui/memedit.py:500
+#: ../wxui/memedit.py:514
 msgid "Choice Required"
 msgstr "Escolha obrigatória"
 
-#: ../wxui/memedit.py:1863
+#: ../wxui/memedit.py:1879
 #, python-format
 msgid "Choose %s DTCS Code"
 msgstr "Selecione o código DTCS %s"
 
-#: ../wxui/memedit.py:1860
+#: ../wxui/memedit.py:1876
 #, python-format
 msgid "Choose %s Tone"
 msgstr "Selecione o tom %s"
 
-#: ../wxui/memedit.py:1894
+#: ../wxui/memedit.py:1910
 msgid "Choose Cross Mode"
 msgstr "Selecione o modo cruzado"
 
@@ -1299,7 +1299,7 @@ msgstr "Escolha um alvo diferente"
 msgid "Choose a recent model"
 msgstr "Escolha um modelo recente"
 
-#: ../wxui/memedit.py:1924
+#: ../wxui/memedit.py:1940
 msgid "Choose duplex"
 msgstr "Escolha duplex"
 
@@ -1346,7 +1346,7 @@ msgstr ""
 msgid "Chooses which transmitted DTMF tones are also heard through the radio speaker. Off mutes all; KB Side Tone sounds manually keyed tones; ANI Side Tone sounds automatic ANI/PTT-ID tones; KB + ANI Side Tone sounds both."
 msgstr ""
 
-#: ../wxui/query_sources.py:563
+#: ../wxui/query_sources.py:597
 msgid "City"
 msgstr "Cidade"
 
@@ -1405,14 +1405,14 @@ msgstr "Fechar arquivo"
 msgid "Close string value with double-quote (\")"
 msgstr "Feche o valor da string com aspas duplas (\"\")."
 
-#: ../wxui/memedit.py:2306
+#: ../wxui/memedit.py:2322
 #, python-format
 msgid "Cluster %i memory"
 msgid_plural "Cluster %i memories"
 msgstr[0] "Memória do cluster %i"
 msgstr[1] "Memória do cluster %i"
 
-#: ../wxui/memedit.py:706
+#: ../wxui/memedit.py:720
 msgid "Comment"
 msgstr "Comentário"
 
@@ -1420,7 +1420,7 @@ msgstr "Comentário"
 msgid "Communicate with radio"
 msgstr "Comunicando com o rádio"
 
-#: ../wxui/clone.py:207 ../sources/repeaterbook.py:152
+#: ../wxui/clone.py:207 ../sources/repeaterbook.py:189
 msgid "Complete"
 msgstr "Concluido"
 
@@ -1450,28 +1450,28 @@ msgstr ""
 msgid "Controls whether the radio's front-panel RESET menu is available. This does not reset the radio by itself."
 msgstr ""
 
-#: ../wxui/query_sources.py:407
+#: ../wxui/query_sources.py:433
 msgid "Convert to FM"
 msgstr "Converter para FM"
 
-#: ../wxui/memedit.py:2217
+#: ../wxui/memedit.py:2233
 msgid "Copy"
 msgstr "Copiar"
 
-#: ../wxui/memedit.py:2221
+#: ../wxui/memedit.py:2237
 msgid "Copy portable"
 msgstr "Cópia portátil"
 
-#: ../wxui/query_sources.py:352 ../wxui/query_sources.py:569
-#: ../wxui/query_sources.py:659
+#: ../wxui/query_sources.py:365 ../wxui/query_sources.py:603
+#: ../wxui/query_sources.py:693
 msgid "Country"
 msgstr "País"
 
-#: ../wxui/query_sources.py:1098
+#: ../wxui/query_sources.py:1132
 msgid "County"
 msgstr ""
 
-#: ../wxui/memedit.py:689
+#: ../wxui/memedit.py:703
 msgid "Cross Mode"
 msgstr "Modo Cross"
 
@@ -1488,11 +1488,11 @@ msgstr "Porta customiada"
 msgid "Custom..."
 msgstr "Customização."
 
-#: ../wxui/memedit.py:2212
+#: ../wxui/memedit.py:2228
 msgid "Cut"
 msgstr "Cortar"
 
-#: ../wxui/memedit.py:2486
+#: ../wxui/memedit.py:2502
 #, python-format
 msgid "Cut %i memories"
 msgstr "Corte %i memórias"
@@ -1501,11 +1501,11 @@ msgstr "Corte %i memórias"
 msgid "Cuts standby power consumption by switching the receiver off and on in a repeating cycle once no signal has been received for a few seconds. It considerably extends battery life, at the cost of occasionally clipping the first moment of an incoming transmission."
 msgstr ""
 
-#: ../wxui/memedit.py:620
+#: ../wxui/memedit.py:634
 msgid "DTCS"
 msgstr "Polaridade DTCS"
 
-#: ../wxui/memedit.py:666
+#: ../wxui/memedit.py:680
 msgid ""
 "DTCS\n"
 "Polarity"
@@ -1541,7 +1541,7 @@ msgstr ""
 msgid "DTMF decode"
 msgstr "Decodificado DTMF"
 
-#: ../wxui/memedit.py:2856 ../wxui/memedit.py:2946
+#: ../wxui/memedit.py:2872 ../wxui/memedit.py:2962
 msgid "DV Memory"
 msgstr "Memória DV"
 
@@ -1557,11 +1557,11 @@ msgstr "Detectar"
 msgid "Delays transmission of the automatic ANI/PTT-ID code after PTT is pressed, allowing the receiving path time to open before the code is sent."
 msgstr ""
 
-#: ../wxui/memedit.py:2232
+#: ../wxui/memedit.py:2248
 msgid "Delete"
 msgstr "Apagar"
 
-#: ../wxui/memedit.py:2095
+#: ../wxui/memedit.py:2111
 msgid "Delete memories"
 msgstr "Apagar memórias"
 
@@ -1592,19 +1592,19 @@ msgstr "Modo de desenvolvedor"
 msgid "Developer state is now %s. CHIRP must be restarted to take effect"
 msgstr "O estado do desenvolvedor agora é %s. O CHIRP precisa ser reiniciado para que as alterações entrem em vigor"
 
-#: ../wxui/memedit.py:2343 ../wxui/developer.py:120
+#: ../wxui/memedit.py:2359 ../wxui/developer.py:120
 msgid "Diff Raw Memories"
 msgstr "Diferentes memórias base"
 
-#: ../wxui/memedit.py:2351
+#: ../wxui/memedit.py:2367
 msgid "Diff against another editor"
 msgstr "Diferença em relação a outro editor"
 
-#: ../wxui/memedit.py:2863
+#: ../wxui/memedit.py:2879
 msgid "Digital Code"
 msgstr "Código Digital"
 
-#: ../wxui/query_sources.py:411
+#: ../wxui/query_sources.py:437
 msgid "Digital Modes"
 msgstr "Modos digitais"
 
@@ -1612,7 +1612,7 @@ msgstr "Modos digitais"
 msgid "Disable reporting"
 msgstr "Desativar o relatório"
 
-#: ../wxui/memedit.py:596
+#: ../wxui/memedit.py:610
 msgid "Disabled"
 msgstr "Desabilitado"
 
@@ -1620,10 +1620,15 @@ msgstr "Desabilitado"
 msgid "Disabling Transit Function disables repeating. The repeater will not repeat until this setting is enabled."
 msgstr ""
 
-#: ../wxui/query_sources.py:104 ../wxui/query_sources.py:383
-#: ../wxui/query_sources.py:682 ../wxui/query_sources.py:840
+#: ../wxui/query_sources.py:117 ../wxui/query_sources.py:716
+#: ../wxui/query_sources.py:874
 msgid "Distance"
 msgstr "Distância"
+
+#: ../wxui/query_sources.py:409
+#, python-format
+msgid "Distance (%s)"
+msgstr ""
 
 #: ../drivers/ft450d.py:1313
 msgid "Divides the 500 regular memory channels into ten groups of 50, numbered M-01-01 to M-10-50. Channels are then selected and scanned one group at a time."
@@ -1650,7 +1655,7 @@ msgstr "Clique duas vezes para alterar o nome do banco"
 msgid "Download"
 msgstr "Download"
 
-#: ../sources/repeaterbook.py:209
+#: ../sources/repeaterbook.py:246
 msgid "Download complete"
 msgstr ""
 
@@ -1666,7 +1671,7 @@ msgstr "Download a partir do rádio."
 msgid "Download instructions"
 msgstr "Instruções de download"
 
-#: ../sources/repeaterbook.py:175
+#: ../sources/repeaterbook.py:212
 msgid "Downloading"
 msgstr ""
 
@@ -1702,11 +1707,11 @@ msgstr ""
 msgid "DtcsPolarity is not valid"
 msgstr ""
 
-#: ../wxui/query_sources.py:409
+#: ../wxui/query_sources.py:435
 msgid "Dual-mode digital repeaters that support analog will be shown as FM"
 msgstr "Repetidores digitais de modo duplo que suportam sinal analógico serão exibidos como FM"
 
-#: ../wxui/memedit.py:559
+#: ../wxui/memedit.py:573
 msgid "Duplex"
 msgstr "Duplex"
 
@@ -1723,17 +1728,17 @@ msgstr ""
 msgid "EEPROM size"
 msgstr ""
 
-#: ../wxui/memedit.py:2373
+#: ../wxui/memedit.py:2389
 #, python-format
 msgid "Edit %i memories"
 msgstr "Editar %i memórias"
 
-#: ../wxui/memedit.py:2893
+#: ../wxui/memedit.py:2909
 #, python-format
 msgid "Edit details for %i memories"
 msgstr "Editar detalhes para memórias %i"
 
-#: ../wxui/memedit.py:2891
+#: ../wxui/memedit.py:2907
 #, python-format
 msgid "Edit details for memory %i"
 msgstr "Editar detalhes para memória %i"
@@ -1742,7 +1747,7 @@ msgstr "Editar detalhes para memória %i"
 msgid "Enable Automatic Edits"
 msgstr "Ativar edições automáticas"
 
-#: ../wxui/memedit.py:596
+#: ../wxui/memedit.py:610
 msgid "Enabled"
 msgstr "Habilitado"
 
@@ -1758,15 +1763,15 @@ msgstr ""
 msgid "Enables transmit and receive on the Alaska emergency channel, 5167.5 kHz, which then appears as MEM-EMG in Memory mode. It may only be used by stations in or within 92.6 km of Alaska, and only for emergency communications involving the immediate protection of life or property."
 msgstr ""
 
-#: ../wxui/memedit.py:404
+#: ../wxui/memedit.py:418
 msgid "Enter Frequency"
 msgstr "Frequência"
 
-#: ../wxui/memedit.py:1911
+#: ../wxui/memedit.py:1927
 msgid "Enter Offset (MHz)"
 msgstr "Digite a frequência (MHz)"
 
-#: ../wxui/memedit.py:1903
+#: ../wxui/memedit.py:1919
 msgid "Enter TX Frequency (MHz)"
 msgstr "Digite a frequência TX (MHz)"
 
@@ -1848,7 +1853,7 @@ msgstr "Exemplo: nome=\"meurepetidor"
 msgid "Example: name~\"myrepea\""
 msgstr "Exemplo: nome \"minha repetidora\""
 
-#: ../wxui/query_sources.py:404
+#: ../wxui/query_sources.py:430
 msgid "Exclude private and closed repeaters"
 msgstr "Excluir repetidores privados e fechados"
 
@@ -1861,7 +1866,7 @@ msgstr ""
 msgid "Experimental driver"
 msgstr "Driver experimental"
 
-#: ../wxui/memedit.py:2806
+#: ../wxui/memedit.py:2822
 msgid "Export can only write CSV files"
 msgstr "A exportação só pode gravar arquivos CSV"
 
@@ -1873,7 +1878,7 @@ msgstr "Exportar para CSV"
 msgid "Export to CSV..."
 msgstr "Exportar para CSV..."
 
-#: ../wxui/memedit.py:2935
+#: ../wxui/memedit.py:2951
 msgid "Extra"
 msgstr "Extra"
 
@@ -1881,7 +1886,7 @@ msgstr "Extra"
 msgid "FM Radio"
 msgstr "Rádio FM"
 
-#: ../wxui/query_sources.py:998
+#: ../wxui/query_sources.py:1032
 msgid ""
 "FREE repeater database, which provides information\n"
 "about repeaters in Europe. No account is required."
@@ -1889,7 +1894,7 @@ msgstr ""
 "Base de dados GRATUITA de repetidores, que fornece informações\n"
 "sobre repetidores na Europa. Não é necessário criar uma conta."
 
-#: ../wxui/query_sources.py:714
+#: ../wxui/query_sources.py:748
 msgid ""
 "FREE repeater database, which provides most up-to-date\n"
 "information about repeaters in Europe. No account is\n"
@@ -1903,7 +1908,7 @@ msgstr ""
 msgid "Failed to download data: %s"
 msgstr ""
 
-#: ../wxui/memedit.py:2844
+#: ../wxui/memedit.py:2860
 msgid "Failed to export some memories"
 msgstr "Falha ao exportar algumas memórias"
 
@@ -1920,11 +1925,11 @@ msgstr "Falha ao analisar o resultado"
 msgid "Failed to send bug report:"
 msgstr "Falha ao enviar relatório de erro:"
 
-#: ../sources/repeaterbook.py:194
+#: ../sources/repeaterbook.py:231
 msgid "Failed to write RepeaterBook data to disk"
 msgstr ""
 
-#: ../wxui/query_sources.py:204 ../wxui/query_sources.py:1131
+#: ../wxui/query_sources.py:217 ../wxui/query_sources.py:1165
 #, python-format
 msgid "Failed: %s"
 msgstr ""
@@ -1966,11 +1971,11 @@ msgstr "Arquivo"
 msgid "Files:"
 msgstr "Arquivo:"
 
-#: ../wxui/query_sources.py:389
+#: ../wxui/query_sources.py:415
 msgid "Filter"
 msgstr "Filtro"
 
-#: ../wxui/query_sources.py:387
+#: ../wxui/query_sources.py:413
 msgid "Filter results with location matching this string"
 msgstr "Filtrar resultados com localização que corresponda a esta string"
 
@@ -2283,7 +2288,7 @@ msgstr ""
 msgid "Found empty list value for %(name)s: %(value)r"
 msgstr "Encontrado valor de lista vazio para %(name)s: %(value)r"
 
-#: ../wxui/memedit.py:350
+#: ../wxui/memedit.py:364
 msgid "Frequency"
 msgstr "Frequência"
 
@@ -2326,8 +2331,8 @@ msgstr "Frequências fora das bandas de transmissão devem estar com o modo dupl
 msgid "Frequency {freq} is out of supported ranges {ranges}"
 msgstr ""
 
-#: ../wxui/query_sources.py:355 ../wxui/query_sources.py:435
-#: ../wxui/query_sources.py:536
+#: ../wxui/query_sources.py:368 ../wxui/query_sources.py:461
+#: ../wxui/query_sources.py:570
 msgid "GMRS"
 msgstr "GMRS"
 
@@ -2335,20 +2340,20 @@ msgstr "GMRS"
 msgid "Getting settings"
 msgstr "Obtendo configurações"
 
-#: ../sources/repeaterbook.py:160
+#: ../sources/repeaterbook.py:197
 #, python-format
 msgid "Got error code %i (%s) from server"
 msgstr ""
 
-#: ../wxui/memedit.py:1408
+#: ../wxui/memedit.py:1424
 msgid "Goto Memory"
 msgstr "Ir para a memória"
 
-#: ../wxui/memedit.py:1407
+#: ../wxui/memedit.py:1423
 msgid "Goto Memory:"
 msgstr "Ir para a memória:"
 
-#: ../wxui/memedit.py:1354
+#: ../wxui/memedit.py:1370
 msgid "Goto..."
 msgstr "Ir para..."
 
@@ -2374,7 +2379,7 @@ msgstr "Me ajude..."
 msgid "Hex"
 msgstr "Hex"
 
-#: ../wxui/memedit.py:1363
+#: ../wxui/memedit.py:1379
 msgid "Hide empty memories"
 msgstr "Esconder memórias vazias"
 
@@ -2402,9 +2407,9 @@ msgstr "Comentário legível por humanos (não armazenado no rádio)"
 msgid "I have"
 msgstr ""
 
-#: ../wxui/query_sources.py:366 ../wxui/query_sources.py:372
-#: ../wxui/query_sources.py:666 ../wxui/query_sources.py:672
-#: ../wxui/query_sources.py:818 ../wxui/query_sources.py:824
+#: ../wxui/query_sources.py:379 ../wxui/query_sources.py:385
+#: ../wxui/query_sources.py:700 ../wxui/query_sources.py:706
+#: ../wxui/query_sources.py:852 ../wxui/query_sources.py:858
 msgid "If set, sort results by distance from these coordinates"
 msgstr "If set, sort results by distance from these coordinates"
 
@@ -2428,7 +2433,7 @@ msgstr ""
 msgid "Import"
 msgstr "Importar"
 
-#: ../wxui/memedit.py:2522
+#: ../wxui/memedit.py:2538
 #, python-format
 msgid "Import %i memories"
 msgstr "Importar %i memórias"
@@ -2453,7 +2458,7 @@ msgstr ""
 msgid "In channel mode, chooses whether display line B shows the memory channel number, its programmed name, or its frequency."
 msgstr ""
 
-#: ../wxui/query_sources.py:424
+#: ../wxui/query_sources.py:450
 msgid "Include Cached"
 msgstr "Incluir em cache"
 
@@ -2476,15 +2481,15 @@ msgstr "Índice"
 msgid "Info"
 msgstr "Informações"
 
-#: ../wxui/memedit.py:1886
+#: ../wxui/memedit.py:1902
 msgid "Information"
 msgstr "Informação"
 
-#: ../wxui/memedit.py:2206
+#: ../wxui/memedit.py:2222
 msgid "Insert Row Above"
 msgstr "Inserir linha acima"
 
-#: ../wxui/memedit.py:2380
+#: ../wxui/memedit.py:2396
 msgid "Insert row"
 msgstr ""
 
@@ -2508,7 +2513,7 @@ msgstr "Erro Interno do driver"
 msgid "Internal driver error: Attempt to modify frozen memory; Please report this as a bug using \"Report or update a bug\" in the Help menu"
 msgstr ""
 
-#: ../sources/repeaterbook.py:107
+#: ../sources/repeaterbook.py:144
 msgid "Internal error - check log"
 msgstr ""
 
@@ -2517,30 +2522,30 @@ msgstr ""
 msgid "Internal error: unable to prompt for %s"
 msgstr ""
 
-#: ../wxui/query_sources.py:62
+#: ../wxui/query_sources.py:75
 #, python-format
 msgid "Invalid %(value)s (use decimal degrees)"
 msgstr "%(value)s inválidos (use graus decimais)"
 
-#: ../wxui/query_sources.py:70 ../wxui/query_sources.py:124
-#: ../wxui/query_sources.py:151 ../wxui/memedit.py:2049 ../wxui/memedit.py:3029
+#: ../wxui/query_sources.py:83 ../wxui/query_sources.py:137
+#: ../wxui/query_sources.py:164 ../wxui/memedit.py:2065 ../wxui/memedit.py:3045
 msgid "Invalid Entry"
 msgstr "Entrada inválida"
 
-#: ../wxui/query_sources.py:151
+#: ../wxui/query_sources.py:164
 msgid "Invalid ZIP code"
 msgstr "Código postal inválido"
 
-#: ../wxui/memedit.py:2048 ../wxui/memedit.py:3028
+#: ../wxui/memedit.py:2064 ../wxui/memedit.py:3044
 #, python-format
 msgid "Invalid edit: %s"
 msgstr "Edição inválida: %s"
 
-#: ../wxui/memedit.py:413
+#: ../wxui/memedit.py:427
 msgid "Invalid frequency"
 msgstr ""
 
-#: ../wxui/query_sources.py:124
+#: ../wxui/query_sources.py:137
 msgid "Invalid locator"
 msgstr "Valor inválido para este campo"
 
@@ -2575,8 +2580,8 @@ msgstr "AO VIVO"
 msgid "Language"
 msgstr "Idioma"
 
-#: ../wxui/query_sources.py:92 ../wxui/query_sources.py:374
-#: ../wxui/query_sources.py:674 ../wxui/query_sources.py:826
+#: ../wxui/query_sources.py:105 ../wxui/query_sources.py:387
+#: ../wxui/query_sources.py:708 ../wxui/query_sources.py:860
 msgid "Latitude"
 msgstr "Latitude"
 
@@ -2593,29 +2598,33 @@ msgstr ""
 msgid "Lets the MAIN DIAL knob change the frequency in AM and FM modes. When off, the MAIN DIAL does not tune in these modes."
 msgstr ""
 
-#: ../wxui/query_sources.py:395 ../wxui/query_sources.py:634
-#: ../wxui/query_sources.py:787
+#: ../wxui/query_sources.py:421 ../wxui/query_sources.py:668
+#: ../wxui/query_sources.py:821
 msgid "Limit Bands"
 msgstr "Bandas Limite"
 
-#: ../wxui/query_sources.py:400 ../wxui/query_sources.py:1287
+#: ../wxui/query_sources.py:426 ../wxui/query_sources.py:1321
 msgid "Limit Modes"
 msgstr "Modos de Limite"
 
-#: ../wxui/query_sources.py:649 ../wxui/query_sources.py:802
+#: ../wxui/query_sources.py:683 ../wxui/query_sources.py:836
 msgid "Limit Status"
 msgstr "Status de limite"
 
-#: ../wxui/query_sources.py:811
+#: ../wxui/query_sources.py:845
 msgid "Limit prefixes"
 msgstr "Prefixos de limite"
 
-#: ../wxui/query_sources.py:381 ../wxui/query_sources.py:680
-#: ../wxui/query_sources.py:838
+#: ../wxui/query_sources.py:407
+#, python-format
+msgid "Limit results to this distance (%s) from coordinates"
+msgstr ""
+
+#: ../wxui/query_sources.py:714 ../wxui/query_sources.py:872
 msgid "Limit results to this distance (km) from coordinates"
 msgstr "Limitar resultados a esta distância (km) das coordenadas"
 
-#: ../wxui/query_sources.py:405
+#: ../wxui/query_sources.py:431
 msgid "Limit use"
 msgstr "Limitar o uso"
 
@@ -2675,7 +2684,7 @@ msgstr ""
 msgid "Location '%s' is not a valid integer"
 msgstr ""
 
-#: ../wxui/query_sources.py:110
+#: ../wxui/query_sources.py:123
 msgid "Locator"
 msgstr "Localizador"
 
@@ -2683,15 +2692,15 @@ msgstr "Localizador"
 msgid "Locks the controls selected by Lock Mode against accidental changes, as the LOCK button does."
 msgstr ""
 
-#: ../wxui/query_sources.py:1086
+#: ../wxui/query_sources.py:1120
 msgid "Log In"
 msgstr ""
 
-#: ../wxui/query_sources.py:1091 ../wxui/query_sources.py:1097
+#: ../wxui/query_sources.py:1125 ../wxui/query_sources.py:1131
 msgid "Log in First"
 msgstr ""
 
-#: ../wxui/query_sources.py:1134
+#: ../wxui/query_sources.py:1168
 msgid "Logged in"
 msgstr ""
 
@@ -2707,8 +2716,8 @@ msgstr "Logotipo em formato de string 1 (12 caracteres)"
 msgid "Logo string 2 (12 characters)"
 msgstr "Texto do logotipo 2 (12 caracteres)"
 
-#: ../wxui/query_sources.py:98 ../wxui/query_sources.py:375
-#: ../wxui/query_sources.py:675 ../wxui/query_sources.py:827
+#: ../wxui/query_sources.py:111 ../wxui/query_sources.py:388
+#: ../wxui/query_sources.py:709 ../wxui/query_sources.py:861
 msgid "Longitude"
 msgstr "Longitude"
 
@@ -2720,7 +2729,7 @@ msgstr ""
 msgid "Makes the beep volume follow the AF GAIN knob, offset by the Linked beep volume. When off, the beep plays at the Fixed beep volume whatever the AF GAIN setting."
 msgstr ""
 
-#: ../wxui/memedit.py:2061
+#: ../wxui/memedit.py:2077
 #, python-format
 msgid "Manual edit of memory %i"
 msgstr "Edição manual da memória %i"
@@ -2738,7 +2747,7 @@ msgstr "As memórias são somente leitura devido à versão de firmware não sup
 msgid "Memory %i could not be loaded, so its bank membership cannot be changed"
 msgstr ""
 
-#: ../wxui/memedit.py:2090
+#: ../wxui/memedit.py:2106
 #, python-format
 msgid "Memory %i is not deletable"
 msgstr "A memória %i não pode ser excluída"
@@ -2769,8 +2778,8 @@ msgstr "A memória precisa estar em um banco para ser editada"
 msgid "Memory {num} not in bank {bank}"
 msgstr "Memória {num} não disponível no banco {bank}"
 
-#: ../wxui/query_sources.py:626 ../wxui/query_sources.py:779
-#: ../wxui/memedit.py:675
+#: ../wxui/query_sources.py:660 ../wxui/query_sources.py:813
+#: ../wxui/memedit.py:689
 msgid "Mode"
 msgstr "Modo"
 
@@ -2788,7 +2797,7 @@ msgstr ""
 msgid "Model"
 msgstr "Modelo"
 
-#: ../wxui/query_sources.py:502 ../wxui/query_sources.py:1300
+#: ../wxui/query_sources.py:535 ../wxui/query_sources.py:1334
 msgid "Modes"
 msgstr "Modos"
 
@@ -2813,20 +2822,20 @@ msgstr "Mais informações"
 msgid "More than one port found: %s"
 msgstr "Mais de uma porta encontrada: %s"
 
-#: ../wxui/memedit.py:2744
+#: ../wxui/memedit.py:2760
 #, python-format
 msgid "Move %i memories"
 msgstr "Mover %i memórias"
 
-#: ../wxui/memedit.py:1350
+#: ../wxui/memedit.py:1366
 msgid "Move Down"
 msgstr "Mover para baixo"
 
-#: ../wxui/memedit.py:1340
+#: ../wxui/memedit.py:1356
 msgid "Move Up"
 msgstr "Mover para cima"
 
-#: ../wxui/memedit.py:2714
+#: ../wxui/memedit.py:2730
 msgid "Move operations are disabled while the view is sorted"
 msgstr "As operações de movimentação são desativadas enquanto a visualização estiver classificada"
 
@@ -2834,7 +2843,7 @@ msgstr "As operações de movimentação são desativadas enquanto a visualizaç
 msgid "Moves the part of the passband the contour filter acts on, from -2 at the low end through Center to +2 at the high end."
 msgstr ""
 
-#: ../wxui/memedit.py:1449
+#: ../wxui/memedit.py:1465
 msgid "Name"
 msgstr "Nome"
 
@@ -2855,7 +2864,7 @@ msgstr "Nova Janela"
 msgid "New version available"
 msgstr "Nova versão disponível"
 
-#: ../wxui/memedit.py:2671
+#: ../wxui/memedit.py:2687
 msgid "No channels extracted from paste"
 msgstr ""
 
@@ -2863,7 +2872,7 @@ msgstr ""
 msgid "No channels found"
 msgstr ""
 
-#: ../wxui/memedit.py:2390
+#: ../wxui/memedit.py:2406
 msgid "No empty rows below!"
 msgstr "Não há linhas vazias abaixo!"
 
@@ -2881,7 +2890,7 @@ msgstr "Nenhum módulo encontrado"
 msgid "No modules found in issue %i"
 msgstr "Nenhum módulo encontrado na issue %i"
 
-#: ../wxui/memedit.py:2576
+#: ../wxui/memedit.py:2592
 msgid "No more space available; some memories were not applied"
 msgstr "Não há mais espaço disponível; algumas memórias não foram aplicadas"
 
@@ -2890,7 +2899,7 @@ msgstr "Não há mais espaço disponível; algumas memórias não foram aplicada
 msgid "No results"
 msgstr "Sem resultado"
 
-#: ../sources/repeaterbook.py:206 ../sources/repeaterbook.py:373
+#: ../sources/repeaterbook.py:243 ../sources/repeaterbook.py:434
 msgid "No results!"
 msgstr "Sem resultado!"
 
@@ -2911,7 +2920,7 @@ msgstr ""
 msgid "No valid satellite frequencies found!"
 msgstr ""
 
-#: ../wxui/query_sources.py:45 ../wxui/memedit.py:1407
+#: ../wxui/query_sources.py:58 ../wxui/memedit.py:1423
 msgid "Number"
 msgstr "Número"
 
@@ -2927,7 +2936,7 @@ msgstr ""
 msgid "Off places no limit on the length of a transmission."
 msgstr ""
 
-#: ../wxui/memedit.py:346
+#: ../wxui/memedit.py:360
 msgid "Offset"
 msgstr "Offset"
 
@@ -2935,7 +2944,7 @@ msgstr "Offset"
 msgid "Offset is not a valid number"
 msgstr ""
 
-#: ../wxui/memedit.py:344
+#: ../wxui/memedit.py:358
 msgid ""
 "Offset/\n"
 "TX Freq"
@@ -2948,16 +2957,16 @@ msgstr ""
 msgid "One of: %s"
 msgstr "Um dos seguintes: %s"
 
-#: ../wxui/query_sources.py:393 ../wxui/query_sources.py:632
-#: ../wxui/query_sources.py:785
+#: ../wxui/query_sources.py:419 ../wxui/query_sources.py:666
+#: ../wxui/query_sources.py:819
 msgid "Only certain bands"
 msgstr "Apenas certas bandas"
 
-#: ../wxui/query_sources.py:398 ../wxui/query_sources.py:1283
+#: ../wxui/query_sources.py:424 ../wxui/query_sources.py:1317
 msgid "Only certain modes"
 msgstr "Apenas certos modos"
 
-#: ../wxui/query_sources.py:809
+#: ../wxui/query_sources.py:843
 msgid "Only certain prefixes"
 msgstr "Apenas certos prefixos"
 
@@ -2965,7 +2974,7 @@ msgstr "Apenas certos prefixos"
 msgid "Only memory tabs may be exported"
 msgstr "Somente as abas de memória podem ser exportadas"
 
-#: ../wxui/query_sources.py:643 ../wxui/query_sources.py:796
+#: ../wxui/query_sources.py:677 ../wxui/query_sources.py:830
 msgid "Only working repeaters"
 msgstr "Somente repetidores em funcionamento"
 
@@ -3001,7 +3010,7 @@ msgstr "Abrir em nova janela"
 msgid "Open last serial trace"
 msgstr "Abrir o último rastreamento serial"
 
-#: ../wxui/query_sources.py:402
+#: ../wxui/query_sources.py:428
 msgid "Open repeaters only"
 msgstr "Somente repetidores abertos"
 
@@ -3013,40 +3022,40 @@ msgstr "Abra o diretório de configuração padrão"
 msgid "Operator"
 msgstr "Operador"
 
-#: ../wxui/query_sources.py:994
+#: ../wxui/query_sources.py:1028
 msgid "Option"
 msgstr "Opções"
 
-#: ../wxui/query_sources.py:371 ../wxui/query_sources.py:671
+#: ../wxui/query_sources.py:384 ../wxui/query_sources.py:705
 msgid "Optional: -122.0000"
 msgstr "Opcional: -122.0000"
 
-#: ../wxui/query_sources.py:380 ../wxui/query_sources.py:679
-#: ../wxui/query_sources.py:837
+#: ../wxui/query_sources.py:403 ../wxui/query_sources.py:713
+#: ../wxui/query_sources.py:871
 msgid "Optional: 100"
 msgstr "Opicional: 100"
 
-#: ../wxui/query_sources.py:823
+#: ../wxui/query_sources.py:857
 msgid "Optional: 20.0000"
 msgstr "Opcional: 20.0000"
 
-#: ../wxui/query_sources.py:365 ../wxui/query_sources.py:665
+#: ../wxui/query_sources.py:378 ../wxui/query_sources.py:699
 msgid "Optional: 45.0000"
 msgstr "Opcional: 45.0000"
 
-#: ../wxui/query_sources.py:817
+#: ../wxui/query_sources.py:851
 msgid "Optional: 52.0000"
 msgstr "Opcional: 52.0000"
 
-#: ../wxui/query_sources.py:831
+#: ../wxui/query_sources.py:865
 msgid "Optional: AA00 - AA00aa11"
 msgstr "Opcional: AA00 - AA00aa11"
 
-#: ../wxui/query_sources.py:386
+#: ../wxui/query_sources.py:412
 msgid "Optional: County, Hospital, etc."
 msgstr "Opcional: País, Hospital, etc."
 
-#: ../wxui/memedit.py:2556
+#: ../wxui/memedit.py:2572
 msgid "Overwrite memories?"
 msgstr "Sobrescrever memórias?"
 
@@ -3060,7 +3069,7 @@ msgstr ""
 "Apenas um subconjunto das mais de 130 configurações de rádio disponíveis\n"
 "são suportadas nesta versão.\n"
 
-#: ../sources/repeaterbook.py:301 ../sources/dmrmarc.py:52
+#: ../sources/repeaterbook.py:359 ../sources/dmrmarc.py:52
 #: ../sources/przemienniki_eu.py:48 ../sources/przemienniki_net.py:50
 #: ../sources/mapy73pl.py:52
 msgid "Parsing"
@@ -3070,11 +3079,11 @@ msgstr "Análisando"
 msgid "Parsing data..."
 msgstr ""
 
-#: ../wxui/bugreport.py:276 ../wxui/query_sources.py:1062
+#: ../wxui/bugreport.py:276 ../wxui/query_sources.py:1096
 msgid "Password"
 msgstr "Senha"
 
-#: ../wxui/memedit.py:2226
+#: ../wxui/memedit.py:2242
 msgid "Paste"
 msgstr "Colar"
 
@@ -3082,26 +3091,26 @@ msgstr "Colar"
 msgid "Paste external memories"
 msgstr "Colar memórias externas"
 
-#: ../wxui/memedit.py:2657
+#: ../wxui/memedit.py:2673
 msgid "Paste memories"
 msgstr "Colar memórias"
 
-#: ../wxui/memedit.py:2550
+#: ../wxui/memedit.py:2566
 #, python-format
 msgid "Pasted memories will overwrite %s existing memories"
 msgstr "As memórias coladas sobrescreverão as memórias existentes em %s"
 
-#: ../wxui/memedit.py:2553
+#: ../wxui/memedit.py:2569
 #, python-format
 msgid "Pasted memories will overwrite memories %s"
 msgstr "As memórias coladas sobrescreverão as memórias %s"
 
-#: ../wxui/memedit.py:2547
+#: ../wxui/memedit.py:2563
 #, python-format
 msgid "Pasted memories will overwrite memory %s"
 msgstr "As memórias coladas sobrescreverão a memória %s"
 
-#: ../wxui/memedit.py:2544
+#: ../wxui/memedit.py:2560
 #, python-format
 msgid "Pasted memory will overwrite memory %s"
 msgstr "A memória colada sobrescreverá a memória %s"
@@ -3134,7 +3143,7 @@ msgstr "Por favor, aguarde"
 msgid "Plug in your cable and then click OK"
 msgstr "Conecte o cabo e clique em OK"
 
-#: ../wxui/query_sources.py:889
+#: ../wxui/query_sources.py:923
 msgid "Polish repeaters database"
 msgstr "Banco de dados de repetidores poloneses"
 
@@ -3142,7 +3151,7 @@ msgstr "Banco de dados de repetidores poloneses"
 msgid "Port"
 msgstr "Porta"
 
-#: ../wxui/memedit.py:425
+#: ../wxui/memedit.py:439
 msgid "Power"
 msgstr "Potência"
 
@@ -3156,7 +3165,7 @@ msgstr ""
 msgid "Power level %s not supported"
 msgstr ""
 
-#: ../wxui/query_sources.py:877
+#: ../wxui/query_sources.py:911
 msgid "Prefixes"
 msgstr "Prefixos"
 
@@ -3205,7 +3214,7 @@ msgstr ""
 msgid "Prolific USB device"
 msgstr "Conversor de interface USB"
 
-#: ../wxui/memedit.py:2199
+#: ../wxui/memedit.py:2215
 msgid "Properties"
 msgstr "Propriedades"
 
@@ -3217,11 +3226,11 @@ msgstr "Nome da propriedade"
 msgid "Property Value"
 msgstr "Valor da propriedade"
 
-#: ../wxui/query_sources.py:1093
+#: ../wxui/query_sources.py:1127
 msgid "Province"
 msgstr ""
 
-#: ../wxui/query_sources.py:833
+#: ../wxui/query_sources.py:867
 msgid "QTH Locator"
 msgstr "Localizador QTH"
 
@@ -3255,7 +3264,7 @@ msgstr "Consultando"
 msgid "Querying..."
 msgstr ""
 
-#: ../wxui/memedit.py:622
+#: ../wxui/memedit.py:636
 msgid "RX DTCS"
 msgstr "RX DTCS"
 
@@ -3301,11 +3310,11 @@ msgstr "Modelo do rádio:"
 msgid "Radio sent data after the last awaited block, this happens when the selected model is a non-US but the radio is a US one. Please choose the correct model and try again."
 msgstr "O rádio enviou dados após o último bloco esperado. Isso ocorre quando o modelo selecionado não é dos EUA, mas o rádio é dos EUA. Selecione o modelo correto e tente novamente."
 
-#: ../wxui/query_sources.py:1214
+#: ../wxui/query_sources.py:1248
 msgid "RadioReference Canada requires a login before you can query"
 msgstr "O RadioReference Canada exige login para que você possa fazer uma consulta"
 
-#: ../wxui/query_sources.py:1025
+#: ../wxui/query_sources.py:1059
 msgid ""
 "RadioReference.com is the world's largest\n"
 "radio communications data provider\n"
@@ -3334,7 +3343,7 @@ msgstr "Recente."
 msgid "Recommend using 55.2"
 msgstr "Recomenda-se o uso de 55,2"
 
-#: ../wxui/memedit.py:1035
+#: ../wxui/memedit.py:1051
 msgid "Redo"
 msgstr "Refazer"
 
@@ -3369,7 +3378,7 @@ msgstr "Recarregar Driver"
 msgid "Reload Driver and File"
 msgstr "Recarregar Driver e arquivo"
 
-#: ../wxui/memedit.py:1395
+#: ../wxui/memedit.py:1411
 msgid "Reload required"
 msgstr "Recarga requerida"
 
@@ -3385,13 +3394,13 @@ msgstr "Remover o modelo selecionado da lista"
 msgid "Rename bank"
 msgstr "Renomear banco"
 
-#: ../wxui/query_sources.py:329
+#: ../wxui/query_sources.py:342
 msgid ""
 "RepeaterBook is Amateur Radio's most comprehensive,\n"
 "worldwide, FREE repeater directory."
 msgstr "RepeaterBook é o diretório de repetidores mais completo, mundial e GRATUITO do rádio amador."
 
-#: ../sources/repeaterbook.py:184
+#: ../sources/repeaterbook.py:221
 msgid "RepeaterBook returned invalid response"
 msgstr ""
 
@@ -3427,7 +3436,7 @@ msgstr[1] "Restaurar abas %i"
 msgid "Restore tabs on start"
 msgstr "Restaurar guias ao iniciar"
 
-#: ../wxui/query_sources.py:415
+#: ../wxui/query_sources.py:441
 msgid "Results from other areas"
 msgstr "Resultados de outras áreas"
 
@@ -3435,7 +3444,7 @@ msgstr "Resultados de outras áreas"
 msgid "Retrieved settings"
 msgstr "Configurações recuperadas"
 
-#: ../wxui/query_sources.py:1263
+#: ../wxui/query_sources.py:1297
 msgid ""
 "SatNOGS DB provides a live, community-maintained database\n"
 "of satellite transmitter information. This source queries\n"
@@ -3479,8 +3488,8 @@ msgstr "Risco de segurança"
 msgid "Select Bandplan..."
 msgstr "Selecione Bandplan..."
 
-#: ../wxui/query_sources.py:481 ../wxui/query_sources.py:700
-#: ../wxui/query_sources.py:858
+#: ../wxui/query_sources.py:514 ../wxui/query_sources.py:734
+#: ../wxui/query_sources.py:892
 msgid "Select Bands"
 msgstr "Selecionar bandas"
 
@@ -3488,11 +3497,11 @@ msgstr "Selecionar bandas"
 msgid "Select Language"
 msgstr "Selecionar linguagem"
 
-#: ../wxui/query_sources.py:502
+#: ../wxui/query_sources.py:535
 msgid "Select Modes"
 msgstr "Selecionar modos"
 
-#: ../wxui/query_sources.py:1300
+#: ../wxui/query_sources.py:1334
 msgid "Select Modes to Import"
 msgstr ""
 
@@ -3508,7 +3517,7 @@ msgstr "Selecione uma aba e a memória para comparar"
 msgid "Select columns to include in print output"
 msgstr ""
 
-#: ../wxui/query_sources.py:877
+#: ../wxui/query_sources.py:911
 msgid "Select prefixes"
 msgstr "Selecione os prefixos"
 
@@ -3619,7 +3628,7 @@ msgstr ""
 msgid "Sends a short tone at the end of each transmission so other stations can hear that you released PTT."
 msgstr ""
 
-#: ../wxui/query_sources.py:357
+#: ../wxui/query_sources.py:370
 msgid "Service"
 msgstr "Serviço"
 
@@ -3829,7 +3838,7 @@ msgstr ""
 msgid "Shifts the frequency shown on the display in the USER-L and USER-U data modes by this many hertz."
 msgstr ""
 
-#: ../wxui/memedit.py:2335 ../wxui/developer.py:123
+#: ../wxui/memedit.py:2351 ../wxui/developer.py:123
 msgid "Show Raw Memory"
 msgstr "Mostrar memória RAW"
 
@@ -3837,7 +3846,7 @@ msgstr "Mostrar memória RAW"
 msgid "Show debug log location"
 msgstr "Mostrar localização do log de depuração"
 
-#: ../wxui/memedit.py:1359
+#: ../wxui/memedit.py:1375
 msgid "Show extra fields"
 msgstr "Mostrar campos adicionais"
 
@@ -3849,7 +3858,7 @@ msgstr "Mostrar local de backup da imagem"
 msgid "Shows all 62 items of the radio's Menu Mode. When off, the menu on the radio offers only the 16 most often used items."
 msgstr ""
 
-#: ../wxui/memedit.py:697
+#: ../wxui/memedit.py:711
 msgid "Skip"
 msgstr "Pular"
 
@@ -3857,45 +3866,45 @@ msgstr "Pular"
 msgid "Skip value is not valid"
 msgstr ""
 
-#: ../wxui/memedit.py:2648
+#: ../wxui/memedit.py:2664
 msgid "Some memories are incompatible with this radio"
 msgstr "Algumas memórias são incompatíveis com este rádio"
 
-#: ../wxui/memedit.py:2485
+#: ../wxui/memedit.py:2501
 msgid "Some memories are not deletable"
 msgstr "Algumas memórias não podem ser apagadas"
 
-#: ../wxui/memedit.py:2161
+#: ../wxui/memedit.py:2177
 #, python-format
 msgid "Sort %i memories"
 msgstr "Classificar %i memórias"
 
-#: ../wxui/memedit.py:2291
+#: ../wxui/memedit.py:2307
 #, python-format
 msgid "Sort %i memory"
 msgid_plural "Sort %i memories"
 msgstr[0] "Classificar %i memória"
 msgstr[1] "Classificar %i memórias"
 
-#: ../wxui/memedit.py:2295
+#: ../wxui/memedit.py:2311
 #, python-format
 msgid "Sort %i memory ascending"
 msgid_plural "Sort %i memories ascending"
 msgstr[0] "Classificar %i na memória em ordem crescente"
 msgstr[1] "Classificar %i nas memórias em ordem crescente"
 
-#: ../wxui/memedit.py:2317
+#: ../wxui/memedit.py:2333
 #, python-format
 msgid "Sort %i memory descending"
 msgid_plural "Sort %i memories descending"
 msgstr[0] "Classificar %i nas memória em ordem decrescente"
 msgstr[1] "Classificar %i nas memórias em ordem decrescente"
 
-#: ../wxui/memedit.py:2176
+#: ../wxui/memedit.py:2192
 msgid "Sort by column:"
 msgstr "Ordenar por coluna:"
 
-#: ../wxui/memedit.py:2175
+#: ../wxui/memedit.py:2191
 msgid "Sort memories"
 msgstr "Organizar memórias"
 
@@ -3912,11 +3921,11 @@ msgstr ""
 msgid "Speeds up tuning: the MAIN DIAL knob tunes ten times faster and the DSP/SEL knob twice as fast."
 msgstr ""
 
-#: ../wxui/query_sources.py:566
+#: ../wxui/query_sources.py:600
 msgid "State"
 msgstr "Estado"
 
-#: ../wxui/query_sources.py:360
+#: ../wxui/query_sources.py:373
 msgid "State/Province"
 msgstr "Estado/provincia"
 
@@ -3940,7 +3949,7 @@ msgstr ""
 msgid "Swaps the mark and space tones when receiving RTTY. Try Reverse if a station with a good signal cannot be decoded."
 msgstr ""
 
-#: ../wxui/memedit.py:348
+#: ../wxui/memedit.py:362
 msgid "TX Frequency"
 msgstr "Frequência TX"
 
@@ -3958,7 +3967,7 @@ msgstr ""
 "ao usar variantes de rádio menos comuns.\n"
 "Prossiga por sua conta e risco e nos informe sobre quaisquer problemas!"
 
-#: ../wxui/query_sources.py:574
+#: ../wxui/query_sources.py:608
 msgid "The DMR-MARC Worldwide Network"
 msgstr "A Rede Mundial DMR-MARC"
 
@@ -4024,7 +4033,7 @@ msgstr "O arquivo de log de depuração não está disponível quando o CHIRP é
 msgid "The following information will be submitted:"
 msgstr "As seguintes informações serão enviadas:"
 
-#: ../wxui/memedit.py:1391
+#: ../wxui/memedit.py:1407
 msgid "The memory editor requires a reload in order to change the workflow. That will happen now. Any other open tabs will be updated the next time they are loaded."
 msgstr "O editor de memória requer uma atualização para que o fluxo de trabalho seja alterado. Isso acontecerá agora. Quaisquer outras abas abertas serão atualizadas na próxima vez que forem carregadas."
 
@@ -4051,7 +4060,7 @@ msgstr ""
 msgid "There was a problem printing."
 msgstr ""
 
-#: ../wxui/memedit.py:2252
+#: ../wxui/memedit.py:2268
 msgid "This Memory"
 msgstr "Esta memória"
 
@@ -4132,11 +4141,11 @@ msgstr ""
 msgid "This is the ticket number for an already-created issue on the chirpmyradio.com website"
 msgstr "Este é o número do ticket para um problema já criado no site chirpmyradio.com"
 
-#: ../wxui/memedit.py:2256
+#: ../wxui/memedit.py:2272
 msgid "This memory and shift all up"
 msgstr "Apagar (e deslocar)"
 
-#: ../wxui/memedit.py:2254
+#: ../wxui/memedit.py:2270
 msgid "This memory and shift block up"
 msgstr "Apagar (e deslocar)"
 
@@ -4162,7 +4171,7 @@ msgstr ""
 msgid "This should only be enabled if you are using modified firmware that supports wider frequency coverage. Enabling this will cause CHIRP not to enforce OEM restrictions and may lead to undefined or unregulated behavior. Use at your own risk!"
 msgstr "Esta opção só deve ser ativada se você estiver usando um firmware modificado que suporte uma cobertura de frequência mais ampla. Ativá-la fará com que o CHIRP não aplique as restrições do fabricante do equipamento original (OEM) e poderá levar a comportamentos indefinidos ou não regulamentados. Use por sua conta e risco!"
 
-#: ../wxui/query_sources.py:1235
+#: ../wxui/query_sources.py:1269
 msgid ""
 "This source provides a curated list of active amateur radio\n"
 "satellites, mirrored from the JE9PEL database via GitHub.\n"
@@ -4181,7 +4190,7 @@ msgstr ""
 msgid "This will load a module from a website issue"
 msgstr "Isso carregará um módulo de um problema do site"
 
-#: ../wxui/memedit.py:525
+#: ../wxui/memedit.py:539
 msgid "Tone"
 msgstr "Tom"
 
@@ -4190,11 +4199,11 @@ msgstr "Tom"
 msgid "Tone %.1f not supported"
 msgstr ""
 
-#: ../wxui/memedit.py:1452
+#: ../wxui/memedit.py:1468
 msgid "Tone Mode"
 msgstr "Modo Tom"
 
-#: ../wxui/memedit.py:527
+#: ../wxui/memedit.py:541
 msgid "Tone Squelch"
 msgstr "Tom Squelch"
 
@@ -4243,7 +4252,7 @@ msgstr ""
 msgid "Transmits a special end-of-transmission signal intended to reduce the squelch burst heard by another compatible handheld."
 msgstr ""
 
-#: ../wxui/memedit.py:462 ../wxui/memedit.py:1464
+#: ../wxui/memedit.py:476 ../wxui/memedit.py:1480
 msgid "Tuning Step"
 msgstr "Passo da frequência"
 
@@ -4315,7 +4324,7 @@ msgstr ""
 msgid "Unable to determine port for your cable. Check your drivers and connections."
 msgstr "Não foi possível determinar a porta do seu cabo. Verifique seus drivers e conexões."
 
-#: ../wxui/memedit.py:1969
+#: ../wxui/memedit.py:1985
 msgid "Unable to edit memory before radio is loaded"
 msgstr "Não é possível editar a memória antes do rádio ser carregado"
 
@@ -4329,7 +4338,7 @@ msgstr ""
 msgid "Unable to find stock config %r"
 msgstr "Não foi possível encontrar a configuração padrão %r"
 
-#: ../wxui/memedit.py:2502
+#: ../wxui/memedit.py:2518
 msgid "Unable to import while the view is sorted"
 msgstr "Não é possível importar enquanto a visualização estiver ordenada"
 
@@ -4364,11 +4373,11 @@ msgstr "Não foi possível definir %s nesta memória"
 msgid "Unable to upload this file"
 msgstr "Não foi possível carregar este arquivo"
 
-#: ../wxui/memedit.py:1034
+#: ../wxui/memedit.py:1050
 msgid "Undo"
 msgstr "Desfazer"
 
-#: ../wxui/query_sources.py:1066
+#: ../wxui/query_sources.py:1100
 msgid "United States"
 msgstr "Estados Unidos"
 
@@ -4393,7 +4402,7 @@ msgstr "Desconecte o cabo (se necessário) e clique em OK"
 msgid "Unsupported model %r"
 msgstr "%r Modelo não suportado"
 
-#: ../drivers/ft70.py:1237 ../drivers/ft2d.py:167 ../drivers/ft2d.py:204
+#: ../drivers/ft70.py:1864 ../drivers/ft2d.py:167 ../drivers/ft2d.py:204
 msgid "Unsupported version found in ADMS file"
 msgstr ""
 
@@ -4431,7 +4440,7 @@ msgstr "Enviar para a rádio."
 msgid "Uploaded memory %s"
 msgstr "Memória enviada: %s"
 
-#: ../wxui/memedit.py:1367
+#: ../wxui/memedit.py:1383
 msgid "Use TX Frequency Workflow"
 msgstr "Use o fluxo de trabalho de frequência TX"
 
@@ -4451,12 +4460,12 @@ msgstr "Use fontes de largura fixa"
 msgid "Use larger font"
 msgstr "Use uma fonte maior"
 
-#: ../wxui/bugreport.py:266 ../wxui/query_sources.py:1054
+#: ../wxui/bugreport.py:266 ../wxui/query_sources.py:1088
 msgid "Username"
 msgstr "Nome de usuário"
 
-#: ../sources/repeaterbook.py:145 ../sources/repeaterbook.py:148
-#: ../sources/repeaterbook.py:158
+#: ../sources/repeaterbook.py:182 ../sources/repeaterbook.py:185
+#: ../sources/repeaterbook.py:195
 msgid "Using cached data"
 msgstr ""
 
@@ -4513,7 +4522,7 @@ msgstr "O valor deve ser zero ou maior"
 msgid "Value to search memory field for"
 msgstr "Valor para pesquisar no campo de memória"
 
-#: ../wxui/memedit.py:2926
+#: ../wxui/memedit.py:2942
 msgid "Values"
 msgstr "Valor"
 
@@ -4533,12 +4542,12 @@ msgstr ""
 msgid "WARNING!"
 msgstr "AVISO!"
 
-#: ../wxui/bugreport.py:235 ../wxui/memedit.py:2055 ../wxui/main.py:2010
+#: ../wxui/bugreport.py:235 ../wxui/memedit.py:2071 ../wxui/main.py:2010
 #: ../wxui/main.py:2168
 msgid "Warning"
 msgstr "Aviso"
 
-#: ../wxui/memedit.py:2054
+#: ../wxui/memedit.py:2070
 #, python-format
 msgid "Warning: %s"
 msgstr "Aviso: %s"
@@ -4559,7 +4568,7 @@ msgstr ""
 msgid "When on, holding the microphone UP or DWN key for about a second starts a scan that continues after the key is released. When off, the radio only scans while the key is held down."
 msgstr ""
 
-#: ../wxui/query_sources.py:418
+#: ../wxui/query_sources.py:444
 msgid "With this option checked, a proximity search will include cached results from other localities if they are in range, match other filter parameters, and have been downloaded before."
 msgstr "Com essa opção selecionada, uma busca por proximidade incluirá resultados em cache de outras localidades se estiverem dentro do alcance, corresponderem a outros parâmetros de filtro e já tiverem sido baixados anteriormente."
 
@@ -4575,7 +4584,7 @@ msgstr "Você abriu vários chamados na última semana. O CHIRP limita o número
 msgid "Your Prolific-based USB device will not work without reverting to an older version of the driver. Visit the CHIRP website to read more about how to resolve this?"
 msgstr "Seu dispositivo USB baseado em Prolific não funcionará sem que você retorne a uma versão anterior do driver. Visite o site da CHIRP para saber mais sobre como resolver esse problema"
 
-#: ../wxui/query_sources.py:832
+#: ../wxui/query_sources.py:866
 msgid "Your QTH Locator"
 msgstr "Seu localizador de QTH"
 
@@ -4583,7 +4592,7 @@ msgstr "Seu localizador de QTH"
 msgid "Your cable appears to be on port:"
 msgstr "Seu cabo parece estar conectado à porta:"
 
-#: ../wxui/query_sources.py:1118
+#: ../wxui/query_sources.py:1152
 msgid "ZIP Code"
 msgstr ""
 
@@ -4627,6 +4636,10 @@ msgstr ""
 msgid "enabled"
 msgstr "habilitado"
 
+#: ../wxui/query_sources.py:405
+msgid "km"
+msgstr ""
+
 #: ../wxui/common.py:547
 msgid "list"
 msgstr ""
@@ -4638,6 +4651,10 @@ msgstr ""
 #: ../settings.py:366
 #, python-format
 msgid "map_entries must be 2 el tuples instead of: %s"
+msgstr ""
+
+#: ../wxui/query_sources.py:405
+msgid "miles"
 msgstr ""
 
 #: ../wxui/common.py:550
