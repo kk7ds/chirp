@@ -60,8 +60,7 @@ struct memory {
     ul32 freq;
     ul32 offset;
     u8 tuning_step:4,
-       split_tuning_step:3,
-       unknown2:1;
+       split_tuning_step:4;
     u8 unknown3_0:1,
        mode:3,
        narrow:1,
@@ -178,6 +177,8 @@ class THD74Radio(chirp_common.CloneModeRadio,
     HARDWARE_FLOW = sys.platform == "darwin"  # only OS X driver needs hw flow
     FORMATS = [directory.register_format('Kenwood MCP-D74', '*.d74')]
     TUNE_STEPS = TUNE_STEPS
+    MODES = MODES
+    MODE_DR = 7
     MCP_FILE_EXTENSION = '.d74'
     MCP_FILE_HEADER = D74_FILE_HEADER
     MCP_FILE_HEADER_SIZE = len(D74_FILE_HEADER)
@@ -423,7 +424,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
         rf.valid_cross_modes = list(CROSS_MODES)
         rf.valid_duplexes = DUPLEX + ['split']
         rf.valid_skips = ['', 'S']
-        rf.valid_modes = list(MODES)
+        rf.valid_modes = list(self.MODES)
         rf.valid_characters = chirp_common.CHARSET_ASCII
         rf.valid_name_length = 16
         rf.valid_bands = [(100000, 470000000)]
@@ -451,7 +452,12 @@ class THD74Radio(chirp_common.CloneModeRadio,
         _mem = self._get_raw_memory(number)
         _flg = self._memobj.flags[number]
 
-        if MODES[_mem.mode] == 'DV':
+        mode_index = int(_mem.mode)
+        if mode_index >= len(self.MODES):
+            LOG.warning('%s: invalid mode %i in memory %s',
+                        self.MODEL, mode_index, number)
+            mode_index = 0
+        if self.MODES[mode_index] == 'DV':
             mem = chirp_common.DVMemory()
         else:
             mem = chirp_common.Memory()
@@ -477,7 +483,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
         else:
             mem.duplex = DUPLEX[_mem.duplex]
         mem.tuning_step = self.TUNE_STEPS[_mem.tuning_step]
-        mem.mode = MODES[_mem.mode]
+        mem.mode = self.MODES[mode_index]
         if mem.mode != 'DV':
             mem.rtone = chirp_common.TONES[_mem.rtone]
             mem.ctone = chirp_common.TONES[_mem.ctone]
@@ -518,7 +524,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
         mem.extra = settings.RadioSettingGroup('extra', 'Extra')
         rs = settings.RadioSetting(
             'rptmode', 'DV Repeater Mode',
-            settings.RadioSettingValueBoolean(_mem.mode == 7))
+            settings.RadioSettingValueBoolean(_mem.mode == self.MODE_DR))
         if mem.mode != 'DV':
             rs.value.set_mutable(False)
         mem.extra.append(rs)
@@ -561,6 +567,9 @@ class THD74Radio(chirp_common.CloneModeRadio,
             return
 
         _mem.set_raw(b'\x00' * 40)
+        # The OEM always initializes these two bits to 3 when it writes a
+        # memory; the meaning is unknown.
+        _mem.unknown5_2 = 3
 
         if was_empty:
             # New memories go to group 0 in case it wasn't cleared on delete
@@ -578,7 +587,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
             _mem.split = False
             _mem.duplex = DUPLEX.index(mem.duplex)
         _mem.tuning_step = self.TUNE_STEPS.index(mem.tuning_step)
-        _mem.mode = MODES.index(mem.mode)
+        _mem.mode = self.MODES.index(mem.mode)
         _mem.narrow = mem.mode == 'NFM'
         _mem.rtone = chirp_common.TONES.index(mem.rtone)
         _mem.ctone = chirp_common.TONES.index(mem.ctone)
@@ -606,7 +615,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
                 # if the rpt1call has a module in the last character
                 rptmode = mem.dv_rpt1call.ljust(8)[7] != ' '
             if mem.mode == 'DV' and rptmode:
-                _mem.mode = 7
+                _mem.mode = self.MODE_DR
 
     def get_raw_memory(self, number):
         return (repr(self._get_raw_memory(number)) +
