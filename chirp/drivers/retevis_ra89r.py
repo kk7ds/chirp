@@ -341,6 +341,9 @@ class RA89R(th_uv88.THUV88Radio):
     MODEL = "RA89R"
     MODES = ['WFM', 'FM', 'NFM', "AM"]
     _hasSideKeys = True
+    _ledmode_options = [
+        "Off", "On", "5s", "10s", "15s", "20s", "25s", "30s"]
+    _txchselect_options = []
     _fingerprint = b"\xFE\xFE\xEF\xEE\xE1" + _encode_data(b"RA89")
     _magic0 = b"\xFE\xFE\xEE\xEF\xE0"+_encode_data(b"RA89")+b"\x84\xFD"
     _magic5 = b"\xFE\xFE\xEE\xEF\xE5" + _encode_data(b"RA89") + b"\x84\xFD"
@@ -403,13 +406,13 @@ class RA89R(th_uv88.THUV88Radio):
             ch_index = 0 if number == "VFOA" else 3
             mem.number = (ch_len + (1 if number == "VFOA" else 2))
             _mem = self._memobj.chan_vfo_mem[ch_index]
-            mem = self._get_memory(mem, _mem, number, False)
+            mem = self._get_memory(mem, _mem, None)
         elif number > ch_len:
             mem.extd_number = (
                 number - ch_len == 1 and "VFOA" or "VFOB")
             ch_index = 0 if mem.extd_number == "VFOA" else 3
             _mem = self._memobj.chan_vfo_mem[ch_index]
-            mem = self._get_memory(mem, _mem, mem.extd_number, False)
+            mem = self._get_memory(mem, _mem, None)
         else:
             mem.number = number
             _mem = self._memobj.chan_mem[number - 1]
@@ -456,7 +459,7 @@ class RA89R(th_uv88.THUV88Radio):
         if memory.number > ch_len:
             index = 0 if memory.extd_number == "VFOA" else 3
             _mem = self._memobj.chan_vfo_mem[index]
-            _name = memory.extd_number
+            _name = None
         else:
             _mem = self._memobj.chan_mem[memory.number - 1]
             _name = self._memobj.chan_name[memory.number - 1]
@@ -471,7 +474,7 @@ class RA89R(th_uv88.THUV88Radio):
             else:
                 self._memobj.chan_skip.bitmap[memory.number - 1] = 0
 
-        self._set_memory(memory, _mem, _name, memory.number <= ch_len)
+        self._set_memory(memory, _mem, _name)
 
         if memory.mode == "AM":
             _mem.wide = 2
