@@ -15,6 +15,9 @@
 #
 # AnyTone AT-5189 (QX-589) 4 m mobile.
 #
+# Developed with the help of an AI assistant (Claude). Everything was
+# tested on the radio by the author.
+#
 # The clone protocol is the same as the AnyTone 778UV family, so the
 # serial helpers from anytone778uv are reused. The memory layout is
 # different (32-byte channel records at 0x2000, 8-character names,
@@ -23,6 +26,7 @@
 # Memory map (16 KiB image):
 #   0x0010  model string "QX-589V"
 #   0x0100  256 channel flag bytes, 0xFF = empty
+#   0x0220  Function Setup settings
 #   0x03E0  two 16-character starting display lines
 #   0x2000  256 channel records x 32 bytes
 
@@ -31,8 +35,9 @@ import struct
 
 from chirp import bitwise, chirp_common, directory, errors, memmap
 from chirp.drivers import anytone778uv as at778
-from chirp.settings import (RadioSetting, RadioSettingGroup,
-                            RadioSettings, RadioSettingValueString)
+from chirp.settings import (MemSetting, RadioSettingGroup, RadioSettings,
+                            RadioSettingValueBoolean, RadioSettingValueList,
+                            RadioSettingValueString)
 
 LOG = logging.getLogger(__name__)
 
@@ -46,6 +51,38 @@ struct {
      skip:1,
      unknown2:4;
 } flags[256];
+
+#seekto 0x0220;
+struct {
+  u8 display_mode;          // 0 frequency, 1 channel, 2 name
+  u8 vfo_mr;                // 0 VFO, 1 MR
+  u8 mr_channel;            // channel number - 1
+  u8 squelch;               // 0-20
+  u8 volume;                // 0-25
+  u8 scan_dwell;            // 0 5s, 1 10s, 2 15s, 3 SCP2s
+  u8 lock;                  // only used in channel display mode
+  u8 unknown1;
+  u8 backlight;             // 0 low, 1 high
+  u8 unknown2[2];
+  u8 tbst;                  // 0 1750, 1 2100, 2 1000, 3 1450 Hz
+  u8 tot;                   // minutes, 0 = off
+  u8 unknown3;
+  u8 apo;                   // 0 off, 1 30 min, 2 1 h, 3 2 h
+  u8 beep;
+  u8 unknown4:5,
+     unknown5:1,
+     sq_tail:1,             // eliminate squelch tail
+     sql_key:1;             // 1 squelch off, 0 squelch off momentary
+  u8 bcl;                   // 0 off, 1 repeater, 2 busy
+  u8 unknown6;
+  u8 unknown7:4,
+     inhibit_init:1,
+     unknown8:1,
+     inhibit_bg:1,
+     inhibit_chan:1;
+  u8 tail_elim;             // 0 off, 1 120 deg, 2 180 deg
+  u8 txpower_mode;          // 0 60W VHF / 45W UHF, 1 25W
+} settings;
 
 #seekto 0x03E0;
 char poweron1[16];
@@ -92,8 +129,17 @@ READ_START = 0x0000
 WRITE_START = 0x0100
 NUM_CHANNELS = 250
 
+DISPLAY_MODES = ["Frequency", "Channel", "Name"]
+SCAN_DWELL = ["5s", "10s", "15s", "SCP2s"]
+TBST_FREQS = ["1750 Hz", "2100 Hz", "1000 Hz", "1450 Hz"]
+TOT_LIST = ["Off"] + ["%i min" % i for i in range(1, 31)]
+APO_LIST = ["Off", "30 min", "1 h", "2 h"]
+BCL_LIST = ["Off", "Repeater", "Busy"]
+TAIL_ELIM = ["Off", "120 deg", "180 deg"]
+TXPOWER_MODES = ["60W (VHF) / 45W (UHF)", "25W / 25W"]
+
 POWER_LEVELS = [chirp_common.PowerLevel("High", watts=25),
-                chirp_common.PowerLevel("Mid", watts=10),
+                chirp_common.PowerLevel("Middle", watts=10),
                 chirp_common.PowerLevel("Low", watts=5)]
 DUPLEXES = {0: "", 2: "-", 3: "+"}
 NAME_CHARS = chirp_common.CHARSET_ASCII
@@ -125,15 +171,7 @@ def _read_block(radio, addr):
     return data
 
 
-def _handshake(radio):
-    # The radio does not answer any other read until block 0x0040 has
-    # been read first (the OEM software does the same before both
-    # download and upload). Its contents are all zeroes in every capture.
-    _read_block(radio, 0x0040)
-
-
 def do_download(radio):
-    _handshake(radio)
     data = b"\x00" * READ_START
     status = chirp_common.Status()
     status.msg = "Cloning from radio"
@@ -146,7 +184,6 @@ def do_download(radio):
 
 
 def do_upload(radio):
-    _handshake(radio)
     status = chirp_common.Status()
     status.msg = "Cloning to radio"
     status.max = MEMSIZE
@@ -235,28 +272,71 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
     def process_mmap(self):
         self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
 
-    @classmethod
-    def match_model(cls, filedata, filename):
-        return (len(filedata) >= MEMSIZE and
-                filedata[0x10:0x16] == b"QX-589")
-
     def get_settings(self):
-        basic = RadioSettingGroup("basic", "Basic Settings")
+        _set = self._memobj.settings
+        basic = RadioSettingGroup("basic", "Function Setup")
+        dealer = RadioSettingGroup("dealer", "Dealer Settings")
+
+        def add_list(group, name, label, options):
+            raw = int(getattr(_set, name))
+            if not 0 <= raw < len(options):
+                LOG.warning("Unknown value %i for %s", raw, name)
+                raw = 0
+            rs = MemSetting("settings." + name, label,
+                            RadioSettingValueList(options, current_index=raw))
+            group.append(rs)
+            return rs
+
+        def add_bool(group, name, label):
+            rs = MemSetting("settings." + name, label,
+                            RadioSettingValueBoolean(getattr(_set, name)))
+            group.append(rs)
+            return rs
+
+        add_list(basic, "display_mode", "Display Mode", DISPLAY_MODES)
+        add_list(basic, "lock", "Lock (Channel display mode)",
+                 ["No Lock", "Lock"])
+        add_list(basic, "vfo_mr", "VFO/MR", ["VFO", "MR"])
+        add_list(basic, "mr_channel", "MR Channel",
+                 [str(i) for i in range(1, NUM_CHANNELS + 1)])
+        add_list(basic, "squelch", "Squelch Level",
+                 [str(i) for i in range(0, 21)])
+        add_list(basic, "volume", "Volume",
+                 [str(i) for i in range(0, 26)])
+        add_list(basic, "scan_dwell", "Scan Dwell Time", SCAN_DWELL)
+        add_list(basic, "backlight", "Backlight", ["Low", "High"])
+        add_list(basic, "tbst", "TBST", TBST_FREQS)
+        add_list(basic, "tot", "Time Out Timer", TOT_LIST)
+        add_list(basic, "apo", "Auto Power Off", APO_LIST)
+        add_list(basic, "beep", "Voice Prompt", ["Beep Off", "Beep On"])
+        add_list(basic, "sql_key", "SQL Key Function",
+                 ["Squelch Off Momentary", "Squelch Off"])
+        add_bool(basic, "sq_tail", "Eliminate Squelch Tail")
+        add_list(basic, "bcl", "Busy Channel Lock-out", BCL_LIST)
+        add_list(basic, "tail_elim", "Tail Eliminator", TAIL_ELIM)
+
         for i, name in ((1, "poweron1"), (2, "poweron2")):
             val = str(getattr(self._memobj, name)).rstrip(" \x00")
-            rs = RadioSetting(name, "Starting display line %i" % i,
-                              RadioSettingValueString(0, 16, val,
-                                                      autopad=False,
-                                                      charset=NAME_CHARS))
-            basic.append(rs)
-        return RadioSettings(basic)
+            basic.append(MemSetting(
+                name, "Starting display line %i" % i,
+                RadioSettingValueString(0, 16, val, charset=NAME_CHARS)))
+
+        warning = ("These are dealer settings. The inhibit options lock "
+                   "functions on the radio, and the TX power mode depends "
+                   "on the radio version and its internal setup.")
+        for name, label in (
+                ("inhibit_chan", "Inhibit To Setup Channel Data"),
+                ("inhibit_bg", "Inhibit To Setup Background Operations"),
+                ("inhibit_init", "Inhibit To Initialize")):
+            add_bool(dealer, name, label).set_warning(warning,
+                                                      safe_value=False)
+        add_list(dealer, "txpower_mode", "Choose TX Power",
+                 TXPOWER_MODES).set_warning(warning)
+
+        return RadioSettings(basic, dealer)
 
     def set_settings(self, settings):
-        for group in settings:
-            for element in group:
-                if element.get_name() in ("poweron1", "poweron2"):
-                    setattr(self._memobj, element.get_name(),
-                            str(element.value).ljust(16)[:16])
+        settings.apply_to(self._memobj)
 
     def get_raw_memory(self, number):
         return (repr(self._memobj.flags[number - 1]) +
