@@ -15,6 +15,9 @@
 #
 # AnyTone AT-5189 (QX-589) 4 m mobile.
 #
+# Developed with the help of an AI assistant (Claude). Everything was
+# tested on the radio by the author.
+#
 # The clone protocol is the same as the AnyTone 778UV family, so the
 # serial helpers from anytone778uv are reused. The memory layout is
 # different (32-byte channel records at 0x2000, 8-character names,
@@ -32,9 +35,9 @@ import struct
 
 from chirp import bitwise, chirp_common, directory, errors, memmap
 from chirp.drivers import anytone778uv as at778
-from chirp.settings import (RadioSetting, RadioSettingGroup,
-                            RadioSettings, RadioSettingValueBoolean,
-                            RadioSettingValueList, RadioSettingValueString)
+from chirp.settings import (MemSetting, RadioSettingGroup, RadioSettings,
+                            RadioSettingValueBoolean, RadioSettingValueList,
+                            RadioSettingValueString)
 
 LOG = logging.getLogger(__name__)
 
@@ -269,29 +272,26 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
     def process_mmap(self):
         self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
 
-    @classmethod
-    def match_model(cls, filedata, filename):
-        return (len(filedata) >= MEMSIZE and
-                filedata[0x10:0x16] == b"QX-589")
-
     def get_settings(self):
         _set = self._memobj.settings
         basic = RadioSettingGroup("basic", "Function Setup")
         dealer = RadioSettingGroup("dealer", "Dealer Settings")
 
-        def add_list(group, name, label, options, offset=0):
-            raw = int(getattr(_set, name)) - offset
+        def add_list(group, name, label, options):
+            raw = int(getattr(_set, name))
             if not 0 <= raw < len(options):
-                LOG.warning("Unknown value %i for %s", raw + offset, name)
+                LOG.warning("Unknown value %i for %s", raw, name)
                 raw = 0
-            group.append(RadioSetting(
-                name, label, RadioSettingValueList(options,
-                                                   current_index=raw)))
+            rs = MemSetting("settings." + name, label,
+                            RadioSettingValueList(options, current_index=raw))
+            group.append(rs)
+            return rs
 
         def add_bool(group, name, label):
-            group.append(RadioSetting(
-                name, label, RadioSettingValueBoolean(
-                    bool(getattr(_set, name)))))
+            rs = MemSetting("settings." + name, label,
+                            RadioSettingValueBoolean(getattr(_set, name)))
+            group.append(rs)
+            return rs
 
         add_list(basic, "display_mode", "Display Mode", DISPLAY_MODES)
         add_list(basic, "lock", "Lock (Channel display mode)",
@@ -317,40 +317,26 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
 
         for i, name in ((1, "poweron1"), (2, "poweron2")):
             val = str(getattr(self._memobj, name)).rstrip(" \x00")
-            rs = RadioSetting(name, "Starting display line %i" % i,
-                              RadioSettingValueString(0, 16, val,
-                                                      autopad=False,
-                                                      charset=NAME_CHARS))
-            basic.append(rs)
+            basic.append(MemSetting(
+                name, "Starting display line %i" % i,
+                RadioSettingValueString(0, 16, val, charset=NAME_CHARS)))
 
-        warn = RadioSettingValueString(
-            0, 100, "Change these only if you know what you are doing",
-            autopad=False)
-        warn.set_mutable(False)
-        dealer.append(RadioSetting("dealer_warning", "Warning", warn))
-        add_bool(dealer, "inhibit_chan", "Inhibit To Setup Channel Data")
-        add_bool(dealer, "inhibit_bg",
-                 "Inhibit To Setup Background Operations")
-        add_bool(dealer, "inhibit_init", "Inhibit To Initialize")
+        warning = ("These are dealer settings. The inhibit options lock "
+                   "functions on the radio, and the TX power mode depends "
+                   "on the radio version and its internal setup.")
+        for name, label in (
+                ("inhibit_chan", "Inhibit To Setup Channel Data"),
+                ("inhibit_bg", "Inhibit To Setup Background Operations"),
+                ("inhibit_init", "Inhibit To Initialize")):
+            add_bool(dealer, name, label).set_warning(warning,
+                                                      safe_value=False)
         add_list(dealer, "txpower_mode", "Choose TX Power",
-                 TXPOWER_MODES)
+                 TXPOWER_MODES).set_warning(warning)
 
         return RadioSettings(basic, dealer)
 
     def set_settings(self, settings):
-        _set = self._memobj.settings
-        for group in settings:
-            for element in group:
-                name = element.get_name()
-                if name == "dealer_warning" or not element.changed():
-                    continue
-                if name in ("poweron1", "poweron2"):
-                    setattr(self._memobj, name,
-                            str(element.value).ljust(16)[:16])
-                elif isinstance(element.value, RadioSettingValueBoolean):
-                    setattr(_set, name, int(bool(element.value)))
-                else:
-                    setattr(_set, name, int(element.value))
+        settings.apply_to(self._memobj)
 
     def get_raw_memory(self, number):
         return (repr(self._memobj.flags[number - 1]) +
