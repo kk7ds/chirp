@@ -89,6 +89,12 @@ class TMD750Radio(thd74.THD75Radio):
     BAUD_RATE = 115200
     FORMATS = [directory.register_format('Kenwood MCP-D750', '*.d750')]
     TUNE_STEPS = D750_TUNE_STEPS
+    # Unlike the TH-D74/75, the D750 has no LSB/USB/CW. The radio's mode
+    # field is a compact table: 0=FM, 1=DV, 2=AM, 3=NFM, 4=DR.
+    MODES = ['FM', 'DV', 'AM', 'NFM',
+             'DV',  # Actually DR in the radio
+             ]
+    MODE_DR = 4
     MCP_FILE_EXTENSION = '.d750'
     MCP_FILE_HEADER = D750_FILE_HEADER
     MCP_FILE_HEADER_SIZE = len(D750_FILE_HEADER)
@@ -216,6 +222,7 @@ class TMD750Radio(thd74.THD75Radio):
     def get_features(self):
         rf = super().get_features()
         rf.valid_bands = [(108000000, 524000000)]
+        rf.valid_modes = ['FM', 'DV', 'AM', 'NFM']
         return rf
 
     def _get_used_flag(self, mem):
