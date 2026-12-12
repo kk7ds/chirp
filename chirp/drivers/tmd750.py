@@ -20,6 +20,7 @@ from chirp import chirp_common
 from chirp import directory
 from chirp import errors
 from chirp import memmap
+from chirp import settings
 from chirp.drivers import thd74
 
 LOG = logging.getLogger(__name__)
@@ -38,6 +39,40 @@ D750_FILE_HEADER = (
     (b'\xFF' * (5 * 16)) +
     b'K21' + (b'\xFF' * 13) +
     (b'\xFF' * (7 * 16)))
+
+# The D750 does not keep the TH-D75 menu settings at 0x1000; the RX items
+# live in the configuration block at 0x50500 and the squelch items in the
+# block at 0x51400.
+D750_MEM_FORMAT = """
+#seekto 0x50500;
+struct {
+  u8 beat_shift;
+  u8 unknown_50501;
+  u8 unknown_50502;
+  u8 unknown_50503;
+  u8 unknown_50504;
+  u8 unknown_50505;
+  u8 unknown_50506:7,
+     wx_alert:1;
+} rx_config;
+
+#seekto 0x51403;
+struct {
+  u8 unknown_51403:7,
+     smeter_a:1;
+  u8 unknown_51404:7,
+     smeter_b:1;
+  u8 hangup_time;
+  u8 unknown_51406;
+  u8 mute_hangup_time;
+  u8 unknown_51408[15];
+  u8 monitor_type;
+} rx_squelch;
+"""
+
+HANGUP_TIMES = ['Off', '125', '250', '500']
+MUTE_HANGUP_TIMES = ['Off', '125', '250', '500', '750', '1000']
+MONITOR_TYPES = ['SQL Off', 'CTCSS/DCS Off']
 
 
 def _pack_address(address):
@@ -101,6 +136,7 @@ class TMD750Radio(thd74.THD75Radio):
     MCP_FILE_DATA_SIZE = None
     MCP_FILE_SIGNATURES = ((0, b'MCP-D750'),     # MCP
                            (0, b'TM-D750\xFF'))  # Direct export
+    MEM_FORMAT = thd74.MEM_FORMAT + D750_MEM_FORMAT
 
     _memsize = IMAGE_SIZE
 
@@ -224,6 +260,37 @@ class TMD750Radio(thd74.THD75Radio):
         rf.valid_bands = [(108000000, 524000000)]
         rf.valid_modes = ['FM', 'DV', 'AM', 'NFM']
         return rf
+
+    def _get_rx_settings(self):
+        _rx = self._memobj.rx_config
+        _sq = self._memobj.rx_squelch
+        group = settings.RadioSettingGroup('rx', 'RX')
+        group.append(self._list_setting(
+            'rx_config.beat_shift', 'Beat Shift',
+            thd74.BEAT_SHIFTS, _rx.beat_shift))
+
+        group.append(self._list_setting(
+            'rx_squelch.mute_hangup_time', 'Mute Hangup Time [ms]',
+            MUTE_HANGUP_TIMES, _sq.mute_hangup_time))
+        group.append(self._list_setting(
+            'rx_squelch.monitor_type', 'MONITOR Type',
+            MONITOR_TYPES, _sq.monitor_type))
+        group.append(self._bool_setting(
+            'rx_config.wx_alert', 'WX Alert', _rx.wx_alert))
+
+        squelch = settings.RadioSettingSubGroup('smeter_squelch',
+                                                'S-Meter Squelch')
+        squelch.append(self._bool_setting(
+            'rx_squelch.smeter_a', 'A Band', _sq.smeter_a))
+        squelch.append(self._bool_setting(
+            'rx_squelch.smeter_b', 'B Band', _sq.smeter_b))
+        squelch.append(self._list_setting(
+            'rx_squelch.hangup_time', 'Hangup Time [ms]',
+            HANGUP_TIMES, _sq.hangup_time))
+
+        group.append(squelch)
+
+        return group
 
     def _get_used_flag(self, mem):
         if mem.empty:

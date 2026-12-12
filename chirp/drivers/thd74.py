@@ -100,6 +100,23 @@ struct {
 } names[1200];
 """
 
+# Radio-wide menu settings. The OEM software calls the parent group
+# "Menu (TX/RX)"; RX is its first page.
+D74_MEM_FORMAT = """
+#seekto 0x1000;
+struct {
+  u8 beat_shift;
+  u8 unknown_1001;
+  u8 usb_output;
+  u8 unknown_1003;
+  u8 unknown_1004;
+  u8 mw_sw_antenna;
+  u8 unknown_1006;
+  u8 unknown_1007:7,
+     wx_alert:1;
+} rx_settings;
+"""
+
 
 def decode_call(call):
     return ''.join(str(c) for c in call if ord(str(c)) > 0)
@@ -118,6 +135,12 @@ MODES = ['FM', 'DV', 'AM', 'LSB', 'USB', 'CW', 'NFM',
          ]
 DSQL_MODES = ['', 'Code', 'Callsign']
 FINE_STEPS = [20, 100, 500, 1000]
+
+# RX menu settings, as presented by the "Menu (TX/RX) -> RX" page of the
+# OEM software
+BEAT_SHIFTS = ['Type%i' % (i + 1) for i in range(8)]
+USB_OUTPUTS = ['AF', 'IF', 'Detect']
+MW_SW_ANTENNAS = ['ANT Connector', 'Bar Antenna']
 
 
 class KenwoodGroup(chirp_common.NamedBank):
@@ -186,6 +209,8 @@ class THD74Radio(chirp_common.CloneModeRadio,
     MCP_FILE_SIGNATURES = ((0, b'MCP-D74'),)
 
     _memsize = 0x7A300
+
+    MEM_FORMAT = MEM_FORMAT + D74_MEM_FORMAT
 
     def read_block(self, block, count=256):
         self.pipe.log('Reading block %i' % block)
@@ -339,7 +364,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
             raise errors.RadioNoResponse()
 
     def process_mmap(self):
-        self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
+        self._memobj = bitwise.parse(self.MEM_FORMAT, self._mmap)
 
     def sync_in(self):
         self._detect_baud()
@@ -433,6 +458,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
         rf.has_dtcs_polarity = False
         rf.has_bank = True
         rf.has_bank_names = True
+        rf.has_settings = True
         rf.can_odd_split = True
         rf.requires_call_lists = False
         rf.memory_bounds = (0, 999)
@@ -620,6 +646,44 @@ class THD74Radio(chirp_common.CloneModeRadio,
     def get_raw_memory(self, number):
         return (repr(self._get_raw_memory(number)) +
                 repr(self._memobj.flags[number]))
+
+    @staticmethod
+    def _list_setting(path, label, options, index):
+        """Build a list setting from a memory value"""
+        return settings.MemSetting(
+            path, label,
+            settings.RadioSettingValueList(options,
+                                           current_index=int(index)))
+
+    @staticmethod
+    def _bool_setting(path, label, value):
+        return settings.MemSetting(
+            path, label,
+            settings.RadioSettingValueBoolean(int(value) != 0))
+
+    def get_settings(self):
+        txrx = settings.RadioSettingGroup('txrx', 'TX/RX')
+        txrx.append(self._get_rx_settings())
+        return settings.RadioSettings(txrx)
+
+    def _get_rx_settings(self):
+        _rx = self._memobj.rx_settings
+        group = settings.RadioSettingGroup('rx', 'RX')
+        group.append(self._list_setting(
+            'rx_settings.beat_shift', 'Beat Shift',
+            BEAT_SHIFTS, _rx.beat_shift))
+        group.append(self._list_setting(
+            'rx_settings.usb_output', 'USB Output Select',
+            USB_OUTPUTS, _rx.usb_output))
+        group.append(self._list_setting(
+            'rx_settings.mw_sw_antenna', 'MW/SW Antenna',
+            MW_SW_ANTENNAS, _rx.mw_sw_antenna))
+        group.append(self._bool_setting(
+            'rx_settings.wx_alert', 'WX Alert', _rx.wx_alert))
+        return group
+
+    def set_settings(self, new_settings):
+        new_settings.apply_to(self._memobj)
 
     def get_bank_model(self):
         return KenwoodTHD74Bankmodel(self)
