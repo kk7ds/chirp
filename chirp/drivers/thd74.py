@@ -99,10 +99,14 @@ struct {
   char name[16];
 } names[1200];
 
-// Radio-wide menu settings, in the order the OEM "Menu (TX/RX)" pages show
-// them. The TH-D74 and TH-D75 share this layout; the TM-D750's block drops
-// the MW/SW antenna item, so that radio needs its own definition.
-struct menu_settings {
+"""
+
+# The menu block of the TH-D74/TH-D75. RX and TX are the first two pages of
+# the OEM "Menu (TX/RX)" group; the menus are laid out in page order.
+D74_MEM_FORMAT = """
+#seekto 0x1000;
+struct {
+  // RX page
   u8 beat_shift;
   u8 tx_inhibit;
   u8 usb_output;
@@ -112,14 +116,50 @@ struct menu_settings {
   u8 mic_sensitivity;
   u8 unknown_1007:7,
      wx_alert:1;
-};
-"""
+  // RX Filter page
+  u8 ssb_high_cut;
+  u8 cw_width;
+  u8 am_high_cut;
+} menu_1000;
 
-# The menu block of the TH-D74/TH-D75. RX and TX are the first two pages of
-# the OEM "Menu (TX/RX)" group.
-D74_MEM_FORMAT = """
-#seekto 0x1000;
-struct menu_settings menu;
+#seekto 0x100C;
+struct {
+  // Scan page
+  u8 resume_analog;
+  u8 resume_digital;
+  u8 time_restart;
+  u8 carrier_restart;
+  u8 unknown_1010;
+  u8 unknown_1011;
+  u8 scan_auto_backlight;
+  u8 auto_weather_scan;
+} menu_100C;
+
+#seekto 0x1018;
+struct {
+  // Repeater page
+  u8 auto_offset;
+  u8 call_key;
+  u8 tx_hold_1750;
+  // VOX page
+  u8 vox_enabled;
+  u8 vox_gain;
+  u8 vox_delay;
+  u8 tx_on_busy;
+} menu_1018;
+
+#seekto 0x1024;
+struct {
+  // CW page
+  u8 cw_pitch;
+  u8 unknown_1025;
+  u8 cw_reverse;
+  // Others page
+  u8 qso_log;
+  u8 unknown_1028:6,
+     led_fm_radio:1,
+     led_receive:1;
+} menu_1024;
 """
 
 
@@ -149,6 +189,18 @@ MW_SW_ANTENNAS = ['ANT Connector', 'Bar Antenna']
 TOT_TIMES = ['0.5', '1.0', '1.5', '2.0', '2.5', '3.0', '3.5', '4.0', '4.5',
              '5.0', '10.0']
 MIC_SENSITIVITIES = ['High', 'Medium', 'Low']
+SSB_HIGH_CUTS = ['2.2', '2.4', '2.6', '2.8', '3.0']
+CW_WIDTHS = ['0.3', '0.5', '1.0', '1.5', '2.0']
+AM_HIGH_CUTS = ['3.0', '4.5', '6.0', '7.5']
+RESUME_MODES = ['Time Operate', 'Carrier Operate', 'Seek']
+RESTART_TIMES = [str(i) for i in range(1, 11)]
+# The TH-D74/TH-D75 store Auto Weather Scan in 15 minute units
+AUTO_WEATHER_MAP = [('Off', 0), ('15', 1), ('30', 2), ('60', 4)]
+CALL_KEYS = ['CALL', '1,750 [Hz]']
+VOX_GAINS = [str(i) for i in range(10)]
+VOX_DELAYS = ['250', '500', '750', '1000', '1500', '2000', '3000']
+CW_PITCHES = ['400', '500', '600', '700', '800', '900', '1000']
+CW_REVERSE = ['Normal', 'Reverse']
 
 
 class KenwoodGroup(chirp_common.NamedBank):
@@ -664,6 +716,15 @@ class THD74Radio(chirp_common.CloneModeRadio,
                                            current_index=int(index)))
 
     @staticmethod
+    def _offset_setting(path, label, options, value):
+        """Build a list setting stored as the 1-based index of the value"""
+        return settings.MemSetting(
+            path, label,
+            settings.RadioSettingValueMap(
+                [(opt, i + 1) for i, opt in enumerate(options)],
+                mem_val=int(value)))
+
+    @staticmethod
     def _bool_setting(path, label, value):
         return settings.MemSetting(
             path, label,
@@ -671,36 +732,131 @@ class THD74Radio(chirp_common.CloneModeRadio,
 
     def get_settings(self):
         txrx = settings.RadioSettingGroup('txrx', 'TX/RX')
-        txrx.append(self._get_rx_settings())
-        txrx.append(self._get_tx_settings())
+        for getter in (self._get_rx_settings,
+                       self._get_tx_settings,
+                       self._get_rx_filter_settings,
+                       self._get_scan_settings,
+                       self._get_repeater_settings,
+                       self._get_vox_settings,
+                       self._get_cw_settings,
+                       self._get_others_settings):
+            group = getter()
+            if group is not None:
+                txrx.append(group)
         return settings.RadioSettings(txrx)
 
     def _get_rx_settings(self):
-        _menu = self._memobj.menu
+        _menu = self._memobj.menu_1000
         group = settings.RadioSettingGroup('rx', 'RX')
         group.append(self._list_setting(
-            'menu.beat_shift', 'Beat Shift',
+            'menu_1000.beat_shift', 'Beat Shift',
             BEAT_SHIFTS, _menu.beat_shift))
         group.append(self._list_setting(
-            'menu.usb_output', 'USB Output Select',
+            'menu_1000.usb_output', 'USB Output Select',
             USB_OUTPUTS, _menu.usb_output))
         group.append(self._list_setting(
-            'menu.mw_sw_antenna', 'MW/SW Antenna',
+            'menu_1000.mw_sw_antenna', 'MW/SW Antenna',
             MW_SW_ANTENNAS, _menu.mw_sw_antenna))
         group.append(self._bool_setting(
-            'menu.wx_alert', 'WX Alert', _menu.wx_alert))
+            'menu_1000.wx_alert', 'WX Alert', _menu.wx_alert))
         return group
 
     def _get_tx_settings(self):
-        _menu = self._memobj.menu
+        _menu = self._memobj.menu_1000
         group = settings.RadioSettingGroup('tx', 'TX')
         group.append(self._bool_setting(
-            'menu.tx_inhibit', 'Transmit Inhibit', _menu.tx_inhibit))
+            'menu_1000.tx_inhibit', 'Transmit Inhibit', _menu.tx_inhibit))
         group.append(self._list_setting(
-            'menu.tot', 'Time-out Timer [min]', TOT_TIMES, _menu.tot))
+            'menu_1000.tot', 'Time-out Timer [min]', TOT_TIMES, _menu.tot))
         group.append(self._list_setting(
-            'menu.mic_sensitivity', 'Microphone Sensitivity',
+            'menu_1000.mic_sensitivity', 'Microphone Sensitivity',
             MIC_SENSITIVITIES, _menu.mic_sensitivity))
+        return group
+
+    def _get_rx_filter_settings(self):
+        _filt = self._memobj.menu_1000
+        group = settings.RadioSettingGroup('rx_filter', 'RX Filter')
+        group.append(self._list_setting(
+            'menu_1000.ssb_high_cut', 'SSB High Cut [kHz]',
+            SSB_HIGH_CUTS, _filt.ssb_high_cut))
+        group.append(self._list_setting(
+            'menu_1000.cw_width', 'CW Width [kHz]',
+            CW_WIDTHS, _filt.cw_width))
+        group.append(self._list_setting(
+            'menu_1000.am_high_cut', 'AM High Cut [kHz]',
+            AM_HIGH_CUTS, _filt.am_high_cut))
+        return group
+
+    def _get_scan_settings(self):
+        _scan = self._memobj.menu_100C
+        group = settings.RadioSettingGroup('scan', 'Scan')
+        group.append(self._list_setting(
+            'menu_100C.resume_analog', 'Resume (Analog)',
+            RESUME_MODES, _scan.resume_analog))
+        group.append(self._list_setting(
+            'menu_100C.resume_digital', 'Resume (Digital)',
+            RESUME_MODES, _scan.resume_digital))
+        group.append(self._offset_setting(
+            'menu_100C.time_restart', 'Time Restart [s]',
+            RESTART_TIMES, _scan.time_restart))
+        group.append(self._offset_setting(
+            'menu_100C.carrier_restart', 'Carrier Restart [s]',
+            RESTART_TIMES, _scan.carrier_restart))
+        group.append(self._bool_setting(
+            'menu_100C.scan_auto_backlight', 'Scan Auto Backlight',
+            _scan.scan_auto_backlight))
+        group.append(settings.MemSetting(
+            'menu_100C.auto_weather_scan', 'Auto Weather Scan [min]',
+            settings.RadioSettingValueMap(
+                AUTO_WEATHER_MAP, mem_val=int(_scan.auto_weather_scan))))
+        return group
+
+    def _get_repeater_settings(self):
+        _rep = self._memobj.menu_1018
+        group = settings.RadioSettingGroup('repeater', 'Repeater')
+        group.append(self._bool_setting(
+            'menu_1018.auto_offset', 'Auto Offset', _rep.auto_offset))
+        group.append(self._list_setting(
+            'menu_1018.call_key', 'CALL Key', CALL_KEYS, _rep.call_key))
+        group.append(self._bool_setting(
+            'menu_1018.tx_hold_1750', '1,750 [Hz] TX Hold',
+            _rep.tx_hold_1750))
+        return group
+
+    def _get_vox_settings(self):
+        _vox = self._memobj.menu_1018
+        group = settings.RadioSettingGroup('vox', 'VOX')
+        group.append(self._bool_setting(
+            'menu_1018.vox_enabled', 'VOX', _vox.vox_enabled))
+        group.append(self._list_setting(
+            'menu_1018.vox_gain', 'Gain', VOX_GAINS, _vox.vox_gain))
+        group.append(self._list_setting(
+            'menu_1018.vox_delay', 'Delay [ms]', VOX_DELAYS, _vox.vox_delay))
+        group.append(self._bool_setting(
+            'menu_1018.tx_on_busy', 'TX on Busy', _vox.tx_on_busy))
+        return group
+
+    def _get_cw_settings(self):
+        _cw = self._memobj.menu_1024
+        group = settings.RadioSettingGroup('cw', 'CW')
+        group.append(self._list_setting(
+            'menu_1024.cw_pitch', 'Pitch Frequency [Hz]',
+            CW_PITCHES, _cw.cw_pitch))
+        group.append(self._list_setting(
+            'menu_1024.cw_reverse', 'Reverse', CW_REVERSE, _cw.cw_reverse))
+        return group
+
+    def _get_others_settings(self):
+        _oth = self._memobj.menu_1024
+        group = settings.RadioSettingGroup('others', 'Others')
+        group.append(self._bool_setting(
+            'menu_1024.qso_log', 'QSO Log', _oth.qso_log))
+        led = settings.RadioSettingSubGroup('led', 'LED Control')
+        led.append(self._bool_setting(
+            'menu_1024.led_receive', 'Receive', _oth.led_receive))
+        led.append(self._bool_setting(
+            'menu_1024.led_fm_radio', 'FM Radio', _oth.led_fm_radio))
+        group.append(led)
         return group
 
     def set_settings(self, new_settings):

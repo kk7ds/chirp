@@ -45,8 +45,23 @@ D750_FILE_HEADER = (
 # one byte earlier and the shared menu_settings struct cannot be reused.
 # The squelch/TX items live in the configuration block at 0x51400.
 D750_MEM_FORMAT = """
+#seekto 0x4F001;
+struct {
+  // Repeater page
+  u8 repeater_mode;
+  u8 unknown_4F002;
+  u8 repeater_tx_hold;
+  u8 repeater_id_tx;
+} menu_4F000;
+
+#seekto 0x4F05A;
+struct {
+  char repeater_id[12];
+} menu_4F05A;
+
 #seekto 0x50500;
 struct {
+  // RX page
   u8 beat_shift;
   u8 tx_inhibit;
   u8 unknown_50502;
@@ -55,7 +70,35 @@ struct {
   u8 mic_sensitivity;
   u8 unknown_50506:7,
      wx_alert:1;
-} menu;
+  // RX Filter page
+  u8 am_high_cut;
+  // Scan page
+  u8 resume_analog;
+  u8 resume_digital;
+  u8 time_restart;
+  u8 carrier_restart;
+  u8 unknown_5050C;
+  u8 scan_auto_backlight;
+  u8 auto_weather_scan;
+} menu_50500;
+
+#seekto 0x50513;
+struct {
+  // Repeater page
+  u8 auto_offset;
+  u8 tx_hold_1750;
+  // VOX page
+  u8 vox;
+  u8 vox_gain;
+  u8 vox_delay;
+  u8 tx_on_busy;
+} menu_50513;
+
+#seekto 0x5051C;
+struct {
+  // Others page
+  u8 qso_log;
+} menu_5051C;
 
 #seekto 0x51403;
 struct {
@@ -70,11 +113,23 @@ struct {
   u8 tx_notification;
   u8 monitor_type;
 } txrx_settings;
+
+#seekto 0x5141A;
+struct {
+  // Scan page
+  u8 visual_scan;
+} menu_5141A;
 """
 
 HANGUP_TIMES = ['Off', '125', '250', '500']
 MUTE_HANGUP_TIMES = ['Off', '125', '250', '500', '750', '1000']
 MONITOR_TYPES = ['SQL Off', 'CTCSS/DCS Off']
+AUTO_WEATHER_SCANS = ['Off', '15', '30', '60']
+VISUAL_SCANS = ['Mode1: 23 ch', 'Mode2: 37 ch', 'Mode3: 57 ch',
+                'Mode4: 115 ch']
+REPEATER_MODES = ['Cross Band', 'Locked TX:A Band', 'Locked TX:B Band']
+REPEATER_ID_TX = ['Off', 'On(Morse)', 'On(Voice)']
+VOX_MODES = ['Off', 'On(AF)', 'On(Data)']
 
 
 def _pack_address(address):
@@ -264,11 +319,11 @@ class TMD750Radio(thd74.THD75Radio):
         return rf
 
     def _get_rx_settings(self):
-        _menu = self._memobj.menu
+        _menu = self._memobj.menu_50500
         _txrx = self._memobj.txrx_settings
         group = settings.RadioSettingGroup('rx', 'RX')
         group.append(self._list_setting(
-            'menu.beat_shift', 'Beat Shift',
+            'menu_50500.beat_shift', 'Beat Shift',
             thd74.BEAT_SHIFTS, _menu.beat_shift))
 
         group.append(self._list_setting(
@@ -278,7 +333,7 @@ class TMD750Radio(thd74.THD75Radio):
             'txrx_settings.monitor_type', 'MONITOR Type',
             MONITOR_TYPES, _txrx.monitor_type))
         group.append(self._bool_setting(
-            'menu.wx_alert', 'WX Alert', _menu.wx_alert))
+            'menu_50500.wx_alert', 'WX Alert', _menu.wx_alert))
 
         squelch = settings.RadioSettingSubGroup('smeter_squelch',
                                                 'S-Meter Squelch')
@@ -295,10 +350,105 @@ class TMD750Radio(thd74.THD75Radio):
         return group
 
     def _get_tx_settings(self):
-        group = super()._get_tx_settings()
+        _menu = self._memobj.menu_50500
+        group = settings.RadioSettingGroup('tx', 'TX')
+        group.append(self._bool_setting(
+            'menu_50500.tx_inhibit', 'Transmit Inhibit',
+            _menu.tx_inhibit))
+        group.append(self._list_setting(
+            'menu_50500.tot', 'Time-out Timer [min]',
+            thd74.TOT_TIMES, _menu.tot))
+        group.append(self._list_setting(
+            'menu_50500.mic_sensitivity', 'Microphone Sensitivity',
+            thd74.MIC_SENSITIVITIES, _menu.mic_sensitivity))
         group.append(self._bool_setting(
             'txrx_settings.tx_notification', 'TX Notification',
             self._memobj.txrx_settings.tx_notification))
+        return group
+
+    def _get_rx_filter_settings(self):
+        _filt = self._memobj.menu_50500
+        group = settings.RadioSettingGroup('rx_filter', 'RX Filter')
+        group.append(self._list_setting(
+            'menu_50500.am_high_cut', 'AM High Cut [kHz]',
+            thd74.AM_HIGH_CUTS, _filt.am_high_cut))
+        return group
+
+    def _get_scan_settings(self):
+        _scan = self._memobj.menu_50500
+        group = settings.RadioSettingGroup('scan', 'Scan')
+        group.append(self._list_setting(
+            'menu_50500.resume_analog', 'Resume (Analog)',
+            thd74.RESUME_MODES, _scan.resume_analog))
+        group.append(self._list_setting(
+            'menu_50500.resume_digital', 'Resume (Digital)',
+            thd74.RESUME_MODES, _scan.resume_digital))
+        group.append(self._offset_setting(
+            'menu_50500.time_restart', 'Time Restart [s]',
+            thd74.RESTART_TIMES, _scan.time_restart))
+        group.append(self._offset_setting(
+            'menu_50500.carrier_restart', 'Carrier Restart [s]',
+            thd74.RESTART_TIMES, _scan.carrier_restart))
+        group.append(self._bool_setting(
+            'menu_50500.scan_auto_backlight', 'Scan Auto Backlight',
+            _scan.scan_auto_backlight))
+        group.append(self._list_setting(
+            'menu_5141A.visual_scan', 'Visual Scan',
+            VISUAL_SCANS, self._memobj.menu_5141A.visual_scan))
+        group.append(self._list_setting(
+            'menu_50500.auto_weather_scan', 'Auto Weather Scan [min]',
+            AUTO_WEATHER_SCANS, _scan.auto_weather_scan))
+        return group
+
+    def _get_repeater_settings(self):
+        _rep = self._memobj.menu_4F000
+        _extra = self._memobj.menu_50513
+        group = settings.RadioSettingGroup('repeater', 'Repeater')
+        group.append(self._bool_setting(
+            'menu_50513.auto_offset', 'Auto Offset', _extra.auto_offset))
+        group.append(self._bool_setting(
+            'menu_50513.tx_hold_1750', '1,750 [Hz] TX Hold',
+            _extra.tx_hold_1750))
+        group.append(self._list_setting(
+            'menu_4F000.repeater_mode', 'Repeater Mode',
+            REPEATER_MODES, _rep.repeater_mode))
+        group.append(self._bool_setting(
+            'menu_4F000.repeater_tx_hold', 'Repeater TX Hold',
+            _rep.repeater_tx_hold))
+        group.append(settings.MemSetting(
+            'menu_4F05A.repeater_id', 'Repeater ID',
+            settings.RadioSettingValueString(
+                0, 12,
+                str(self._memobj.menu_4F05A.repeater_id).split('\x00')[0],
+                autopad=True, mem_pad_char='\x00')))
+        group.append(self._list_setting(
+            'menu_4F000.repeater_id_tx', 'Repeater ID TX',
+            REPEATER_ID_TX, _rep.repeater_id_tx))
+        return group
+
+    def _get_vox_settings(self):
+        _extra = self._memobj.menu_50513
+        group = settings.RadioSettingGroup('vox', 'VOX')
+        group.append(self._list_setting(
+            'menu_50513.vox', 'VOX', VOX_MODES, _extra.vox))
+        group.append(self._list_setting(
+            'menu_50513.vox_gain', 'Gain',
+            thd74.VOX_GAINS, _extra.vox_gain))
+        group.append(self._list_setting(
+            'menu_50513.vox_delay', 'Delay [ms]',
+            thd74.VOX_DELAYS, _extra.vox_delay))
+        group.append(self._bool_setting(
+            'menu_50513.tx_on_busy', 'TX on Busy', _extra.tx_on_busy))
+        return group
+
+    def _get_cw_settings(self):
+        # The TM-D750 has no CW mode
+        return None
+
+    def _get_others_settings(self):
+        group = settings.RadioSettingGroup('others', 'Others')
+        group.append(self._bool_setting(
+            'menu_5051C.qso_log', 'QSO Log', self._memobj.menu_5051C.qso_log))
         return group
 
     def _get_used_flag(self, mem):
