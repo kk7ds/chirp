@@ -878,8 +878,11 @@ class THD74Radio(chirp_common.CloneModeRadio,
         _mem = self._get_raw_memory(number)
         _flg = self._memobj.flags[number]
 
+        is_empty = _flg.used == 0xFF
         mode_index = int(_mem.mode)
-        if mode_index >= len(self.MODES):
+        if is_empty:
+            mode_index = 0
+        elif mode_index >= len(self.MODES):
             LOG.warning('%s: invalid mode %i in memory %s',
                         self.MODEL, mode_index, number)
             mode_index = 0
@@ -891,8 +894,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
         mem.number = number
         if extd_number:
             mem.extd_number = extd_number
-
-        if _flg.used == 0xFF:
+        if is_empty:
             mem.empty = True
             return mem
 
