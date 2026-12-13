@@ -13,13 +13,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import hashlib
 import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
-from chirp import directory
-from chirp.drivers import ic2820, icf, id31
+from chirp import directory, memmap
+from chirp.drivers import ic2820, icf, id31, id5100
 from tests.unit import base
 
 
@@ -95,6 +97,49 @@ class TestFileICF(unittest.TestCase):
                               'CD': '9674E1C86BA17D36DB9D3D8A144F1081',
                               'recordsize': 32}, icfdata)
 
+    def test_write_read_icf_bytes_model(self):
+        payload = bytes(range(64))
+        for radio_cls, expected_hdr in (
+                (id5100.ID5100Radio, '34840001'),
+                (id5100.ID4100Radio, '38660001'),
+        ):
+            radio = radio_cls(None)
+            radio._mmap = memmap.MemoryMapBytes(payload)
+            radio._icf_data = {
+                'Comment': 'test-comment',
+                'MapRev': 3,
+                'EtcData': 0x000005,
+                'recordsize': 32,
+            }
+            fn = os.path.join(self.tempdir, '%s.icf' % radio_cls.__name__)
+            icf.write_file(radio, fn)
+
+            self.assertTrue(icf.is_icf_file(fn))
+            with open(fn, 'rb') as f:
+                raw = f.read()
+            self.assertIn(b'\r\n', raw)
+            lines = raw.decode('ascii').splitlines()
+            self.assertEqual(expected_hdr, lines[0])
+            self.assertEqual('#Comment=test-comment', lines[1])
+            self.assertEqual('#MapRev=3', lines[2])
+            self.assertEqual('#EtcData=000005', lines[3])
+
+            icfdata, mmap = icf.read_file(fn)
+            self.assertEqual(payload, mmap.get_packed())
+            self.assertEqual(radio.get_model(), icfdata['model'])
+            self.assertEqual('test-comment', icfdata['Comment'])
+            self.assertEqual(3, icfdata['MapRev'])
+            self.assertEqual(5, icfdata['EtcData'])
+            self.assertEqual(32, icfdata['recordsize'])
+
+            expected_bin = (
+                icf._encode_model_for_icf(radio._model)
+                + bytes.fromhex(lines[4])
+                + bytes.fromhex(lines[5])
+            )
+            expected_cd = hashlib.md5(expected_bin).hexdigest().upper()
+            self.assertEqual(expected_cd, icfdata['CD'])
+
 
 class TestID31ImageToICF(base.RadioTest):
     VENDOR_MODEL = 'Icom_ID-31A'
@@ -140,6 +185,76 @@ class TestIC2820ImageToICF(base.RadioTest):
                                   ic2820.IC2820Radio)
 
     def setUp(self):
+        super().setUp()
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+
+
+class TestID5100ImageToICF(base.RadioTest):
+    VENDOR_MODEL = 'Icom_ID-5100'
+
+    def test_read_img_write_icf(self):
+        fn = os.path.join(self.tempdir.name, 'test.icf')
+        self.radio.save(fn)
+
+        icfdata, mmap = icf.read_file(fn)
+        self.assertEqual({'MapRev': 3,
+                          'EtcData': 0x400001,
+                          'Comment': '',
+                          'model': self.radio.get_model(),
+                          'CD': 'E858121DEBD6C4F9F1D6FEA194EE920A',
+                          'recordsize': 32}, icfdata)
+        self.assertEqual(self.radio._mmap.get_packed(),
+                         mmap.get_packed())
+
+        reloaded = directory.get_radio_by_image(fn)
+        self.assertIsInstance(reloaded, id5100.ID5100Radio)
+        self.assertEqual(self.radio.get_mmap().get_packed(),
+                         reloaded.get_mmap().get_packed())
+
+    def setUp(self):
+        patcher = mock.patch.dict(
+            id5100.ID4100Radio._icf_data,
+            {'MapRev': 1, 'EtcData': 0x400001},
+            clear=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        super().setUp()
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+
+
+class TestID4100ImageToICF(base.RadioTest):
+    VENDOR_MODEL = 'Icom_ID-4100'
+
+    def test_read_img_write_icf(self):
+        fn = os.path.join(self.tempdir.name, 'test.icf')
+        self.radio.save(fn)
+
+        icfdata, mmap = icf.read_file(fn)
+        self.assertEqual({'MapRev': 1,
+                          'EtcData': 0x400001,
+                          'Comment': '',
+                          'model': self.radio.get_model(),
+                          'CD': '750FC9DD651491A743B3332F80633399',
+                          'recordsize': 32}, icfdata)
+        self.assertEqual(self.radio._mmap.get_packed(),
+                         mmap.get_packed())
+
+        reloaded = directory.get_radio_by_image(fn)
+        self.assertIsInstance(reloaded, id5100.ID4100Radio)
+        self.assertEqual(self.radio.get_mmap().get_packed(),
+                         reloaded.get_mmap().get_packed())
+
+    def setUp(self):
+        patcher = mock.patch.dict(
+            id5100.ID4100Radio._icf_data,
+            {'MapRev': 1, 'EtcData': 0x400001},
+            clear=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         super().setUp()
         self.tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tempdir.cleanup)
