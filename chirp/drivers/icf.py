@@ -660,10 +660,10 @@ def write_file(radio, filename):
     f = open(filename, 'w', newline='\r\n')
 
     model = radio._model
-    mdata = '%02x%02x%02x%02x' % (ord(model[0]),
-                                  ord(model[1]),
-                                  ord(model[2]),
-                                  ord(model[3]))
+    mdata = '%02x%02x%02x%02x' % (util.byte_to_int(model[0]),
+                                  util.byte_to_int(model[1]),
+                                  util.byte_to_int(model[2]),
+                                  util.byte_to_int(model[3]))
     data = radio._mmap.get_packed()
 
     f.write('%s\n' % mdata)
