@@ -236,8 +236,83 @@ struct {
   u8 unknown_51806;
   // Date & Time page
   u8 ntp_auto_correction;
-  char ntp_server_address[51];
+  // The final byte is the APRS Automatic Channel Setting flag.
+  char ntp_server_address[50];
 } bluetooth_display;
+"""
+
+# APRS memory offsets below are relative to the radio image, not the .d750
+# file. The OEM file has a 0x100-byte header before the image data.
+D750_APRS_MEM_FORMAT = """
+#seekto 0x50700;
+struct {
+  char callsign[7];
+  u8 unknown_50707[2];
+  u8 unknown_lock:5,
+     lock_aprs_key:1,
+     lock_ptt:1,
+     lock_frequency:1;
+  u8 data_band;
+  u8 data_speed;
+  u8 dcd_sense;
+  u8 tx_delay;
+  u8 unknown_5070E[3];
+  u8 pc_output;
+  u8 unknown_50712;
+  u8 voice_alert;
+  u8 voice_alert_frequency;
+  u8 unknown_50715[2];
+  u8 position_comment;
+  u8 unknown_50718[7];
+  u8 status_row;
+  char status_text_1[6];
+} d750_aprs_basic;
+
+#seekto 0x50861;
+struct {
+  u8 qsy_information_in_status;
+  u8 qsy_tone_narrow;
+  u8 qsy_shift_offset;
+  u8 qsy_limit_distance;
+} d750_aprs_qsy;
+
+#seekto 0x50868;
+struct {
+  u8 icon_name;
+} d750_aprs_icon;
+
+#seekto 0x50875;
+struct {
+  u8 path_type;
+} d750_aprs_path;
+
+#seekto 0x5086E;
+struct {
+  u8 low_speed;
+  u8 high_speed;
+  u8 slow_rate;
+  u8 fast_rate;
+  u8 turn_angle;
+  u8 turn_slope;
+  u8 turn_time;
+} d750_aprs_smartbeaconing;
+
+#seekto 0x50D00;
+struct {
+  char message_group_code[59];
+} d750_aprs_message;
+
+// The editable bulletin group code is a 35-character field followed by a NUL
+// terminator. The rest of this block is internal data and must be preserved.
+#seekto 0x50D3B;
+struct {
+  char bulletin_group_code[35];
+} d750_aprs_bulletin;
+
+#seekto 0x5183A;
+struct {
+  u8 automatic_channel_setting;
+} d750_aprs_channel;
 """
 
 HANGUP_TIMES = ['Off', '125', '250', '500']
@@ -426,7 +501,8 @@ class TMD750Radio(thd74.THD75Radio):
     MCP_FILE_DATA_SIZE = None
     MCP_FILE_SIGNATURES = ((0, b'MCP-D750'),     # MCP
                            (0, b'TM-D750\xFF'))  # Direct export
-    MEM_FORMAT = thd74.MEM_FORMAT + D750_MEM_FORMAT
+    MEM_FORMAT = (thd74.MEM_FORMAT + D750_MEM_FORMAT +
+                  D750_APRS_MEM_FORMAT)
 
     MEMORY_CHANNEL_STRUCT = 'config'
     GROUP_LINKS_STRUCT = 'config'
@@ -875,7 +951,7 @@ class TMD750Radio(thd74.THD75Radio):
             'bluetooth_display.ntp_server_address',
             'NTP Server Address',
             settings.RadioSettingValueString(
-                0, 51,
+                0, 50,
                 str(_bt.ntp_server_address).split('\x00')[0],
                 autopad=True, mem_pad_char='\x00')))
         group.append(ntp)
@@ -965,6 +1041,127 @@ class TMD750Radio(thd74.THD75Radio):
         group.append(self._list_setting(
             'config.auto_power_off', 'Auto Power Off [min]',
             D750_AUTO_POWER_OFFS, self._memobj.config.auto_power_off))
+        return group
+
+    def _get_aprs_settings(self):
+        """Return only APRS settings with isolated OEM byte evidence."""
+        aprs = self._memobj
+        group = settings.RadioSettingGroup('aprs', 'APRS')
+        basic = settings.RadioSettingGroup('aprs_basic', 'Basic Settings')
+
+        basic.append(settings.MemSetting(
+            'd750_aprs_basic.callsign', 'My Callsign',
+            settings.RadioSettingValueString(
+                0, 7,
+                str(aprs.d750_aprs_basic.callsign).split('\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        basic.append(settings.MemSetting(
+            'd750_aprs_icon.icon_name', 'Icon Name',
+            settings.RadioSettingValueMap(
+                thd74.APRS_ICON_MAP,
+                mem_val=int(aprs.d750_aprs_icon.icon_name))))
+        basic.append(self._list_setting(
+            'd750_aprs_basic.position_comment', 'Position Comment',
+            chirp_common.APRS_POSITION_COMMENT,
+            aprs.d750_aprs_basic.position_comment))
+        basic.append(settings.MemSetting(
+            'd750_aprs_path.path_type', 'Packet Path Type',
+            settings.RadioSettingValueMap(
+                thd74.APRS_PATH_TYPES,
+                mem_val=int(aprs.d750_aprs_path.path_type))))
+        basic.append(settings.MemSetting(
+            'd750_aprs_basic.status_text_1', 'Status Text 1',
+            settings.RadioSettingValueString(
+                0, 6,
+                str(aprs.d750_aprs_basic.status_text_1).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        basic.append(self._list_setting(
+            'd750_aprs_basic.data_band', 'Data Band',
+            thd74.APRS_DATA_BANDS,
+            aprs.d750_aprs_basic.data_band))
+        basic.append(self._list_setting(
+            'd750_aprs_basic.data_speed', 'Data Speed',
+            thd74.APRS_DATA_SPEEDS,
+            aprs.d750_aprs_basic.data_speed))
+        basic.append(self._list_setting(
+            'd750_aprs_basic.dcd_sense', 'DCD Sense',
+            thd74.APRS_DCD_SENSES, aprs.d750_aprs_basic.dcd_sense))
+        basic.append(settings.MemSetting(
+            'd750_aprs_basic.tx_delay', 'Transmit Delay [ms]',
+            settings.RadioSettingValueMap(
+                thd74.APRS_TX_DELAYS,
+                mem_val=int(aprs.d750_aprs_basic.tx_delay))))
+        locks = settings.RadioSettingSubGroup('aprs_lock', 'APRS Lock')
+        locks.append(self._bool_setting(
+            'd750_aprs_basic.lock_frequency', 'Frequency',
+            aprs.d750_aprs_basic.lock_frequency))
+        locks.append(self._bool_setting(
+            'd750_aprs_basic.lock_ptt', 'PTT',
+            aprs.d750_aprs_basic.lock_ptt))
+        locks.append(self._bool_setting(
+            'd750_aprs_basic.lock_aprs_key', 'APRS Key',
+            aprs.d750_aprs_basic.lock_aprs_key))
+        basic.append(locks)
+        basic.append(self._bool_setting(
+            'd750_aprs_channel.automatic_channel_setting',
+            'Automatic Channel Setting',
+            aprs.d750_aprs_channel.automatic_channel_setting))
+        group.append(basic)
+
+        qsy = settings.RadioSettingGroup('aprs_qsy', 'QSY Information')
+        for field, label in (
+                ('qsy_information_in_status', 'QSY Information in Status'),
+                ('qsy_tone_narrow', 'Tone/Narrow'),
+                ('qsy_shift_offset', 'Shift/Offset')):
+            qsy.append(self._bool_setting(
+                'd750_aprs_qsy.%s' % field, label,
+                getattr(aprs.d750_aprs_qsy, field)))
+        qsy.append(settings.MemSetting(
+            'd750_aprs_qsy.qsy_limit_distance', 'QSY Limit Distance [mile]',
+            settings.RadioSettingValueMap(
+                thd74.APRS_QSY_DISTANCES,
+                mem_val=int(aprs.d750_aprs_qsy.qsy_limit_distance))))
+        group.append(qsy)
+
+        group.append(self._smartbeaconing_settings(
+            aprs.d750_aprs_smartbeaconing,
+            'd750_aprs_smartbeaconing',
+            'Turn Slope [10 degree/speed]', 'Turn Time [seconds]'))
+
+        others = settings.RadioSettingGroup('aprs_others', 'Others')
+        others.append(settings.MemSetting(
+            'd750_aprs_basic.pc_output', 'PC Output',
+            settings.RadioSettingValueMap(
+                thd74.APRS_PC_OUTPUTS,
+                mem_val=int(aprs.d750_aprs_basic.pc_output))))
+        others.append(settings.MemSetting(
+            'd750_aprs_basic.voice_alert', 'Voice Alert',
+            settings.RadioSettingValueMap(
+                thd74.APRS_VOICE_ALERT_MODES,
+                mem_val=int(aprs.d750_aprs_basic.voice_alert))))
+        others.append(settings.MemSetting(
+            'd750_aprs_basic.voice_alert_frequency',
+            'Voice Alert Frequency',
+            settings.RadioSettingValueMap(
+                thd74.APRS_VOICE_ALERT_FREQUENCIES,
+                mem_val=int(aprs.d750_aprs_basic.voice_alert_frequency))))
+        others.append(settings.MemSetting(
+            'd750_aprs_message.message_group_code', 'Message Group Code',
+            settings.RadioSettingValueString(
+                0, 59,
+                str(aprs.d750_aprs_message.message_group_code).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        others.append(settings.MemSetting(
+            'd750_aprs_bulletin.bulletin_group_code',
+            'Bulletin Group Code',
+            settings.RadioSettingValueString(
+                0, 35,
+                str(aprs.d750_aprs_bulletin.bulletin_group_code).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        group.append(others)
         return group
 
     def _get_used_flag(self, mem):
