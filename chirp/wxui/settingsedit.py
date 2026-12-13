@@ -118,6 +118,16 @@ class ChirpSettingsEdit(common.ChirpEditor):
             self._group_control.ExpandNode(parent)
             parent = self._group_control.GetPageParent(parent)
 
+    def _expand_first_level(self):
+        """Expand top-level groups that have children
+
+        Deeper groups stay collapsed until the user expands them.
+        """
+        for i in range(self._group_control.GetPageCount()):
+            if (self._group_control.GetPageParent(i) == wx.NOT_FOUND and
+                    self._first_child_page(i) is not None):
+                self._group_control.ExpandNode(i)
+
     def _key(self, event):
         if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
             self._group_control.GetCurrentPage().SetFocus()
@@ -179,6 +189,7 @@ class ChirpSettingsEdit(common.ChirpEditor):
     def _load_settings(self):
         for group in self._settings:
             self._add_group(group)
+        self._expand_first_level()
         self.Layout()
 
     def _add_group(self, group, parent=None):
