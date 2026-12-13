@@ -132,6 +132,60 @@ class ChirpSettingsEdit(common.ChirpEditor):
     def cb_paste(self, data):
         pass
 
+    def cb_find(self, text):
+        if self._settings is None:
+            # Settings are still being loaded from the radio
+            return False
+        text = text.lower()
+        props = list(self._find_properties())
+        if not props:
+            return False
+
+        # Start at the row after the current selection so that repeated
+        # finds advance and manual navigation is honored, wrapping around
+        # at the end.
+        start = 0
+        current = self._current_find_position()
+        if current is not None:
+            for i, (page_index, page, prop) in enumerate(props):
+                if (page_index, prop.GetName()) == current:
+                    start = i + 1
+                    break
+
+        for page_index, page, prop in props[start:] + props[:start]:
+            if text not in page.property_search_text(prop).lower():
+                continue
+            self._group_control.SetSelection(page_index)
+            # Expand any categories around the property so it is visible
+            parent = prop.GetParent()
+            while parent:
+                if parent.IsCategory():
+                    page.propgrid.Expand(parent)
+                parent = parent.GetParent()
+            page.propgrid.SelectProperty(prop)
+            page.propgrid.EnsureVisible(prop)
+            page.propgrid.SetFocus()
+            return True
+        return False
+
+    def _find_properties(self):
+        """Yield ``(page_index, page, prop)`` for all setting rows"""
+        for page_index in range(self._group_control.GetPageCount()):
+            page = self._group_control.GetPage(page_index)
+            for prop in page.propgrid.Properties:
+                yield page_index, page, prop
+
+    def _current_find_position(self):
+        """Return ``(page_index, prop_name)`` of the selected row, if any"""
+        page_index = self._group_control.GetSelection()
+        if not 0 <= page_index < self._group_control.GetPageCount():
+            return None
+        page = self._group_control.GetPage(page_index)
+        prop = page.propgrid.SelectedProperty
+        if prop is None:
+            return None
+        return page_index, prop.GetName()
+
     def _apply_settings(self):
         try:
             for i in range(self._group_control.GetPageCount()):

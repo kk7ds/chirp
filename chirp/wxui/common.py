@@ -566,6 +566,35 @@ class ChirpSettingGrid(wx.Panel):
             return _('locked')
         return None
 
+    def _property_label(self, prop):
+        """Return the user-visible label for a property row."""
+        label = prop.GetLabel()
+        if label:
+            return label
+        # Properties belonging to a multi-value setting (RadioSetting
+        # with more than one value) have their visible label cleared
+        # in _add_items() since the shared name is shown once on the
+        # category row above them instead. Reconstruct something
+        # useful to say by falling back to the setting's name and,
+        # if there's more than one sibling value, the position within
+        # the group, e.g. 'Squelch Level 2' rather than just repeating
+        # the bare setting name for every row.
+        setting = self.get_setting_by_name(prop.GetName())
+        base = setting and setting.get_shortname() or prop.GetName()
+        if setting and len(setting.keys()) > 1:
+            index = int(prop.GetName().rsplit(INDEX_CHAR, 1)[-1])
+            return '%s %d' % (base, index + 1)
+        return base
+
+    def property_search_text(self, prop):
+        """Return the text used to find a property
+
+        This is what the user sees for a row: its label plus the value it
+        currently holds.
+        """
+        return '%s %s' % (self._property_label(prop),
+                          prop.GetValueAsString())
+
     def _property_speech(self, prop):
         """Build the accessible name for a property row.
 
@@ -584,22 +613,7 @@ class ChirpSettingGrid(wx.Panel):
             return _('Group: %s') % prop.GetLabel()
 
         setting = self.get_setting_by_name(prop.GetName())
-        label = prop.GetLabel()
-        if not label:
-            # Properties belonging to a multi-value setting (RadioSetting
-            # with more than one value) have their visible label cleared
-            # in _add_items() since the shared name is shown once on the
-            # category row above them instead. Reconstruct something
-            # useful to say by falling back to the setting's name and,
-            # if there's more than one sibling value, the position within
-            # the group, e.g. 'Squelch Level 2' rather than just repeating
-            # the bare setting name for every row.
-            base = setting and setting.get_shortname() or prop.GetName()
-            if setting and len(setting.keys()) > 1:
-                index = int(prop.GetName().rsplit(INDEX_CHAR, 1)[-1])
-                label = '%s %d' % (base, index + 1)
-            else:
-                label = base
+        label = self._property_label(prop)
         if self._pending_value and self._pending_value[0] == prop.GetName():
             value = self._pending_value[1]
         else:
