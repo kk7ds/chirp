@@ -40,16 +40,83 @@ class ChirpSettingsEdit(common.ChirpEditor):
         sizer.Add(self._group_control, 1, wx.EXPAND)
         self._group_control.GetTreeCtrl().Bind(wx.EVT_KEY_DOWN,
                                                self._key)
+        self._group_control.Bind(wx.EVT_TREEBOOK_PAGE_CHANGING,
+                                 self._page_changing)
         self._group_control.Bind(wx.EVT_TREEBOOK_PAGE_CHANGED,
                                  self._click)
 
         self._initialized = False
         self._restore_selection = None
 
+    def _page_changing(self, event):
+        """Keep a child selected when its parent is clicked
+
+        If one of a parent group's children is already selected, then
+        selecting the parent (which has no settings of its own) should
+        not move away from that child.
+        """
+        page = event.GetSelection()
+        old = event.GetOldSelection()
+        if (0 <= page < self._group_control.GetPageCount() and
+                not self._page_has_settings(page) and
+                self._is_descendant(old, page)):
+            LOG.debug('Keeping child page %s selected instead of parent %s',
+                      old, page)
+            event.Veto()
+            return
+        event.Skip()
+
     def _click(self, event):
         # This has to eat this event in order to avoid unfocusing the
         # treeview while clicking to start keyboard nav.
-        pass
+        self._jump_to_content(event.GetSelection())
+
+    def _page_has_settings(self, page):
+        return self._group_control.GetPage(page).has_settings
+
+    def _is_descendant(self, page, ancestor):
+        """Return True if page is somewhere below ancestor in the tree"""
+        if not 0 <= page < self._group_control.GetPageCount():
+            return False
+        while page >= 0:
+            page = self._group_control.GetPageParent(page)
+            if page == ancestor:
+                return True
+        return False
+
+    def _jump_to_content(self, page):
+        """Show content when a parent page has none of its own
+
+        Some groups only exist to hold other groups, so their page has no
+        settings to show. When one of those is selected, jump to the
+        first child page with settings instead of displaying a blank
+        page.
+        """
+        if not 0 <= page < self._group_control.GetPageCount():
+            return
+        target = page
+        while not self._page_has_settings(target):
+            target = self._first_child_page(target)
+            if target is None:
+                return
+        if target == page:
+            return
+        self._expand_to(target)
+        self._group_control.ChangeSelection(target)
+
+    def _first_child_page(self, page):
+        """Return the index of the first child page of page, if any"""
+        for i in range(page + 1, self._group_control.GetPageCount()):
+            if self._group_control.GetPageParent(i) == page:
+                return i
+        return None
+
+    def _expand_to(self, page):
+        """Expand the tree so that page is visible"""
+        parent = self._group_control.GetPageParent(page)
+        while parent != wx.NOT_FOUND:
+            self._group_control.ExpandNode(parent)
+            parent = self._group_control.GetPageParent(parent)
 
     def _key(self, event):
         if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
@@ -74,6 +141,11 @@ class ChirpSettingsEdit(common.ChirpEditor):
             if self._restore_selection is not None:
                 self._group_control.SetSelection(self._restore_selection)
                 self._restore_selection = None
+
+            # An initial (or restored) selection may land on a group that
+            # has no settings of its own, so make sure we show a page
+            # with something on it.
+            self._jump_to_content(self._group_control.GetSelection())
 
             # Belt and suspenders: explicitly (re)focus the selector
             # too, once more via a real timer tick rather than a second
