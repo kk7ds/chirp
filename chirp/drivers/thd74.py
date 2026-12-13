@@ -247,6 +247,110 @@ struct {
 } display_settings;
 """
 
+# The APRS Position Comment is part of the D74/D75 memory image. The D750 has
+# a separate APRS block and defines its own layout in tmd750.py.
+D74_APRS_MEM_FORMAT = """
+#seekto 0x1200;
+struct {
+  char callsign[7];
+} aprs_callsign;
+
+#seekto 0x120A;
+struct {
+  u8 unknown_lock:5,
+     lock_aprs_key:1,
+     lock_ptt:1,
+     lock_frequency:1;
+} aprs_lock;
+
+#seekto 0x120B;
+struct {
+  u8 data_band;
+  u8 data_speed;
+  u8 dcd_sense;
+  u8 unknown_120E;
+  u8 tx_delay;
+} aprs_basic;
+
+#seekto 0x1216;
+struct {
+  u8 pc_output;
+} aprs_pc_output;
+
+#seekto 0x121A;
+struct {
+  u8 voice_alert;
+  u8 voice_alert_frequency;
+} aprs_voice_alert;
+
+#seekto 0x1222;
+struct {
+  u8 position_comment;
+} aprs;
+
+#seekto 0x1368;
+struct {
+  u8 icon_name;
+} aprs_icon;
+
+#seekto 0x1375;
+struct {
+  u8 path_type;
+} aprs_path;
+
+#seekto 0x136E;
+struct {
+  u8 low_speed;
+  u8 high_speed;
+  u8 slow_rate;
+  u8 fast_rate;
+  u8 turn_angle;
+  u8 turn_slope;
+  u8 turn_time;
+} aprs_smartbeaconing;
+
+#seekto 0x1361;
+struct {
+  u8 qsy_information_in_status;
+  u8 qsy_tone_narrow;
+  u8 qsy_shift_offset;
+  u8 qsy_limit_distance;
+} aprs_qsy;
+
+#seekto 0x1800;
+struct {
+  char message_group_code[59];
+} aprs_message;
+
+// The editable bulletin group code is a 35-character field followed by a NUL
+// terminator. The rest of this block is internal data and must be preserved;
+// the D75 requires 0x1872 to stay b'000'.
+#seekto 0x183B;
+struct {
+  char bulletin_group_code[35];
+} aprs_bulletin;
+"""
+
+APRS_ICON_MAP = []
+for _index, _name in enumerate(chirp_common.APRS_SYMBOLS):
+    _symbol = chr(ord('!') + _index)
+    _label = _name
+    if chirp_common.APRS_SYMBOLS.count(_name) > 1:
+        _label = '%s (%s)' % (_name, _symbol)
+    APRS_ICON_MAP.append((_label, ord(_symbol)))
+
+APRS_PATH_TYPES = [('New-N', 0), ('Others1', 3)]
+APRS_DATA_BANDS = ['A-Band', 'B-Band']
+APRS_DATA_SPEEDS = ['1200bps', '9600bps']
+APRS_DCD_SENSES = ['Busy', 'Detect Data']
+APRS_TX_DELAYS = [('200 ms', 2), ('300 ms', 3)]
+APRS_PC_OUTPUTS = [('Off', 0), ('Raw Packets', 1)]
+APRS_VOICE_ALERT_MODES = [('Off', 0), ('On', 1)]
+APRS_QSY_DISTANCES = [('Off', 0), ('10 miles', 1), ('20 miles', 2)]
+APRS_VOICE_ALERT_FREQUENCIES = [
+    ('%.1f Hz' % tone, index)
+    for index, tone in enumerate(chirp_common.TONES)]
+
 
 def decode_call(call):
     return ''.join(str(c) for c in call if ord(str(c)) > 0)
@@ -490,7 +594,7 @@ class THD74Radio(chirp_common.CloneModeRadio,
 
     _memsize = 0x7A300
 
-    MEM_FORMAT = MEM_FORMAT + D74_MEM_FORMAT
+    MEM_FORMAT = MEM_FORMAT + D74_MEM_FORMAT + D74_APRS_MEM_FORMAT
 
     MEMORY_CHANNEL_STRUCT = 'memory_channel'
     GROUP_LINKS_STRUCT = 'group_links'
@@ -966,6 +1070,30 @@ class THD74Radio(chirp_common.CloneModeRadio,
             path, label,
             settings.RadioSettingValueBoolean(int(value) != 0))
 
+    @staticmethod
+    def _integer_setting(path, label, value):
+        # SmartBeaconing values are stored directly as unsigned bytes. Their
+        # full valid UI ranges have not been established, so retain every
+        # byte value rather than coercing unknown values.
+        return settings.MemSetting(
+            path, label,
+            settings.RadioSettingValueInteger(0, 255, int(value)))
+
+    def _smartbeaconing_settings(self, mem, prefix, slope_label,
+                                 time_label):
+        group = settings.RadioSettingGroup(prefix, 'SmartBeaconing')
+        for field, label in (
+                ('low_speed', 'Low Speed [mi/h]'),
+                ('high_speed', 'High Speed [mi/h]'),
+                ('slow_rate', 'Slow Rate [minutes]'),
+                ('fast_rate', 'Fast Rate [seconds]'),
+                ('turn_angle', 'Turn Angle [degree]'),
+                ('turn_slope', slope_label),
+                ('turn_time', time_label)):
+            group.append(self._integer_setting(
+                '%s.%s' % (prefix, field), label, getattr(mem, field)))
+        return group
+
     def get_settings(self):
         txrx = settings.RadioSettingGroup('txrx', 'TX/RX')
         for getter in (self._get_rx_settings,
@@ -990,8 +1118,116 @@ class THD74Radio(chirp_common.CloneModeRadio,
                 configuration.append(group)
 
         if configuration.values():
-            return settings.RadioSettings(txrx, memchannel, configuration)
-        return settings.RadioSettings(txrx, memchannel)
+            result = settings.RadioSettings(txrx, memchannel, configuration)
+        else:
+            result = settings.RadioSettings(txrx, memchannel)
+
+        result.append(self._get_aprs_settings())
+        return result
+
+    def _get_aprs_settings(self):
+        """Return APRS settings confirmed for the D74/D75 memory layout."""
+        group = settings.RadioSettingGroup('aprs', 'APRS')
+        basic = settings.RadioSettingGroup('aprs_basic', 'Basic Settings')
+        basic.append(settings.MemSetting(
+            'aprs_callsign.callsign', 'My Callsign',
+            settings.RadioSettingValueString(
+                0, 7,
+                str(self._memobj.aprs_callsign.callsign).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        basic.append(settings.MemSetting(
+            'aprs_icon.icon_name', 'Icon Name',
+            settings.RadioSettingValueMap(
+                APRS_ICON_MAP, mem_val=int(self._memobj.aprs_icon.icon_name))))
+        basic.append(self._list_setting(
+            'aprs.position_comment', 'Position Comment',
+            chirp_common.APRS_POSITION_COMMENT,
+            self._memobj.aprs.position_comment))
+        basic.append(settings.MemSetting(
+            'aprs_path.path_type', 'Packet Path Type',
+            settings.RadioSettingValueMap(
+                APRS_PATH_TYPES,
+                mem_val=int(self._memobj.aprs_path.path_type))))
+        basic.append(self._list_setting(
+            'aprs_basic.data_band', 'Data Band', APRS_DATA_BANDS,
+            self._memobj.aprs_basic.data_band))
+        basic.append(self._list_setting(
+            'aprs_basic.data_speed', 'Data Speed', APRS_DATA_SPEEDS,
+            self._memobj.aprs_basic.data_speed))
+        basic.append(self._list_setting(
+            'aprs_basic.dcd_sense', 'DCD Sense', APRS_DCD_SENSES,
+            self._memobj.aprs_basic.dcd_sense))
+        basic.append(settings.MemSetting(
+            'aprs_basic.tx_delay', 'Transmit Delay [ms]',
+            settings.RadioSettingValueMap(
+                APRS_TX_DELAYS,
+                mem_val=int(self._memobj.aprs_basic.tx_delay))))
+        locks = settings.RadioSettingSubGroup('aprs_lock', 'APRS Lock')
+        locks.append(self._bool_setting(
+            'aprs_lock.lock_frequency', 'Frequency',
+            self._memobj.aprs_lock.lock_frequency))
+        locks.append(self._bool_setting(
+            'aprs_lock.lock_ptt', 'PTT', self._memobj.aprs_lock.lock_ptt))
+        locks.append(self._bool_setting(
+            'aprs_lock.lock_aprs_key', 'APRS Key',
+            self._memobj.aprs_lock.lock_aprs_key))
+        basic.append(locks)
+        group.append(basic)
+
+        qsy = settings.RadioSettingGroup('aprs_qsy', 'QSY Information')
+        for field, label in (
+                ('qsy_information_in_status', 'QSY Information in Status'),
+                ('qsy_tone_narrow', 'Tone/Narrow'),
+                ('qsy_shift_offset', 'Shift/Offset')):
+            qsy.append(self._bool_setting(
+                'aprs_qsy.%s' % field, label,
+                getattr(self._memobj.aprs_qsy, field)))
+        qsy.append(settings.MemSetting(
+            'aprs_qsy.qsy_limit_distance', 'QSY Limit Distance [mile]',
+            settings.RadioSettingValueMap(
+                APRS_QSY_DISTANCES,
+                mem_val=int(self._memobj.aprs_qsy.qsy_limit_distance))))
+        group.append(qsy)
+
+        group.append(self._smartbeaconing_settings(
+            self._memobj.aprs_smartbeaconing, 'aprs_smartbeaconing',
+            'Tune Slope [10 degree/speed]', 'Tune Time [seconds]'))
+
+        others = settings.RadioSettingGroup('aprs_others', 'Others')
+        others.append(settings.MemSetting(
+            'aprs_pc_output.pc_output', 'PC Output',
+            settings.RadioSettingValueMap(
+                APRS_PC_OUTPUTS,
+                mem_val=int(self._memobj.aprs_pc_output.pc_output))))
+        others.append(settings.MemSetting(
+            'aprs_voice_alert.voice_alert', 'Voice Alert',
+            settings.RadioSettingValueMap(
+                APRS_VOICE_ALERT_MODES,
+                mem_val=int(self._memobj.aprs_voice_alert.voice_alert))))
+        voice_alert = self._memobj.aprs_voice_alert
+        others.append(settings.MemSetting(
+            'aprs_voice_alert.voice_alert_frequency',
+            'Voice Alert Frequency',
+            settings.RadioSettingValueMap(
+                APRS_VOICE_ALERT_FREQUENCIES,
+                mem_val=int(voice_alert.voice_alert_frequency))))
+        others.append(settings.MemSetting(
+            'aprs_message.message_group_code', 'Message Group Code',
+            settings.RadioSettingValueString(
+                0, 59,
+                str(self._memobj.aprs_message.message_group_code).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        others.append(settings.MemSetting(
+            'aprs_bulletin.bulletin_group_code', 'Bulletin Group Code',
+            settings.RadioSettingValueString(
+                0, 35,
+                str(self._memobj.aprs_bulletin.bulletin_group_code).split(
+                    '\x00')[0].rstrip(),
+                autopad=True, mem_pad_char='\x00')))
+        group.append(others)
+        return group
 
     def _get_rx_settings(self):
         _menu = self._memobj.menu_1000
