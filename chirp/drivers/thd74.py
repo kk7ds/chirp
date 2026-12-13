@@ -160,6 +160,18 @@ struct {
      led_fm_radio:1,
      led_receive:1;
 } menu_1024;
+
+#seekto 0x1030;
+struct {
+  // Memory Channel page
+  u8 recall_method;
+} memory_channel;
+
+#seekto 0x10A0;
+struct {
+  // Memory Channel page
+  u8 group_link[14];
+} group_links;
 """
 
 
@@ -201,6 +213,7 @@ VOX_GAINS = [str(i) for i in range(10)]
 VOX_DELAYS = ['250', '500', '750', '1000', '1500', '2000', '3000']
 CW_PITCHES = ['400', '500', '600', '700', '800', '900', '1000']
 CW_REVERSE = ['Normal', 'Reverse']
+RECALL_METHODS = ['All Bands', 'Current Band']
 
 
 class KenwoodGroup(chirp_common.NamedBank):
@@ -743,7 +756,10 @@ class THD74Radio(chirp_common.CloneModeRadio,
             group = getter()
             if group is not None:
                 txrx.append(group)
-        return settings.RadioSettings(txrx)
+
+        memchannel = self._get_memory_channel_settings()
+
+        return settings.RadioSettings(txrx, memchannel)
 
     def _get_rx_settings(self):
         _menu = self._memobj.menu_1000
@@ -857,6 +873,30 @@ class THD74Radio(chirp_common.CloneModeRadio,
         led.append(self._bool_setting(
             'menu_1024.led_fm_radio', 'FM Radio', _oth.led_fm_radio))
         group.append(led)
+        return group
+
+    def _get_memory_channel_settings(self):
+        _mc = self._memobj.memory_channel
+        _links = self._memobj.group_links
+        group = settings.RadioSettingGroup('memory_channel',
+                                           'Memory Channel')
+        group.append(self._list_setting(
+            'memory_channel.recall_method', 'Recall Method',
+            RECALL_METHODS, _mc.recall_method))
+
+        # Group links name the group they select, so they have to be
+        # built from the current group names in memory
+        links = [('Not Linked', 0xFF)]
+        for i in range(30):
+            name = str(self._memobj.names[GROUP_NAME_OFFSET + i].name)
+            links.append((name.split('\x00')[0].rstrip() or
+                          'Group %i' % (i + 1), i))
+        for i in range(len(_links.group_link)):
+            group.append(settings.MemSetting(
+                'group_links.group_link[%i]' % i,
+                'Group Link %i' % i,
+                settings.RadioSettingValueMap(
+                    links, mem_val=int(_links.group_link[i]))))
         return group
 
     def set_settings(self, new_settings):

@@ -98,7 +98,15 @@ struct {
 struct {
   // Others page
   u8 qso_log;
-} menu_5051C;
+  // Memory Channel page
+  u8 recall_method;
+} memory_channel;
+
+#seekto 0x50551;
+struct {
+  // Memory Channel page
+  u8 group_link[14];
+} group_links;
 
 #seekto 0x51403;
 struct {
@@ -448,7 +456,8 @@ class TMD750Radio(thd74.THD75Radio):
     def _get_others_settings(self):
         group = settings.RadioSettingGroup('others', 'Others')
         group.append(self._bool_setting(
-            'menu_5051C.qso_log', 'QSO Log', self._memobj.menu_5051C.qso_log))
+            'memory_channel.qso_log', 'QSO Log',
+            self._memobj.memory_channel.qso_log))
         return group
 
     def _get_used_flag(self, mem):
