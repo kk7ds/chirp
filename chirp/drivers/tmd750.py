@@ -100,13 +100,95 @@ struct {
   u8 qso_log;
   // Memory Channel page
   u8 recall_method;
-} memory_channel;
-
-#seekto 0x50551;
-struct {
+  u8 unknown_5051E;
+  u8 unknown_5051F;
+  u8 unknown_50520;
+  // Display page
+  u8 lcd_brightness;
+  u8 single_band_display;
+  u8 meter_type;
+  u8 background_color;
+  // Audio page
+  u8 unknown_50525:5,
+     tx_equalizer_dv:1,
+     tx_equalizer_fm:1,
+     rx_equalizer:1;
+  u8 tx_equalizer_level[4];
+  u8 rx_equalizer_level[5];
+  // Accessibility page
+  u8 beep;
+  u8 beep_volume;
+  u8 voice_guidance;
+  u8 voice_guidance_volume;
+  // Audio page
+  u8 usb_audio_output_level;
+  // System page
+  u8 auto_power_off;
+  // Bluetooth page
+  u8 bluetooth;
+  u8 auto_connect;
+  // Auxiliary page
+  u8 pf1_key;
+  u8 pf2_key;
+  u8 mic_pf1_key;
+  u8 mic_pf2_key;
+  u8 mic_pf3_key;
+  u8 mic_pf4_key;
+  u8 cursor_shift;
+  // Date & Time page
+  u8 time_zone;
+  // Lock page
+  u8 unknown_5053F:6,
+     frequency_lock:1,
+     key_lock:1;
+  u8 dtmf_keys_lock;
+  u8 mic_keys_lock;
+  // Units page
+  u8 speed_distance;
+  u8 altitude_rain;
+  u8 temperature;
+  u8 lat_long;
+  u8 grid_square;
+  // Interface page
+  u8 usb_function;
+  u8 pc_output_gps;
+  u8 pc_output_aprs;
+  u8 pc_input_kiss;
+  u8 pc_input_dvdr;
+  u8 unknown_5054C;
+  u8 pc_input_dvgateway;
+  // Accessibility page
+  u8 callsign_readout;
+  // Display page
+  u8 information_backlight;
+  // Accessibility page
+  u8 voice_guidance_speed;
   // Memory Channel page
   u8 group_link[14];
-} group_links;
+} config;
+
+#seekto 0x50502;
+struct {
+  // Interface page
+  u8 usb_audio_input_output;
+} usb_settings;
+
+#seekto 0x50570;
+struct {
+  // Display page
+  char power_on_message[16];
+  // Bluetooth page
+  char device_name[19];
+} display_settings;
+
+#seekto 0x1080;
+struct {
+  // Auxiliary page
+  char secret_access_code[3];
+  u8 unknown_1083[15];
+  // System page
+  u8 language;
+} system_settings;
 
 #seekto 0x51403;
 struct {
@@ -117,7 +199,9 @@ struct {
   u8 hangup_time;
   u8 unknown_51406;
   u8 mute_hangup_time;
-  u8 unknown_51408[14];
+  u8 unknown_51408[3];
+  u8 external_speaker;
+  u8 unknown_5140C[10];
   u8 tx_notification;
   u8 monitor_type;
 } txrx_settings;
@@ -127,6 +211,33 @@ struct {
   // Scan page
   u8 visual_scan;
 } menu_5141A;
+
+#seekto 0x51429;
+struct {
+  // Auxiliary page
+  u8 power_key;
+  u8 unknown_5142A[5];
+  // Interface page
+  u8 data_band;
+  u8 data_speed;
+  u8 output_level;
+  u8 input_sense;
+  u8 unknown_51433[2];
+  u8 source;
+  u8 logic;
+} interface_extra;
+
+#seekto 0x51804;
+struct {
+  // Auxiliary page
+  u8 remote_answer_back;
+  // Display page
+  u8 auto_brightness;
+  u8 unknown_51806;
+  // Date & Time page
+  u8 ntp_auto_correction;
+  char ntp_server_address[51];
+} bluetooth_display;
 """
 
 HANGUP_TIMES = ['Off', '125', '250', '500']
@@ -138,6 +249,120 @@ VISUAL_SCANS = ['Mode1: 23 ch', 'Mode2: 37 ch', 'Mode3: 57 ch',
 REPEATER_MODES = ['Cross Band', 'Locked TX:A Band', 'Locked TX:B Band']
 REPEATER_ID_TX = ['Off', 'On(Morse)', 'On(Voice)']
 VOX_MODES = ['Off', 'On(AF)', 'On(Data)']
+
+# Menu (Configuration) settings
+LCD_BRIGHTNESS_LEVELS = ['Level %i' % i for i in range(1, 9)]
+SINGLE_BAND_DISPLAYS = ['Off', 'GPS', 'Date', 'Demodulation Mode']
+BACKGROUND_COLORS = ['Black', 'White']
+INFO_BACKLIGHTS = ['Off', 'On']
+USB_AUDIO_OUTPUT_LEVELS = ['Level %i' % i for i in range(1, 8)]
+EXTERNAL_SPEAKERS = ['Mode1', 'Mode2']
+BEEP_VOLUMES = ['Level %i' % i for i in range(1, 8)]
+VOICE_GUIDANCES = ['Off', 'Manual', 'Auto1', 'Auto2']
+VOICE_GUIDANCE_SPEEDS = ['Speed %i' % i for i in range(1, 5)]
+CALLSIGN_READOUTS = ['Standard', 'Phonetics (Full)', 'Phonetics (Suffix)']
+D750_AUTO_POWER_OFFS = ['Off', '30', '60', '90', '120', '180']
+POWER_KEYS = ['Power Key', 'Power Key + Voice']
+USB_FUNCTIONS = ['COM + AF In/Out', 'Mass Storage']
+USB_AUDIO_IN_OUTS = ['Off', 'AF', 'Ext.Data']
+PC_OUTPUTS = ['USB (Main Unit)', 'USB (Panel)', 'Bluetooth']
+DATA_BANDS = ['A Band', 'B Band']
+DATA_SPEEDS = ['1200bps', '9600bps']
+SOURCES = ['Off', 'Busy', 'SQL', 'TX', 'Busy or TX', 'SQL or TX']
+LOGICS = ['High', 'Low']
+
+PF_KEY_FUNCTIONS = [
+    'Recording',
+    'Voice Message 1',
+    'Voice Message 2',
+    'Voice Message 3',
+    'Voice Message 4',
+    'Voice Guidance',
+    'VOICE',
+    'Group Name',
+    'GPS',
+    'Track LOG',
+    'SHIFT',
+    'STEP',
+    'LOW',
+    'Key Lock',
+    'Lockout',
+    'M>V',
+    'T.SEL',
+    'NEW',
+    'Voice Alert',
+    'LCD Brightness',
+    'LCD Off',
+    'DTMF CH0',
+    'ECHOLINK CH0',
+    '1,750 [Hz] Tone',
+    'M.IN',
+    'WX Channel',
+    'BAND',
+    'CTRL',
+    'MONITOR',
+    'GRP.UP',
+    'MENU',
+    'MUTE',
+    'DUAL',
+]
+
+MIC_PF_KEY_FUNCTIONS = [
+    'Recording',
+    'Voice Message 1',
+    'Voice Message 2',
+    'Voice Message 3',
+    'Voice Message 4',
+    'Voice Guidance',
+    'VOICE',
+    'Group Name',
+    'GPS',
+    'Track LOG',
+    'SHIFT',
+    'STEP',
+    'LOW',
+    'Key Lock',
+    'Lockout',
+    'M>V',
+    'T.SEL',
+    'NEW',
+    'Voice Alert',
+    'LCD Brightness',
+    'LCD Off',
+    'DTMF CH0',
+    'ECHOLINK CH0',
+    '1,750 [Hz] Tone',
+    'WX Channel',
+    'BAND',
+    'CTRL',
+    'MONITOR',
+    'GRP.UP',
+    'MENU',
+    'MUTE',
+    'DUAL',
+    'Screen Capture',
+    'MODE',
+    'A/B',
+    'VFO',
+    'MR',
+    'CALL',
+    'MSG',
+    'LIST',
+    'BCON',
+    'REV',
+    'TONE',
+    'MHz',
+    'MARK',
+    'APRS',
+    'OBJ',
+    'ATT',
+    'POS',
+    'LOCK',
+    'ENTER',
+    'REPLY',
+    'P.MONI',
+    'WXi',
+]
 
 
 def _pack_address(address):
@@ -202,6 +427,22 @@ class TMD750Radio(thd74.THD75Radio):
     MCP_FILE_SIGNATURES = ((0, b'MCP-D750'),     # MCP
                            (0, b'TM-D750\xFF'))  # Direct export
     MEM_FORMAT = thd74.MEM_FORMAT + D750_MEM_FORMAT
+
+    MEMORY_CHANNEL_STRUCT = 'config'
+    GROUP_LINKS_STRUCT = 'config'
+
+    CONFIGURATION_GETTERS = (
+        '_get_display_settings',
+        '_get_audio_settings',
+        '_get_accessibility_settings',
+        '_get_bluetooth_settings',
+        '_get_auxiliary_settings',
+        '_get_date_time_settings',
+        '_get_lock_settings',
+        '_get_units_settings',
+        '_get_interface_settings',
+        '_get_system_settings',
+    )
 
     _memsize = IMAGE_SIZE
 
@@ -456,8 +697,274 @@ class TMD750Radio(thd74.THD75Radio):
     def _get_others_settings(self):
         group = settings.RadioSettingGroup('others', 'Others')
         group.append(self._bool_setting(
-            'memory_channel.qso_log', 'QSO Log',
-            self._memobj.memory_channel.qso_log))
+            'config.qso_log', 'QSO Log', self._memobj.config.qso_log))
+        return group
+
+    def _get_display_settings(self):
+        _cfg = self._memobj.config
+        _disp = self._memobj.display_settings
+        group = settings.RadioSettingGroup('display', 'Display')
+        group.append(self._list_setting(
+            'config.lcd_brightness', 'LCD Brightness',
+            LCD_BRIGHTNESS_LEVELS, _cfg.lcd_brightness))
+        group.append(self._bool_setting(
+            'bluetooth_display.auto_brightness', 'Auto Brightness',
+            self._memobj.bluetooth_display.auto_brightness))
+        group.append(settings.MemSetting(
+            'display_settings.power_on_message', 'Message',
+            settings.RadioSettingValueString(
+                0, 16, str(_disp.power_on_message).split('\x00')[0],
+                autopad=True, mem_pad_char='\x00')))
+        group.append(self._list_setting(
+            'config.single_band_display', 'Single Band Display',
+            SINGLE_BAND_DISPLAYS, _cfg.single_band_display))
+        group.append(self._list_setting(
+            'config.meter_type', 'Meter Type',
+            thd74.METER_TYPES, _cfg.meter_type))
+        group.append(self._list_setting(
+            'config.background_color', 'Background Color',
+            BACKGROUND_COLORS, _cfg.background_color))
+        group.append(self._list_setting(
+            'config.information_backlight', 'Information Backlight',
+            INFO_BACKLIGHTS, _cfg.information_backlight))
+        return group
+
+    def _get_audio_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('audio', 'Audio')
+
+        equalizer = settings.RadioSettingSubGroup(
+            'tx_rx_equalizer', 'TX/RX Equalizer')
+        equalizer.append(self._bool_setting(
+            'config.tx_equalizer_fm', 'TX Equalizer (FM, NFM)',
+            _cfg.tx_equalizer_fm))
+        equalizer.append(self._bool_setting(
+            'config.tx_equalizer_dv', 'TX Equalizer (DV)',
+            _cfg.tx_equalizer_dv))
+        equalizer.append(self._bool_setting(
+            'config.rx_equalizer', 'Receive Equalizer',
+            _cfg.rx_equalizer))
+        group.append(equalizer)
+
+        tx_levels = settings.RadioSettingSubGroup(
+            'tx_equalizer_level', 'TX Equalizer Level')
+        for i, band in enumerate(('0.4', '0.8', '1.6', '3.2')):
+            tx_levels.append(self._list_setting(
+                'config.tx_equalizer_level[%i]' % i,
+                '%s [kHz]' % band, thd74.EQ_TX_LEVELS,
+                _cfg.tx_equalizer_level[i]))
+        group.append(tx_levels)
+
+        rx_levels = settings.RadioSettingSubGroup(
+            'rx_equalizer_level', 'RX Equalizer Level')
+        for i, band in enumerate(('0.4', '0.8', '1.6', '3.2', '6.4')):
+            rx_levels.append(self._list_setting(
+                'config.rx_equalizer_level[%i]' % i,
+                '%s [kHz]' % band, thd74.EQ_RX_LEVELS,
+                _cfg.rx_equalizer_level[i]))
+        group.append(rx_levels)
+
+        group.append(self._list_setting(
+            'config.usb_audio_output_level', 'USB Audio Output Level',
+            USB_AUDIO_OUTPUT_LEVELS, _cfg.usb_audio_output_level))
+        group.append(self._list_setting(
+            'txrx_settings.external_speaker', 'External Speaker',
+            EXTERNAL_SPEAKERS,
+            self._memobj.txrx_settings.external_speaker))
+        return group
+
+    def _get_accessibility_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('accessibility', 'Accessibility')
+        group.append(self._bool_setting(
+            'config.beep', 'Beep', _cfg.beep))
+        group.append(self._list_setting(
+            'config.beep_volume', 'Beep Volume',
+            BEEP_VOLUMES, _cfg.beep_volume))
+        group.append(self._list_setting(
+            'config.voice_guidance', 'Voice Guidance',
+            VOICE_GUIDANCES, _cfg.voice_guidance))
+        group.append(self._list_setting(
+            'config.voice_guidance_volume', 'Voice Guidance Volume',
+            BEEP_VOLUMES, _cfg.voice_guidance_volume))
+        group.append(self._list_setting(
+            'config.voice_guidance_speed', 'Voice Guidance Speed',
+            VOICE_GUIDANCE_SPEEDS, _cfg.voice_guidance_speed))
+        group.append(self._list_setting(
+            'config.callsign_readout', 'Callsign Readout',
+            CALLSIGN_READOUTS, _cfg.callsign_readout))
+        return group
+
+    def _get_bluetooth_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('bluetooth', 'Bluetooth')
+        group.append(self._bool_setting(
+            'config.bluetooth', 'Bluetooth', _cfg.bluetooth))
+        group.append(settings.MemSetting(
+            'display_settings.device_name', 'Device Name',
+            settings.RadioSettingValueString(
+                0, 19,
+                str(self._memobj.display_settings.device_name).split(
+                    '\x00')[0], autopad=True, mem_pad_char='\x00')))
+        group.append(self._bool_setting(
+            'config.auto_connect', 'Auto Connect', _cfg.auto_connect))
+        return group
+
+    def _get_auxiliary_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('auxiliary', 'Auxiliary')
+        group.append(settings.MemSetting(
+            'config.pf1_key', 'PF1 Key',
+            settings.RadioSettingValueMap(
+                [(name, i) for i, name in enumerate(PF_KEY_FUNCTIONS)],
+                mem_val=int(_cfg.pf1_key))))
+        group.append(settings.MemSetting(
+            'config.pf2_key', 'PF2 Key',
+            settings.RadioSettingValueMap(
+                [(name, i) for i, name in enumerate(PF_KEY_FUNCTIONS)],
+                mem_val=int(_cfg.pf2_key))))
+        group.append(self._list_setting(
+            'interface_extra.power_key', 'Power Key',
+            POWER_KEYS, self._memobj.interface_extra.power_key))
+
+        mic = settings.RadioSettingSubGroup('mic_pf_key', 'Mic PF Key')
+        for i, label in enumerate(('PF1 (Mic)', 'PF2 (Mic)', 'PF3 (Mic)',
+                                   'PF4 (Mic)')):
+            field = ('mic_pf1_key', 'mic_pf2_key', 'mic_pf3_key',
+                     'mic_pf4_key')[i]
+            mic.append(settings.MemSetting(
+                'config.%s' % field, label,
+                settings.RadioSettingValueMap(
+                    [(name, i)
+                     for i, name in enumerate(MIC_PF_KEY_FUNCTIONS)],
+                    mem_val=int(getattr(_cfg, field)))))
+        group.append(mic)
+
+        group.append(self._list_setting(
+            'config.cursor_shift', 'Cursor Shift [s]',
+            thd74.CURSOR_SHIFTS, _cfg.cursor_shift))
+        group.append(settings.MemSetting(
+            'system_settings.secret_access_code', 'Secret Access Code',
+            settings.RadioSettingValueString(
+                3, 3,
+                str(self._memobj.system_settings.secret_access_code),
+                autopad=False)))
+        group.append(self._bool_setting(
+            'bluetooth_display.remote_answer_back',
+            'Remote Answer Back',
+            self._memobj.bluetooth_display.remote_answer_back))
+        return group
+
+    def _get_date_time_settings(self):
+        _cfg = self._memobj.config
+        _bt = self._memobj.bluetooth_display
+        group = settings.RadioSettingGroup('date_time', 'Date & Time')
+        timezone = settings.RadioSettingSubGroup('time_zone', 'Time Zone')
+        timezone.append(settings.MemSetting(
+            'config.time_zone', 'Time Zone',
+            settings.RadioSettingValueMap(
+                thd74.TIME_ZONES, mem_val=int(_cfg.time_zone))))
+        group.append(timezone)
+
+        ntp = settings.RadioSettingSubGroup(
+            'ntp', 'Network Time Protocol')
+        ntp.append(self._bool_setting(
+            'bluetooth_display.ntp_auto_correction',
+            'NTP Auto Correction', _bt.ntp_auto_correction))
+        ntp.append(settings.MemSetting(
+            'bluetooth_display.ntp_server_address',
+            'NTP Server Address',
+            settings.RadioSettingValueString(
+                0, 51,
+                str(_bt.ntp_server_address).split('\x00')[0],
+                autopad=True, mem_pad_char='\x00')))
+        group.append(ntp)
+        return group
+
+    def _get_lock_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('lock', 'Lock')
+        keys = settings.RadioSettingSubGroup('keys_lock_type',
+                                             'Keys Lock Type')
+        keys.append(self._bool_setting(
+            'config.key_lock', 'Key Lock', _cfg.key_lock))
+        keys.append(self._bool_setting(
+            'config.frequency_lock', 'Frequency Lock',
+            _cfg.frequency_lock))
+        group.append(keys)
+        group.append(self._bool_setting(
+            'config.dtmf_keys_lock', 'DTMF Keys Lock',
+            _cfg.dtmf_keys_lock))
+        group.append(self._bool_setting(
+            'config.mic_keys_lock', 'Mic Keys Lock', _cfg.mic_keys_lock))
+        return group
+
+    def _get_interface_settings(self):
+        _cfg = self._memobj.config
+        _extra = self._memobj.interface_extra
+        group = settings.RadioSettingGroup('interface', 'Interface')
+        group.append(self._list_setting(
+            'config.usb_function', 'USB Function',
+            USB_FUNCTIONS, _cfg.usb_function))
+        group.append(self._list_setting(
+            'usb_settings.usb_audio_input_output',
+            'USB Audio Input Output', USB_AUDIO_IN_OUTS,
+            self._memobj.usb_settings.usb_audio_input_output))
+        for field, label in (
+                ('pc_output_gps', 'PC Output (GPS)'),
+                ('pc_output_aprs', 'PC Output (APRS)'),
+                ('pc_input_kiss', 'PC Input/Output (KISS)'),
+                ('pc_input_dvdr', 'PC Input/Output (DV/DR)'),
+                ('pc_input_dvgateway', 'PC Input/Output (DV Gateway)')):
+            group.append(self._list_setting(
+                'config.%s' % field, label, PC_OUTPUTS,
+                getattr(_cfg, field)))
+
+        external = settings.RadioSettingSubGroup(
+            'external_data', 'External Data')
+        external.append(self._list_setting(
+            'interface_extra.data_band', 'Data Band',
+            DATA_BANDS, _extra.data_band))
+        external.append(self._list_setting(
+            'interface_extra.data_speed', 'Data Speed',
+            DATA_SPEEDS, _extra.data_speed))
+        group.append(external)
+
+        af_out = settings.RadioSettingSubGroup('af_out', 'AF OUT')
+        af_out.append(settings.MemSetting(
+            'interface_extra.output_level', 'Output Level',
+            settings.RadioSettingValueMap(
+                [(str(i), i) for i in range(1, 10)],
+                mem_val=int(_extra.output_level))))
+        group.append(af_out)
+
+        data_in = settings.RadioSettingSubGroup('data_in', 'DATA IN')
+        data_in.append(settings.MemSetting(
+            'interface_extra.input_sense', 'Input Sense',
+            settings.RadioSettingValueMap(
+                [(str(i), i) for i in range(1, 10)],
+                mem_val=int(_extra.input_sense))))
+        group.append(data_in)
+
+        squelch = settings.RadioSettingSubGroup(
+            'squelch_control_output', 'Squelch Control Output')
+        squelch.append(self._list_setting(
+            'interface_extra.source', 'Source',
+            SOURCES, _extra.source))
+        squelch.append(self._list_setting(
+            'interface_extra.logic', 'Logic',
+            LOGICS, _extra.logic))
+        group.append(squelch)
+        return group
+
+    def _get_system_settings(self):
+        group = settings.RadioSettingGroup('system', 'System')
+        group.append(self._list_setting(
+            'system_settings.language', 'Language',
+            thd74.LANGUAGES, self._memobj.system_settings.language))
+        group.append(self._list_setting(
+            'config.auto_power_off', 'Auto Power Off [min]',
+            D750_AUTO_POWER_OFFS, self._memobj.config.auto_power_off))
         return group
 
     def _get_used_flag(self, mem):
