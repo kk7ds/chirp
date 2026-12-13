@@ -6,10 +6,12 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from chirp import errors
 from chirp.drivers import ft60
 from chirp.drivers import ft4
+from chirp.drivers import ft7800
 from chirp.drivers import ftm150
 from chirp.drivers import ftm300d
 from chirp.drivers import yaesu_clone
@@ -908,3 +910,118 @@ class TestFTM150PMG(base.RadioTest):
         label = self.radio._channel_label(14)
         self._set({"pmg4": label})
         self.assertEqual(ftm150._pmg_ref(14, 3), self._raw()[4])
+
+
+class FakeFTx800Serial:
+    """Simulated two-pin echoing serial stream for FT-7800/8800/8900."""
+
+    def __init__(self, data):
+        self.baudrate = 9600
+        self.timeout = 0.25
+        self._buf = bytes(data)
+        self._echo = b''
+        self.writes = []
+
+    def write(self, data):
+        self._echo += data
+        self.writes.append(data)
+        return len(data)
+
+    def read(self, n):
+        if self._echo:
+            out = self._echo[:n]
+            self._echo = self._echo[n:]
+            return out
+        out = self._buf[:n]
+        self._buf = self._buf[n:]
+        return out
+
+
+class TestFTx800Download(unittest.TestCase):
+    MODELS = (
+        ('FT-8800', ft7800.FT8800Radio, 'Yaesu_FT-8800.img'),
+        ('FT-7800', ft7800.FT7800Radio, 'Yaesu_FT-7800_7900.img'),
+        ('FT-8900', ft7800.FT8900Radio, 'Yaesu_FT-8900.img'),
+    )
+    ACK = b'\x06'
+
+    def _assert_acks(self, pipe, expected):
+        # The radio only ever receives single-byte ACKs during download
+        self.assertEqual([self.ACK] * expected, pipe.writes)
+
+    @staticmethod
+    def _full_blocks(radio_cls):
+        return radio_cls._block_lengths[1] // radio_cls._block_size
+
+    def _load_image_bytes(self, img_name):
+        img_path = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            'images',
+            img_name,
+        )
+        with open(img_path, 'rb') as f:
+            return f.read()
+
+    def test_empty_download_raises_no_response(self):
+        for label, radio_cls, _ in self.MODELS:
+            with self.subTest(model=label), \
+                    mock.patch.object(ft7800.time, 'sleep'):
+                radio = radio_cls(FakeFTx800Serial(b''))
+                with self.assertRaises(errors.RadioNoResponse):
+                    radio.sync_in()
+
+    def test_truncated_mid_stream_raises_radio_error(self):
+        for label, radio_cls, _ in self.MODELS:
+            with self.subTest(model=label), \
+                    mock.patch.object(ft7800.time, 'sleep'):
+                # 8-byte header + one 64-byte block + 32-byte partial block
+                short_data = b'\x00' * (8 + 64 + 32)
+                pipe = FakeFTx800Serial(short_data)
+                radio = radio_cls(pipe)
+                with self.assertRaises(errors.RadioError) as ctx:
+                    radio.sync_in()
+                self.assertIn('incomplete', str(ctx.exception).lower())
+                # Header ACK plus one ACK for the only full block; the
+                # short block and the final ACK must not be acknowledged
+                self._assert_acks(pipe, 2)
+
+    def test_missing_checksum_byte_raises_radio_error(self):
+        for label, radio_cls, img_name in self.MODELS:
+            with self.subTest(model=label), \
+                    mock.patch.object(ft7800.time, 'sleep'):
+                raw = self._load_image_bytes(img_name)
+                # Drop final 1-byte checksum
+                truncated = raw[:-1]
+                pipe = FakeFTx800Serial(truncated)
+                radio = radio_cls(pipe)
+                with self.assertRaises(errors.RadioError) as ctx:
+                    radio.sync_in()
+                self.assertIn('incomplete', str(ctx.exception).lower())
+                # Header and every block are ACKed, but not the final ACK
+                self._assert_acks(pipe, 1 + self._full_blocks(radio_cls))
+
+    def test_bad_checksum_on_full_image_raises_checksum_error(self):
+        for label, radio_cls, img_name in self.MODELS:
+            with self.subTest(model=label), \
+                    mock.patch.object(ft7800.time, 'sleep'):
+                raw = bytearray(self._load_image_bytes(img_name))
+                raw[-1] ^= 0xFF
+                pipe = FakeFTx800Serial(bytes(raw))
+                radio = radio_cls(pipe)
+                with self.assertRaises(errors.RadioError) as ctx:
+                    radio.sync_in()
+                self.assertIn('Checksum Failed', str(ctx.exception))
+                # Complete transfer: final ACK is still sent as before
+                self._assert_acks(pipe, 2 + self._full_blocks(radio_cls))
+
+    def test_valid_download_succeeds(self):
+        for label, radio_cls, img_name in self.MODELS:
+            with self.subTest(model=label), \
+                    mock.patch.object(ft7800.time, 'sleep'):
+                raw = self._load_image_bytes(img_name)
+                pipe = FakeFTx800Serial(raw)
+                radio = radio_cls(pipe)
+                radio.sync_in()
+                self.assertEqual(raw, radio.get_mmap().get_packed())
+                # Header ACK, one ACK per block and the final ACK
+                self._assert_acks(pipe, 2 + self._full_blocks(radio_cls))

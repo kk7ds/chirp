@@ -200,6 +200,10 @@ def _download(radio):
             radio.status_fn(status)
 
     data += radio.pipe.read(1)
+    if len(data) != radio.get_memsize():
+        raise errors.RadioError(
+            "Received incomplete image from radio (%i/%i bytes)" % (
+                len(data), radio.get_memsize()))
     _send(radio.pipe, ACK)
 
     return memmap.MemoryMapBytes(data)
