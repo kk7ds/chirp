@@ -167,11 +167,84 @@ struct {
   u8 recall_method;
 } memory_channel;
 
+#seekto 0x1060;
+struct {
+  // Display page
+  u8 backlight_control;
+  u8 backlight_timer;
+  u8 lcd_brightness;
+  u8 single_band_display;
+  u8 meter_type;
+  u8 unknown_1065;
+  // Audio page
+  u8 balance;
+  u8 unknown_1067:5,
+     tx_equalizer_dv:1,
+     tx_equalizer_fm:1,
+     rx_equalizer:1;
+  u8 tx_equalizer_level[4];
+  u8 rx_equalizer_level[5];
+  u8 beep;
+  u8 beep_volume;
+  u8 unknown_1073;
+  u8 unknown_1074;
+  u8 unknown_1075;
+  // Battery page
+  u8 battery_saver;
+  u8 auto_power_off;
+  // Bluetooth page
+  u8 bluetooth;
+  u8 unknown_1079;
+  // Auxiliary page
+  u8 pf1_key;
+  u8 pf2_key;
+  u8 mic_pf1_key;
+  u8 mic_pf2_key;
+  u8 mic_pf3_key;
+  u8 cursor_shift;
+  char secret_access_code[3];
+  // Date & Time page
+  u8 time_zone;
+  // Lock page
+  u8 unknown_1084:6,
+     frequency_lock:1,
+     key_lock:1;
+  u8 dtmf_keys_lock;
+  u8 mic_keys_lock;
+  u8 volume_lock;
+  // Units page
+  u8 speed_distance;
+  u8 altitude_rain;
+  u8 temperature;
+  u8 lat_long;
+  u8 grid_square;
+  // Interface page
+  u8 pc_output_gps;
+  u8 pc_output_aprs;
+  u8 pc_input_kiss;
+  u8 pc_input_dvdr;
+  u8 pc_input_dvgateway;
+  // System page
+  u8 language;
+  u8 usb_function;
+  // Battery page (the charging bit lives down here, after Interface)
+  u8 charging;
+  u8 unknown_1095;
+  u8 unknown_1096;
+  u8 unknown_1097;
+} config;
+
 #seekto 0x10A0;
 struct {
   // Memory Channel page
   u8 group_link[14];
 } group_links;
+
+#seekto 0x10C0;
+struct {
+  // Display page
+  char power_on_message[16];
+} display_settings;
 """
 
 
@@ -214,6 +287,140 @@ VOX_DELAYS = ['250', '500', '750', '1000', '1500', '2000', '3000']
 CW_PITCHES = ['400', '500', '600', '700', '800', '900', '1000']
 CW_REVERSE = ['Normal', 'Reverse']
 RECALL_METHODS = ['All Bands', 'Current Band']
+
+# Menu (Configuration) settings
+BACKLIGHT_CONTROLS = ['Manual', 'On', 'Auto', 'Auto (DC-IN)']
+BACKLIGHT_TIMERS = [str(i) for i in range(10, 34)]
+LCD_BRIGHTNESS = ['Low', 'Medium', 'High']
+SINGLE_BAND_DISPLAYS = ['Off', 'GPS (Altitude)', 'GPS (GS)', 'Date',
+                        'Demodulation Mode']
+METER_TYPES = ['Type1', 'Type2', 'Type3']
+BALANCES = ['A:100/B:0', 'A:100/B:25', 'A:100/B:50', 'A:100/B:75',
+            'A:100/B:100', 'A:75/B:100', 'A:50/B:100', 'A:25/B:100',
+            'A:0/B:100', 'Operation Band Only']
+
+
+def _db_levels(low, high):
+    return ['%d' % i if i == 0 else '%+d' % i for i in range(low, high + 1)]
+
+
+# The equalizer bands are stored as the dB value offset by +9
+EQ_TX_LEVELS = _db_levels(-9, 3)
+EQ_RX_LEVELS = _db_levels(-9, 9)
+BEEP_VOLUMES = ['VOL Link'] + ['Level %i' % i for i in range(1, 8)]
+BATTERY_SAVERS = ['Off', '0.2', '0.4', '0.6', '0.8', '1.0', '2.0', '3.0',
+                  '4.0', '5.0']
+AUTO_POWER_OFFS = ['Off', '15', '30', '60']
+CURSOR_SHIFTS = ['Off', '1.0', '1.5', '2.0']
+UNITS_SPEED = ['mi/h , mile', 'km/h , km', 'knots , nm']
+UNITS_ALTITUDE = ['feet , inch', 'm , mm']
+UNITS_TEMPERATURE = ['degree F', 'degree C']
+UNITS_LATLONG = ['dd mm.mm', 'dd mm ss.s']
+UNITS_GRID = ['Maidenhead Grid', 'SAR Grid (CONV)', 'SAR Grid (CELL)']
+PC_OUTPUTS = ['USB', 'Bluetooth']
+USB_FUNCTIONS = ['COM + AF/IF Output', 'Mass Storage']
+LANGUAGES = ['English', 'Japanese']
+
+# PF key functions in the order the OEM software lists them. The radio
+# stores the transceiver keys one higher than the list index and the
+# microphone keys five higher, so the maps are explicit.
+PF_KEY_FUNCTIONS = [
+    'Recording',
+    'Voice Message 1',
+    'Voice Message 2',
+    'Voice Message 3',
+    'Voice Message 4',
+    'Voice Guidance',
+    'Battery Level',
+    'VOX',
+    'Group Name',
+    'Balance',
+    'GPS',
+    'Track LOG',
+    'SQL',
+    'SHIFT',
+    'STEP',
+    'LOW',
+    'Key Lock',
+    'Lockout',
+    'M>V',
+    'T.SEL',
+    'NEW',
+    'Voice Alert',
+    'LCD Brightness',
+    'DTMF CH0',
+    'ECHOLINK CH0',
+    '1,750 [Hz] Tone',
+    'M.IN',
+]
+MIC_PF_KEY_FUNCTIONS = [
+    'Recording',
+    'Voice Message 1',
+    'Voice Message 2',
+    'Voice Message 3',
+    'Voice Message 4',
+    'Voice Guidance',
+    'Battery Level',
+    'VOX',
+    'Group Name',
+    'Balance',
+    'GPS',
+    'Track LOG',
+    'SQL',
+    'SHIFT',
+    'STEP',
+    'LOW',
+    'Key Lock',
+    'Lockout',
+    'M>V',
+    'T.SEL',
+    'NEW',
+    'Voice Alert',
+    'LCD Brightness',
+    'DTMF CH0',
+    'ECHOLINK CH0',
+    '1,750 [Hz] Tone',
+    'Screen Capture',
+    'MODE',
+    'MENU',
+    'A/B',
+    'VFO',
+    'MR',
+    'CALL',
+    'MSG',
+    'LIST',
+    'BCON',
+    'REV',
+]
+# The transceiver PF enum skips values 24-26 between LCD Brightness and
+# DTMF CH0, so the tail of the list is offset by three.
+PF_KEY_MAP = [(name, i + 1 if i <= 22 else i + 4)
+              for i, name in enumerate(PF_KEY_FUNCTIONS)]
+MIC_PF_KEY_MAP = [(name, i + 5) for i, name in enumerate(MIC_PF_KEY_FUNCTIONS)]
+
+
+def _time_zone_entries():
+    """Build the time zone map used by the OEM software.
+
+    The radio stores the offset from UTC-14:00 in 15 minute units, so
+    UTC-5:00 is 36 and UTC+8:45 is 91. The OEM menu presents the zone as
+    separate hour and minute selectors, including a signed zero hour, so
+    the minutes move in the same direction as the hour.
+    """
+    hours = [(-i, '-') for i in range(7, 0, -1)]
+    hours += [(0, '-'), (0, '+')]
+    hours += [(i, '+') for i in range(1, 15)]
+    entries = []
+    for hour, sign in hours:
+        direction = -1 if sign == '-' else 1
+        for minute in (0, 15, 30, 45):
+            quarter_hours = 4 * hour + direction * (minute // 15)
+            label = 'UTC %s%i:%02i' % (sign, abs(hour), minute)
+            entries.append((label, 56 + quarter_hours))
+    return entries
+
+
+TIME_ZONES = _time_zone_entries()
 
 
 class KenwoodGroup(chirp_common.NamedBank):
@@ -284,6 +491,22 @@ class THD74Radio(chirp_common.CloneModeRadio,
     _memsize = 0x7A300
 
     MEM_FORMAT = MEM_FORMAT + D74_MEM_FORMAT
+
+    MEMORY_CHANNEL_STRUCT = 'memory_channel'
+    GROUP_LINKS_STRUCT = 'group_links'
+
+    CONFIGURATION_GETTERS = (
+        '_get_display_settings',
+        '_get_audio_settings',
+        '_get_battery_settings',
+        '_get_bluetooth_settings',
+        '_get_auxiliary_settings',
+        '_get_date_time_settings',
+        '_get_lock_settings',
+        '_get_units_settings',
+        '_get_interface_settings',
+        '_get_system_settings',
+    )
 
     def read_block(self, block, count=256):
         self.pipe.log('Reading block %i' % block)
@@ -759,6 +982,15 @@ class THD74Radio(chirp_common.CloneModeRadio,
 
         memchannel = self._get_memory_channel_settings()
 
+        configuration = settings.RadioSettingGroup('configuration',
+                                                   'Configuration')
+        for name in self.CONFIGURATION_GETTERS:
+            group = getattr(self, name)()
+            if group is not None:
+                configuration.append(group)
+
+        if configuration.values():
+            return settings.RadioSettings(txrx, memchannel, configuration)
         return settings.RadioSettings(txrx, memchannel)
 
     def _get_rx_settings(self):
@@ -876,13 +1108,13 @@ class THD74Radio(chirp_common.CloneModeRadio,
         return group
 
     def _get_memory_channel_settings(self):
-        _mc = self._memobj.memory_channel
-        _links = self._memobj.group_links
+        _mc = getattr(self._memobj, self.MEMORY_CHANNEL_STRUCT)
+        _links = getattr(self._memobj, self.GROUP_LINKS_STRUCT)
         group = settings.RadioSettingGroup('memory_channel',
                                            'Memory Channel')
         group.append(self._list_setting(
-            'memory_channel.recall_method', 'Recall Method',
-            RECALL_METHODS, _mc.recall_method))
+            '%s.recall_method' % self.MEMORY_CHANNEL_STRUCT,
+            'Recall Method', RECALL_METHODS, _mc.recall_method))
 
         # Group links name the group they select, so they have to be
         # built from the current group names in memory
@@ -893,10 +1125,205 @@ class THD74Radio(chirp_common.CloneModeRadio,
                           'Group %i' % (i + 1), i))
         for i in range(len(_links.group_link)):
             group.append(settings.MemSetting(
-                'group_links.group_link[%i]' % i,
+                '%s.group_link[%i]' % (self.GROUP_LINKS_STRUCT, i),
                 'Group Link %i' % i,
                 settings.RadioSettingValueMap(
                     links, mem_val=int(_links.group_link[i]))))
+        return group
+
+    def _get_display_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('display', 'Display')
+        group.append(self._list_setting(
+            'config.backlight_control', 'Backlight Control',
+            BACKLIGHT_CONTROLS, _cfg.backlight_control))
+        group.append(settings.MemSetting(
+            'config.backlight_timer', 'Backlight Timer [s]',
+            settings.RadioSettingValueMap(
+                [(value, int(value)) for value in BACKLIGHT_TIMERS],
+                mem_val=int(_cfg.backlight_timer))))
+        group.append(self._list_setting(
+            'config.lcd_brightness', 'LCD Brightness',
+            LCD_BRIGHTNESS, _cfg.lcd_brightness))
+        group.append(settings.MemSetting(
+            'display_settings.power_on_message', 'Message',
+            settings.RadioSettingValueString(
+                0, 16,
+                str(self._memobj.display_settings.power_on_message).split(
+                    '\x00')[0], autopad=True, mem_pad_char='\x00')))
+        group.append(self._list_setting(
+            'config.single_band_display', 'Single Band Display',
+            SINGLE_BAND_DISPLAYS, _cfg.single_band_display))
+        group.append(self._list_setting(
+            'config.meter_type', 'Meter Type', METER_TYPES, _cfg.meter_type))
+        return group
+
+    def _get_audio_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('audio', 'Audio')
+        group.append(self._list_setting(
+            'config.balance', 'Balance', BALANCES, _cfg.balance))
+
+        equalizer = settings.RadioSettingSubGroup(
+            'tx_rx_equalizer', 'TX/RX Equalizer')
+        equalizer.append(self._bool_setting(
+            'config.tx_equalizer_fm', 'TX Equalizer (FM, NFM)',
+            _cfg.tx_equalizer_fm))
+        equalizer.append(self._bool_setting(
+            'config.tx_equalizer_dv', 'TX Equalizer (DV)',
+            _cfg.tx_equalizer_dv))
+        equalizer.append(self._bool_setting(
+            'config.rx_equalizer', 'Receive Equalizer',
+            _cfg.rx_equalizer))
+        group.append(equalizer)
+
+        tx_levels = settings.RadioSettingSubGroup(
+            'tx_equalizer_level', 'TX Equalizer Level')
+        for i, band in enumerate(('0.4', '0.8', '1.6', '3.2')):
+            tx_levels.append(self._list_setting(
+                'config.tx_equalizer_level[%i]' % i,
+                '%s [kHz]' % band, EQ_TX_LEVELS,
+                _cfg.tx_equalizer_level[i]))
+        group.append(tx_levels)
+
+        rx_levels = settings.RadioSettingSubGroup(
+            'rx_equalizer_level', 'RX Equalizer Level')
+        for i, band in enumerate(('0.4', '0.8', '1.6', '3.2', '6.4')):
+            rx_levels.append(self._list_setting(
+                'config.rx_equalizer_level[%i]' % i,
+                '%s [kHz]' % band, EQ_RX_LEVELS,
+                _cfg.rx_equalizer_level[i]))
+        group.append(rx_levels)
+
+        group.append(self._bool_setting(
+            'config.beep', 'Beep', _cfg.beep))
+        group.append(self._list_setting(
+            'config.beep_volume', 'Beep Volume',
+            BEEP_VOLUMES, _cfg.beep_volume))
+        return group
+
+    def _get_battery_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('battery', 'Battery')
+        group.append(self._list_setting(
+            'config.battery_saver', 'Battery Saver [s]',
+            BATTERY_SAVERS, _cfg.battery_saver))
+        group.append(self._list_setting(
+            'config.auto_power_off', 'Auto Power Off [min]',
+            AUTO_POWER_OFFS, _cfg.auto_power_off))
+        group.append(self._bool_setting(
+            'config.charging', 'Charging', _cfg.charging))
+        return group
+
+    def _get_bluetooth_settings(self):
+        group = settings.RadioSettingGroup('bluetooth', 'Bluetooth')
+        group.append(self._bool_setting(
+            'config.bluetooth', 'Bluetooth', self._memobj.config.bluetooth))
+        return group
+
+    def _get_auxiliary_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('auxiliary', 'Auxiliary')
+        group.append(settings.MemSetting(
+            'config.pf1_key', 'PF1 Key',
+            settings.RadioSettingValueMap(
+                PF_KEY_MAP, mem_val=int(_cfg.pf1_key))))
+        group.append(settings.MemSetting(
+            'config.pf2_key', 'PF2 Key',
+            settings.RadioSettingValueMap(
+                PF_KEY_MAP, mem_val=int(_cfg.pf2_key))))
+
+        mic = settings.RadioSettingSubGroup('mic_pf_key', 'Mic PF Key')
+        for i, label in enumerate(('PF1 (Mic)', 'PF2 (Mic)', 'PF3 (Mic)')):
+            field = ('mic_pf1_key', 'mic_pf2_key', 'mic_pf3_key')[i]
+            mic.append(settings.MemSetting(
+                'config.%s' % field, label,
+                settings.RadioSettingValueMap(
+                    MIC_PF_KEY_MAP, mem_val=int(getattr(_cfg, field)))))
+        group.append(mic)
+
+        group.append(self._list_setting(
+            'config.cursor_shift', 'Cursor Shift [s]',
+            CURSOR_SHIFTS, _cfg.cursor_shift))
+        group.append(settings.MemSetting(
+            'config.secret_access_code', 'Secret Access Code',
+            settings.RadioSettingValueString(
+                3, 3, str(_cfg.secret_access_code), autopad=False)))
+        return group
+
+    def _get_date_time_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('date_time', 'Date & Time')
+        timezone = settings.RadioSettingSubGroup('time_zone', 'Time Zone')
+        timezone.append(settings.MemSetting(
+            'config.time_zone', 'Time Zone',
+            settings.RadioSettingValueMap(
+                TIME_ZONES, mem_val=int(_cfg.time_zone))))
+        group.append(timezone)
+        return group
+
+    def _get_lock_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('lock', 'Lock')
+        keys = settings.RadioSettingSubGroup('keys_lock_type',
+                                             'Keys Lock Type')
+        keys.append(self._bool_setting(
+            'config.key_lock', 'Key Lock', _cfg.key_lock))
+        keys.append(self._bool_setting(
+            'config.frequency_lock', 'Frequency Lock',
+            _cfg.frequency_lock))
+        group.append(keys)
+        group.append(self._bool_setting(
+            'config.dtmf_keys_lock', 'DTMF Keys Lock',
+            _cfg.dtmf_keys_lock))
+        group.append(self._bool_setting(
+            'config.mic_keys_lock', 'Mic Keys Lock', _cfg.mic_keys_lock))
+        group.append(self._bool_setting(
+            'config.volume_lock', 'Volume Lock', _cfg.volume_lock))
+        return group
+
+    def _get_units_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('units', 'Units')
+        group.append(self._list_setting(
+            'config.speed_distance', 'Speed, Distance',
+            UNITS_SPEED, _cfg.speed_distance))
+        group.append(self._list_setting(
+            'config.altitude_rain', 'Altitude, Rain',
+            UNITS_ALTITUDE, _cfg.altitude_rain))
+        group.append(self._list_setting(
+            'config.temperature', 'Temperature',
+            UNITS_TEMPERATURE, _cfg.temperature))
+        group.append(self._list_setting(
+            'config.lat_long', 'Latitude, Longitude',
+            UNITS_LATLONG, _cfg.lat_long))
+        group.append(self._list_setting(
+            'config.grid_square', 'Grid Square Format',
+            UNITS_GRID, _cfg.grid_square))
+        return group
+
+    def _get_interface_settings(self):
+        _cfg = self._memobj.config
+        group = settings.RadioSettingGroup('interface', 'Interface')
+        group.append(self._list_setting(
+            'config.usb_function', 'USB Function',
+            USB_FUNCTIONS, _cfg.usb_function))
+        for field, label in (
+                ('pc_output_gps', 'PC Output (GPS)'),
+                ('pc_output_aprs', 'PC Output (APRS)'),
+                ('pc_input_kiss', 'PC Input/Output (KISS)'),
+                ('pc_input_dvdr', 'PC Input/Output (DV/DR)'),
+                ('pc_input_dvgateway', 'PC Input/Output (DV Gateway)')):
+            group.append(self._list_setting(
+                'config.%s' % field, label, PC_OUTPUTS,
+                getattr(_cfg, field)))
+        return group
+
+    def _get_system_settings(self):
+        group = settings.RadioSettingGroup('system', 'System')
+        group.append(self._list_setting(
+            'config.language', 'Language', LANGUAGES,
+            self._memobj.config.language))
         return group
 
     def set_settings(self, new_settings):
