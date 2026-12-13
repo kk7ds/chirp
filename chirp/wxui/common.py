@@ -747,6 +747,11 @@ class ChirpSettingGrid(wx.Panel):
     def propgrid(self):
         return self.pg
 
+    @property
+    def has_settings(self):
+        """True if this page has any setting rows to show"""
+        return bool(self._settings)
+
     def _pg_changed(self, event):
         wx.PostEvent(self, EditorChanged(self.GetId(),
                                          reload=self._needs_reload))
