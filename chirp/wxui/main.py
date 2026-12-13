@@ -1360,6 +1360,7 @@ class ChirpMain(wx.Frame):
         can_edit = False
         is_memedit = False
         is_bank = False
+        is_searchable = False
         if eset is not None:
             is_live = isinstance(eset.radio, chirp_common.LiveRadio)
             is_network = isinstance(eset.radio,
@@ -1370,6 +1371,9 @@ class ChirpMain(wx.Frame):
             can_upload = True
             is_memedit = isinstance(eset.current_editor, memedit.ChirpMemEdit)
             is_bank = isinstance(eset.current_editor, bankedit.ChirpBankEdit)
+            is_searchable = isinstance(
+                eset.current_editor,
+                (memedit.ChirpMemEdit, settingsedit.ChirpSettingsEdit))
             can_edit = not is_network
             self.SetTitle('CHIRP (%s)' % os.path.basename(eset.filename))
         else:
@@ -1387,8 +1391,8 @@ class ChirpMain(wx.Frame):
             (wx.ID_SAVE, can_save),
             (wx.ID_SAVEAS, can_saveas),
             (self._upload_menu_item, can_upload),
-            (self._find_next_item, is_memedit),
-            (wx.ID_FIND, is_memedit),
+            (self._find_next_item, is_searchable),
+            (wx.ID_FIND, is_searchable),
             (wx.ID_PRINT, is_memedit),
             (wx.ID_DELETE, is_memedit and can_edit),
             (wx.ID_CUT, is_memedit and can_edit),
