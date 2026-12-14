@@ -20,10 +20,11 @@ import struct
 import logging
 from chirp import chirp_common, directory, memmap
 from chirp import bitwise, errors, util
-from chirp.settings import RadioSettingGroup, RadioSetting, \
-    RadioSettingValueBoolean, RadioSettingValueList, \
-    RadioSettingValueString, RadioSettingValueInteger, \
-    RadioSettingValueFloat, RadioSettings, RadioSettingSubGroup
+from chirp.settings import MemSetting, RadioSetting, \
+    RadioSettingGroup, RadioSettingSubGroup, RadioSettings, \
+    RadioSettingValueBoolean, RadioSettingValueFreq, \
+    RadioSettingValueInteger, RadioSettingValueList, \
+    RadioSettingValueString
 from chirp.drivers import kenwood_live
 
 LOG = logging.getLogger(__name__)
@@ -328,60 +329,45 @@ def _update_status(self, status, step=1):
     self.status_fn(status)
 
 
-def _val_list(setting, opts, obj, atrb, fix=0, ndx=-1):
-    """Callback:from ValueList. Set the integer index.
-    This function is here to be available to get_mem and get_set
-    fix is optional additive offset to the list index
-    ndx is optional obj[ndx] array index """
-    value = opts.index(str(setting.value))
-    value += fix
-    if ndx >= 0:    # indexed obj
-        setattr(obj[ndx], atrb, value)
-    else:
-        setattr(obj, atrb, value)
-
-
-def _adjraw(setting, obj, atrb, fix=0):
-    """Callback: add fix to an integer setting value"""
-    value = int(str(setting.value)) + int(fix)
-    if value < 0:
-        value = 0
-    setattr(obj, atrb, value)
-
-
 def _char_to_str(chrx):
     """Remove 0xff padding from a char array"""
     return ''.join(chr(int(sx)) for sx in chrx if 31 < int(sx) < 127)
 
 
-def _mhz_val(setting, obj, atrb, ndx=-1):
-    """Callback: set a raw frequency from a MHz setting"""
-    value = int(float(str(setting.value)) * MHZ)
-    if ndx < 0:
-        setattr(obj, atrb, value)
-    else:
-        setattr(obj[ndx], atrb, value)
+class _PasswordSettingValue(RadioSettingValueString):
+    def get_mem_value(self):
+        value = str(self.get_value()).strip()
+        if any(c not in '12345' for c in value):
+            raise errors.RadioError("Bad characters in Password")
+        return value.ljust(6, chr(255))
 
 
-def _pad_str(setting, lenstr, padchr, obj, atrb, ndx=-1):
-    """Callback: pad a string to lenstr with padchr"""
-    str1 = str(setting.value).strip()
-    str2 = str1.ljust(lenstr, padchr)
-    if ndx < 0:
-        setattr(obj, atrb, str2)
-    else:
-        setattr(obj[ndx], atrb, str2)
+def _mem_bool(path, label, current):
+    return MemSetting(path, label,
+                      RadioSettingValueBoolean(bool(current)))
 
 
-def _pswd_vfy(setting, obj, atrb):
-    """Callback: verify the password is 1-6 numerals 1-5"""
-    str1 = str(setting.value).strip()   # initial
-    str2 = ''.join(filter(lambda c: c in '12345', str1))  # valid chars
-    if str1 != str2:
-        # Two lines due to python 73 char limit
-        raise errors.RadioError("Bad characters in Password")
-    str2 = str1.ljust(6, chr(255))      # pad to 6 with ff's
-    setattr(obj, atrb, str2)
+def _mem_list(path, label, opts, current):
+    return MemSetting(path, label,
+                      RadioSettingValueList(opts, current_index=current))
+
+
+def _mem_int(path, label, minval, maxval, current, offset=0):
+    return MemSetting(path, label,
+                      RadioSettingValueInteger(
+                          minval, maxval, current, offset=offset))
+
+
+def _mem_str(path, label, text, length, padchar=' '):
+    return MemSetting(path, label,
+                      RadioSettingValueString(
+                          0, length, text, mem_pad_char=padchar))
+
+
+def _mem_freq(path, label, minval, maxval, current):
+    return MemSetting(path, label,
+                      RadioSettingValueFreq(
+                          minval, maxval, current, 0.005, 3))
 
 
 @directory.register
@@ -800,137 +786,92 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         group = RadioSettings(basic, pms, rptr, dtmf, skyk)
 
         # ===== BASIC GROUP =====
-        rx = RadioSettingValueString(0, 32, _char_to_str(_com.comnt))
-        sx = "Comment"
-        rset = RadioSetting("mcpcom.comnt", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_str(
+            "mcpcom.comnt", "Comment", _char_to_str(_com.comnt), 32))
 
-        rx = RadioSettingValueInteger(0, 5, _blk1.pmrecall)
-        sx = "Current PM Select"
-        rset = RadioSetting("block1.pmrecall", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_int(
+            "block1.pmrecall", "Current PM Select", 0, 5, _blk1.pmrecall))
 
-        rx = RadioSettingValueBoolean(bool(_blk1.pwdon))
-        sx = "Password"
-        rset = RadioSetting("block1.pwdon", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_bool(
+            "block1.pwdon", "Password", _blk1.pwdon))
 
-        sx = _char_to_str(_blk1.pswd).strip()
-        rx = RadioSettingValueString(0, 6, sx)
-        # rx.set_charset("12345")   # Keeps finding `'
-        sx = "-   Password (numerals 1-5)"
-        rset = RadioSetting("block1.pswd", sx, rx)
-        rset.set_apply_callback(_pswd_vfy, _blk1, "pswd")
-        basic.append(rset)
+        basic.append(MemSetting(
+            "block1.pswd", "-   Password (numerals 1-5)",
+            _PasswordSettingValue(0, 6, _char_to_str(_blk1.pswd).strip())))
 
         opts = ["9600", "19200", "38400", "57600"]
-        rx = RadioSettingValueList(opts, current_index=_blk1.pcbaud)
-        sx = "PC port baud rate"
-        rset = RadioSetting("block1.pcbaud", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _blk1, "pcbaud")
-        basic.append(rset)
+        basic.append(_mem_list(
+            "block1.pcbaud", "PC port baud rate", opts, _blk1.pcbaud))
 
-        rx = RadioSettingValueBoolean(bool(_blk1.m10mz))
-        sx = "10 MHz mode"
-        rset = RadioSetting("block1.m10mz", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_bool(
+            "block1.m10mz", "10 MHz mode", _blk1.m10mz))
 
-        rx = RadioSettingValueBoolean(bool(_blk1.ansbck))
-        sx = "Remote control answerback"
-        rset = RadioSetting("block1.ansbck", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_bool(
+            "block1.ansbck", "Remote control answerback", _blk1.ansbck))
 
         opts = ["High", "Medium", "Low"]
-        rx = RadioSettingValueList(opts, current_index=_blk1.micsens)
-        sx = "Microphone sensitivity (gain)"
-        rset = RadioSetting("block1.micsens", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _blk1, "micsens")
-        basic.append(rset)
+        basic.append(_mem_list(
+            "block1.micsens", "Microphone sensitivity (gain)",
+            opts, _blk1.micsens))
 
-        rx = RadioSettingValueBoolean(bool(_blk1.dspmemch))
-        sx = "Display memory channel number"
-        rset = RadioSetting("block1.dspmemch", sx, rx)
-        basic.append(rset)
+        basic.append(_mem_bool(
+            "block1.dspmemch", "Display memory channel number",
+            _blk1.dspmemch))
 
         if self.SHORT == "G":         # TMD-710G
             _bmp = self._memobj.bitmap
-            rx = RadioSettingValueBoolean(bool(_bmp.bmpon))
-            sx = "Custom display bitmap"
-            rset = RadioSetting("bitmap.bmpon", sx, rx)
-            basic.append(rset)
+            basic.append(_mem_bool(
+                "bitmap.bmpon", "Custom display bitmap", _bmp.bmpon))
 
-            rx = RadioSettingValueString(0, 64, _char_to_str(_bmp.bmpfyl))
-            rx.set_mutable(False)
-            sx = "-   Custom bitmap filename"
-            rset = RadioSetting("bitmap.bmpfyl", sx, rx)
+            rset = _mem_str(
+                "bitmap.bmpfyl", "-   Custom bitmap filename",
+                _char_to_str(_bmp.bmpfyl), 64)
+            rset.value.set_mutable(False)
             rset.set_doc("Read-only: To modify, use MCP-6 s/w")
             basic.append(rset)
 
         # ===== REPEATER GROUP =====
-        opts = ["Cross Band", "TX:A-Band / RX:B-Band", "RX:A-Band / TX:B-Band"]
-        rx = RadioSettingValueList(opts, current_index=_blk1.rptrmode)
-        sx = "Repeater Mode"
-        rset = RadioSetting("block1.rptrmode", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _blk1, "rptrmode")
-        rptr.append(rset)
+        opts = ["Cross Band", "TX:A-Band / RX:B-Band",
+                "RX:A-Band / TX:B-Band"]
+        rptr.append(_mem_list(
+            "block1.rptrmode", "Repeater Mode", opts, _blk1.rptrmode))
 
         opts = ["Off", "Morse", "Voice"]
-        rx = RadioSettingValueList(opts, current_index=_blk1.rptridx)
-        sx = "Repeater ID transmit"
-        rset = RadioSetting("block1.rptridx", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _blk1, "rptridx")
-        rptr.append(rset)
+        rptr.append(_mem_list(
+            "block1.rptridx", "Repeater ID transmit", opts, _blk1.rptridx))
 
-        rx = RadioSettingValueString(0, 12, _char_to_str(_blk1a.rptrid))
-        sx = "Repeater ID"
-        rset = RadioSetting("block1a.rptrid", sx, rx)
-        rptr.append(rset)
+        rptr.append(_mem_str(
+            "block1a.rptrid", "Repeater ID",
+            _char_to_str(_blk1a.rptrid), 12))
 
-        rx = RadioSettingValueBoolean(bool(_blk1.rptrhold))
-        sx = "Repeater transmit hold"
-        rset = RadioSetting("block1.rptrhold", sx, rx)
-        rptr.append(rset)
+        rptr.append(_mem_bool(
+            "block1.rptrhold", "Repeater transmit hold", _blk1.rptrhold))
 
         # ===== DTMF MEMORIES GROUP =====
         for mx in range(0, 10):
             contact = RadioSettingSubGroup("dtmf%i" % mx, "DTMF %i" % mx)
             dtmf.append(contact)
 
-            csx = _char_to_str(_dtmn[mx].id).strip()
-            rx = RadioSettingValueString(0, 8, csx)
-            sx = "Name (8 chars)"
-            rset = RadioSetting("dtmn.id/%d" % mx, sx, rx)
-            rset.set_apply_callback(_pad_str, 8, chr(255), _dtmn, "id", mx)
-            contact.append(rset)
+            contact.append(_mem_str(
+                "dtmn[%d].id" % mx, "Name (8 chars)",
+                _char_to_str(_dtmn[mx].id).strip(), 8, padchar='\xff'))
 
-            csx = _char_to_str(_dtmc[mx].code).strip()
-            rx = RadioSettingValueString(0, 16, csx)
-            sx = "Code (16 chars)"
-            rset = RadioSetting("dtmc.code/%d" % mx, sx, rx)
-            rset.set_apply_callback(_pad_str, 16, chr(255), _dtmc, "code", mx)
-            contact.append(rset)
+            contact.append(_mem_str(
+                "dtmc[%d].code" % mx, "Code (16 chars)",
+                _char_to_str(_dtmc[mx].code).strip(), 16, padchar='\xff'))
 
         # ===== Sky command Group =============
-        rx = RadioSettingValueString(0, 10, _char_to_str(_skyc.cmdr))
-        sx = "Commander call sign"
-        rset = RadioSetting("skycmd.cmdr", sx, rx)
-        rset.set_apply_callback(_pad_str, 10, chr(0), _skyc, "cmdr")
-        skyk.append(rset)
+        skyk.append(_mem_str(
+            "skycmd.cmdr", "Commander call sign",
+            _char_to_str(_skyc.cmdr), 10, padchar='\x00'))
 
-        rx = RadioSettingValueString(0, 10, _char_to_str(_skyc.tptr))
-        sx = "Transporter call sign"
-        rset = RadioSetting("skycmd.tptr", sx, rx)
-        rset.set_apply_callback(_pad_str, 10, chr(0), _skyc, "tptr")
-        skyk.append(rset)
+        skyk.append(_mem_str(
+            "skycmd.tptr", "Transporter call sign",
+            _char_to_str(_skyc.tptr), 10, padchar='\x00'))
 
-        opts = []
-        for val in TMD710_TONES:
-            opts.append(str(val))
-        rx = RadioSettingValueList(opts, current_index=_skyc.skytone)
-        sx = "Tone frequency"
-        rset = RadioSetting("skycmd.skytone", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _skyc, "skytone")
-        skyk.append(rset)
+        opts = [str(val) for val in TMD710_TONES]
+        skyk.append(_mem_list(
+            "skycmd.skytone", "Tone frequency", opts, _skyc.skytone))
 
         # ===== PM GROUPS =====
         """ These 6 blocks of 512 bytes are complete copies of each other """
@@ -944,13 +885,10 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
             if ix:          # Only PM1-5 have a stored name
                 nx = ix - 1          # Names are [0-4]
-                rx = RadioSettingValueString(
-                    0, 16, _char_to_str(_pmn[nx].pmname).strip())
-                sx = "Name"
-                rset = RadioSetting("pm_name/%i.pmname" % nx, sx, rx)
-                rset.set_apply_callback(_pad_str, 16, chr(0xff), _pmn,
-                                        "pmname", nx)
-                pmg.append(rset)
+                pmg.append(_mem_str(
+                    "pm_name[%i].pmname" % nx, "Name",
+                    _char_to_str(_pmn[nx].pmname).strip(), 16,
+                    padchar='\xff'))
 
             self._pm_settings(pmg, ix)
         return group       # END get_settings()
@@ -958,340 +896,218 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     def _pm_settings(self, pmg, ix):
         """Add the settings of PM profile *ix* to its settings group"""
         _pm = self._memobj.pmg[ix]
-        pre = "pmg/%i." % ix
+        pre = "pmg[%i]." % ix
 
         # ===== DISPLAY GROUP =====
         disp = RadioSettingSubGroup("disp%i" % ix, "Display")
         pmg.append(disp)
 
-        rx = RadioSettingValueString(0, 8, _char_to_str(_pm.pwron).strip())
-        sx = "Power-On message"
-        rset = RadioSetting(pre + "pwron", sx, rx)
-        rset.set_apply_callback(_pad_str, 8, chr(0xff), _pm, "pwron")
-        disp.append(rset)
+        disp.append(_mem_str(
+            pre + "pwron", "Power-On message",
+            _char_to_str(_pm.pwron).strip(), 8, padchar='\xff'))
 
         opts = ["VFO", "Mem Recall"]
-        rx = RadioSettingValueList(opts, current_index=_pm.a_mr)
-        sx = "A: Left Side VFO/MR"
-        rset = RadioSetting(pre + "a_mr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "a_mr")
-        disp.append(rset)
+        disp.append(_mem_list(
+            pre + "a_mr", "A: Left Side VFO/MR", opts, _pm.a_mr))
 
-        rx = RadioSettingValueInteger(0, 999, _pm.a_chn)
-        sx = "A: Left Side MR Channel"
-        rset = RadioSetting(pre + "a_chn", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_int(
+            pre + "a_chn", "A: Left Side MR Channel", 0, 999, _pm.a_chn))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.b_mr)
-        sx = "B: Right Side VFO/MR"
-        rset = RadioSetting(pre + "b_mr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "b_mr")
-        disp.append(rset)
+        disp.append(_mem_list(
+            pre + "b_mr", "B: Right Side VFO/MR", opts, _pm.b_mr))
 
-        rx = RadioSettingValueInteger(0, 999, _pm.b_chn)
-        sx = "B: Right Side MR Channel"
-        rset = RadioSetting(pre + "b_chn", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_int(
+            pre + "b_chn", "B: Right Side MR Channel", 0, 999, _pm.b_chn))
 
-        rx = RadioSettingValueInteger(0, 8, _pm.bright)
-        sx = "Brightness level"
-        rset = RadioSetting(pre + "bright", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_int(
+            pre + "bright", "Brightness level", 0, 8, _pm.bright))
 
         opts = ["Amber", "Green"]
-        rx = RadioSettingValueList(opts, current_index=_pm.bkltclr)
-        sx = "Backlight color"
-        rset = RadioSetting(pre + "bkltclr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "bkltclr")
-        disp.append(rset)
+        disp.append(_mem_list(
+            pre + "bkltclr", "Backlight color", opts, _pm.bkltclr))
 
-        rx = RadioSettingValueInteger(1, 16, int(_pm.bkltcont) + 1)
-        sx = "Contrast level"
-        rset = RadioSetting(pre + "bkltcont", sx, rx)
-        rset.set_apply_callback(_adjraw, _pm, "bkltcont", -1)
-        disp.append(rset)
+        disp.append(_mem_int(
+            pre + "bkltcont", "Contrast level", 1, 16,
+            int(_pm.bkltcont) + 1, offset=-1))
 
         opts = ["Positive", "Negative"]
-        rx = RadioSettingValueList(opts, current_index=_pm.dsprev)
-        sx = "Color mode"
-        rset = RadioSetting(pre + "dsprev", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "dsprev")
-        disp.append(rset)
+        disp.append(_mem_list(
+            pre + "dsprev", "Color mode", opts, _pm.dsprev))
 
-        rx = RadioSettingValueBoolean(bool(_pm.autobri))
-        sx = "Auto brightness"
-        rset = RadioSetting(pre + "autobri", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_bool(
+            pre + "autobri", "Auto brightness", _pm.autobri))
 
-        rx = RadioSettingValueBoolean(bool(_pm.dispbar))
-        sx = "Display partition bar"
-        rset = RadioSetting(pre + "dispbar", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_bool(
+            pre + "dispbar", "Display partition bar", _pm.dispbar))
 
-        rx = RadioSettingValueBoolean(bool(_pm.single))
-        sx = "Single band display"
-        rset = RadioSetting(pre + "single", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_bool(
+            pre + "single", "Single band display", _pm.single))
 
-        rx = RadioSettingValueBoolean(bool(_pm.autopm))
-        sx = "Auto PM Store"
-        rset = RadioSetting(pre + "autopm", sx, rx)
-        disp.append(rset)
+        disp.append(_mem_bool(
+            pre + "autopm", "Auto PM Store", _pm.autopm))
 
         # ===== AUDIO GROUP =====
         aud = RadioSettingSubGroup("aud%i" % ix, "Audio")
         pmg.append(aud)
 
-        rx = RadioSettingValueBoolean(bool(_pm.beepon))
-        sx = "Beep On"
-        rset = RadioSetting(pre + "beepon", sx, rx)
-        aud.append(rset)
+        aud.append(_mem_bool(
+            pre + "beepon", "Beep On", _pm.beepon))
 
-        rx = RadioSettingValueInteger(1, 7, int(_pm.beepvol) + 1)
-        sx = "Beep volume (1 - 7)"
-        rset = RadioSetting(pre + "beepvol", sx, rx)
-        rset.set_apply_callback(_adjraw, _pm, "beepvol", -1)
-        aud.append(rset)
+        aud.append(_mem_int(
+            pre + "beepvol", "Beep volume (1 - 7)", 1, 7,
+            int(_pm.beepvol) + 1, offset=-1))
 
         opts = ["Mode1", "Mode2"]
-        rx = RadioSettingValueList(opts, current_index=_pm.extspkr)
-        sx = "External Speaker"
-        rset = RadioSetting(pre + "extspkr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "extspkr")
-        aud.append(rset)
+        aud.append(_mem_list(
+            pre + "extspkr", "External Speaker", opts, _pm.extspkr))
 
         vgs = RadioSettingGroup("vgs%i" % ix, "VGS Plugin")
         pmg.append(vgs)
 
-        rx = RadioSettingValueBoolean(bool(_pm.pbkrpt))
-        sx = "Playback repeat"
-        rset = RadioSetting(pre + "pbkrpt", sx, rx)
-        vgs.append(rset)
+        vgs.append(_mem_bool(
+            pre + "pbkrpt", "Playback repeat", _pm.pbkrpt))
 
-        rx = RadioSettingValueInteger(0, 60, _pm.pbkint)
-        sx = "Playback repeat interval (0 - 60 secs)"
-        rset = RadioSetting(pre + "pbkint", sx, rx)
-        vgs.append(rset)
+        vgs.append(_mem_int(
+            pre + "pbkint", "Playback repeat interval (0 - 60 secs)",
+            0, 60, _pm.pbkint))
 
-        rx = RadioSettingValueBoolean(bool(_pm.cntrec))
-        sx = "Continuous recording"
-        rset = RadioSetting(pre + "cntrec", sx, rx)
-        vgs.append(rset)
+        vgs.append(_mem_bool(
+            pre + "cntrec", "Continuous recording", _pm.cntrec))
 
         opts = ["Off", "Auto", "Manual"]
-        rx = RadioSettingValueList(opts, current_index=_pm.ance)
-        sx = "Announce mode"
-        rset = RadioSetting(pre + "ance", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "ance")
-        vgs.append(rset)
+        vgs.append(_mem_list(
+            pre + "ance", "Announce mode", opts, _pm.ance))
 
         opts = ["English", "Japanese"]
-        rx = RadioSettingValueList(opts, current_index=_pm.lang)
-        sx = "Announce language"
-        rset = RadioSetting(pre + "lang", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "lang")
-        vgs.append(rset)
+        vgs.append(_mem_list(
+            pre + "lang", "Announce language", opts, _pm.lang))
 
-        rx = RadioSettingValueInteger(1, 7, int(_pm.vcvol) + 1)
-        sx = "Voice volume (1 - 7)"
-        rset = RadioSetting(pre + "vcvol", sx, rx)
-        rset.set_apply_callback(_adjraw, _pm, "vcvol", -1)
-        vgs.append(rset)
+        vgs.append(_mem_int(
+            pre + "vcvol", "Voice volume (1 - 7)", 1, 7,
+            int(_pm.vcvol) + 1, offset=-1))
 
-        rx = RadioSettingValueInteger(0, 4, _pm.vcspd)
-        sx = "Voice speed (0 - 4)"
-        rset = RadioSetting(pre + "vcspd", sx, rx)
-        vgs.append(rset)
+        vgs.append(_mem_int(
+            pre + "vcspd", "Voice speed (0 - 4)", 0, 4, _pm.vcspd))
 
         # ===== AUX GROUP =====
         aux = RadioSettingSubGroup("aux%i" % ix, "Aux")
         pmg.append(aux)
 
         opts = ["A-Band", "B-Band", "TX-A / RX-B", "RX-A / TX-B"]
-        rx = RadioSettingValueList(opts, current_index=_pm.intband)
-        sx = "Internal TNC band"
-        rset = RadioSetting(pre + "intband", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "intband")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "intband", "Internal TNC band", opts, _pm.intband))
 
-        opts = ["A-Band", "B-Band", "TX-A / RX-B", "RX-A / TX-B"]
-        rx = RadioSettingValueList(opts, current_index=_pm.extband)
-        sx = "External TNC band"
-        rset = RadioSetting(pre + "extband", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "extband")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "extband", "External TNC band", opts, _pm.extband))
 
         opts = ["1200", "9600"]
-        rx = RadioSettingValueList(opts, current_index=_pm.extbaud)
-        sx = "External TNC baud"
-        rset = RadioSetting(pre + "extbaud", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "extbaud")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "extbaud", "External TNC baud", opts, _pm.extbaud))
 
         opts = ["Off", "BUSY", "SQL", "TX", "BUSY/TX", "SQL/TX"]
-        rx = RadioSettingValueList(opts, current_index=_pm.sqcsrc)
-        sx = "SQC output source"
-        rset = RadioSetting(pre + "sqcsrc", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "sqcsrc")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "sqcsrc", "SQC output source", opts, _pm.sqcsrc))
 
         opts = ["Low", "High"]
-        rx = RadioSettingValueList(opts, current_index=_pm.sqclogic)
-        sx = "SQC logic"
-        rset = RadioSetting(pre + "sqclogic", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "sqclogic")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "sqclogic", "SQC logic", opts, _pm.sqclogic))
 
         opts = ["Off", "30", "60", "90", "120", "180"]
-        rx = RadioSettingValueList(opts, current_index=_pm.apo)
-        sx = "APO: Auto Power Off (Mins)"
-        rset = RadioSetting(pre + "apo", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "apo")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "apo", "APO: Auto Power Off (Mins)", opts, _pm.apo))
 
         scan = RadioSettingSubGroup("scan%i" % ix, "Scan")
         aux.append(scan)
 
         opts = ["Time Operate (TO)", "Carrier Operate (CO)", "Seek"]
-        rx = RadioSettingValueList(opts, current_index=_pm.scnrsm)
-        sx = "Resume mode"
-        rset = RadioSetting(pre + "scnrsm", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "scnrsm")
-        scan.append(rset)
+        scan.append(_mem_list(
+            pre + "scnrsm", "Resume mode", opts, _pm.scnrsm))
 
-        rx = RadioSettingValueInteger(1, 10, int(_pm.scntot) + 1)
-        sx = "TO delay (Secs)"
-        rset = RadioSetting(pre + "scntot", sx, rx)
-        rset.set_apply_callback(_adjraw, _pm, "scntot", -1)
-        scan.append(rset)
+        scan.append(_mem_int(
+            pre + "scntot", "TO delay (Secs)", 1, 10,
+            int(_pm.scntot) + 1, offset=-1))
 
-        rx = RadioSettingValueInteger(1, 10, int(_pm.scncot) + 1)
-        sx = "CO delay (Secs)"
-        rset = RadioSetting(pre + "scncot", sx, rx)
-        rset.set_apply_callback(_adjraw, _pm, "scncot", -1)
-        scan.append(rset)
+        scan.append(_mem_int(
+            pre + "scncot", "CO delay (Secs)", 1, 10,
+            int(_pm.scncot) + 1, offset=-1))
 
         opts = ["Mode 1: 1ch", "Mode 2: 61ch", "Mode 3: 91ch",
                 "Mode 4: 181ch"]
-        rx = RadioSettingValueList(opts, current_index=_pm.vsmode)
-        sx = "Visual scan"
-        rset = RadioSetting(pre + "vsmode", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "vsmode")
-        aux.append(rset)
+        aux.append(_mem_list(
+            pre + "vsmode", "Visual scan", opts, _pm.vsmode))
 
         # ===== TX / RX Group =========
         txrx = RadioSettingSubGroup("txrx%i" % ix, "Transmit/Receive")
         pmg.append(txrx)
 
         opts = ["A: Left", "B: Right"]
-        rx = RadioSettingValueList(opts, current_index=_pm.txband)
-        sx = "TX Side (PTT)"
-        rset = RadioSetting(pre + "txband", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "txband")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "txband", "TX Side (PTT)", opts, _pm.txband))
 
         opts = ["High (50W)", "Medium (10W)", "Low (5W)"]
-        rx = RadioSettingValueList(opts, current_index=_pm.a_pwr)
-        sx = "A-Band transmit power"
-        rset = RadioSetting(pre + "a_pwr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "a_pwr")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "a_pwr", "A-Band transmit power", opts, _pm.a_pwr))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.b_pwr)
-        sx = "B-Band transmit power"
-        rset = RadioSetting(pre + "b_pwr", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "b_pwr")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "b_pwr", "B-Band transmit power", opts, _pm.b_pwr))
 
         opts = ["Off", "125", "250", "500", "750", "1000"]
-        rx = RadioSettingValueList(opts, current_index=_pm.mutehu)
-        sx = "Rx Mute hangup time (ms)"
-        rset = RadioSetting(pre + "mutehu", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "mutehu")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "mutehu", "Rx Mute hangup time (ms)", opts, _pm.mutehu))
 
         opts = ["Off", "125", "250", "500"]
-        rx = RadioSettingValueList(opts, current_index=_pm.ssqlhu)
-        sx = "S-meter SQL hangup time (ms)"
-        rset = RadioSetting(pre + "ssqlhu", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "ssqlhu")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "ssqlhu", "S-meter SQL hangup time (ms)",
+            opts, _pm.ssqlhu))
 
-        rx = RadioSettingValueBoolean(bool(_pm.beatshft))
-        sx = "Beat shift"
-        rset = RadioSetting(pre + "beatshft", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "beatshft", "Beat shift", _pm.beatshft))
 
-        rx = RadioSettingValueBoolean(bool(_pm.asmsql))
-        sx = "A-Band S-meter SQL"
-        rset = RadioSetting(pre + "asmsql", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "asmsql", "A-Band S-meter SQL", _pm.asmsql))
 
-        rx = RadioSettingValueBoolean(bool(_pm.bsmsql))
-        sx = "B-Band S-meter SQL"
-        rset = RadioSetting(pre + "bsmsql", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "bsmsql", "B-Band S-meter SQL", _pm.bsmsql))
 
-        rx = RadioSettingValueBoolean(bool(_pm.vhfaip))
-        sx = "VHF band AIP"
-        rset = RadioSetting(pre + "vhfaip", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "vhfaip", "VHF band AIP", _pm.vhfaip))
 
-        rx = RadioSettingValueBoolean(bool(_pm.uhfaip))
-        sx = "UHF band AIP"
-        rset = RadioSetting(pre + "uhfaip", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "uhfaip", "UHF band AIP", _pm.uhfaip))
 
-        rx = RadioSettingValueBoolean(bool(_pm.mute))
-        sx = "Mute"
-        rset = RadioSetting(pre + "mute", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "mute", "Mute", _pm.mute))
 
         opts = ["3", "5", "10"]
-        rx = RadioSettingValueList(opts, current_index=_pm.tot)
-        sx = "Time-Out timer (Mins)"
-        rset = RadioSetting(pre + "tot", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "tot", "Time-Out timer (Mins)", opts, _pm.tot))
 
-        rx = RadioSettingValueBoolean(bool(_pm.wxalerta))
-        sx = "WX Alert A-band"
-        rset = RadioSetting(pre + "wxalerta", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "wxalerta", "WX Alert A-band", _pm.wxalerta))
 
-        rx = RadioSettingValueBoolean(bool(_pm.wxalertb))
-        sx = "WX Alert B-band"
-        rset = RadioSetting(pre + "wxalertb", sx, rx)
-        txrx.append(rset)
+        txrx.append(_mem_bool(
+            pre + "wxalertb", "WX Alert B-band", _pm.wxalertb))
 
         opts = ["Off", "15", "30", "60"]
-        rx = RadioSettingValueList(opts, current_index=_pm.wxscntm)
-        sx = "WX alert scan memory time (Mins)"
-        rset = RadioSetting(pre + "wxscntm", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "wxscntm")
-        txrx.append(rset)
+        txrx.append(_mem_list(
+            pre + "wxscntm", "WX alert scan memory time (Mins)",
+            opts, _pm.wxscntm))
 
         # ===== MEMORY GROUP =====
         memz = RadioSettingSubGroup("memz%i" % ix, "Memory")
         pmg.append(memz)
 
         opts = ["All Bands", "Current Band"]
-        rx = RadioSettingValueList(opts, current_index=_pm.recall)
-        sx = "Memory recall method"
-        rset = RadioSetting(pre + "recall", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "recall")
-        memz.append(rset)
+        memz.append(_mem_list(
+            pre + "recall", "Memory recall method", opts, _pm.recall))
 
-        rx = RadioSettingValueString(0, 10, _char_to_str(_pm.memgrplk))
-        sx = "Group link"
-        rset = RadioSetting(pre + "memgrplk", sx, rx)
-        memz.append(rset)
+        memz.append(_mem_str(
+            pre + "memgrplk", "Group link",
+            _char_to_str(_pm.memgrplk), 10))
 
         opts = ["Fast", "Slow"]
-        rx = RadioSettingValueList(opts, current_index=_pm.eclnkspd)
-        sx = "Echolink speed"
-        rset = RadioSetting(pre + "eclnkspd", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "eclnkspd")
-        memz.append(rset)
+        memz.append(_mem_list(
+            pre + "eclnkspd", "Echolink speed", opts, _pm.eclnkspd))
 
         # ===== PFK GROUP =====
         pfk = RadioSettingSubGroup("pfk%i" % ix, "PF Keys")
@@ -1300,17 +1116,11 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         opts = ["WX CH", "FRQ.BAND", "CTRL", "MONITOR", "VGS", "VOICE",
                 "GROUP UP", "MENU", "MUTE", "SHIFT", "DUAL", "M>V",
                 "1750 Tone"]
-        rx = RadioSettingValueList(opts, current_index=_pm.pf1key)
-        sx = "Front panel PF1 key"
-        rset = RadioSetting(pre + "pf1key", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "pf1key")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "pf1key", "Front panel PF1 key", opts, _pm.pf1key))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.pf2key)
-        sx = "Front panel PF2 key"
-        rset = RadioSetting(pre + "pf2key", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "pf2key")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "pf2key", "Front panel PF2 key", opts, _pm.pf2key))
 
         opts = ["WX CH", "FRQ.BAND", "CTRL", "MONITOR", "VGS", "VOICE",
                 "GROUP UP", "MENU", "MUTE", "SHIFT", "DUAL", "M>V",
@@ -1318,34 +1128,20 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
                 "LOCK", "A/B", "ENTER", "1750 Tone", "M.LIST",
                 "S.LIST", "MSG.NEW", "REPLY", "POS", "P.MONI",
                 "BEACON", "DX", "WX"]
-        rx = RadioSettingValueList(opts, current_index=_pm.micpf1)
-        sx = "Microphone PF1 key"
-        rset = RadioSetting(pre + "micpf1", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "micpf1")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "micpf1", "Microphone PF1 key", opts, _pm.micpf1))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.micpf2)
-        sx = "Microphone PF2 key"
-        rset = RadioSetting(pre + "micpf2", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "micpf2")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "micpf2", "Microphone PF2 key", opts, _pm.micpf2))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.micpf3)
-        sx = "Microphone PF3 key"
-        rset = RadioSetting(pre + "micpf3", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "micpf3")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "micpf3", "Microphone PF3 key", opts, _pm.micpf3))
 
-        rx = RadioSettingValueList(opts, current_index=_pm.micpf4)
-        sx = "Microphone PF4 key"
-        rset = RadioSetting(pre + "micpf4", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "micpf4")
-        pfk.append(rset)
+        pfk.append(_mem_list(
+            pre + "micpf4", "Microphone PF4 key", opts, _pm.micpf4))
 
-        rx = RadioSettingValueBoolean(bool(_pm.miclck))
-        sx = "Microphone key lock"
-        rset = RadioSetting(pre + "miclck", sx, rx)
-        pfk.append(rset)
+        pfk.append(_mem_bool(
+            pre + "miclck", "Microphone key lock", _pm.miclck))
 
         # ===== Prog VFO Group =============
         pvfo = RadioSettingGroup("pvfo%i" % ix, "Programmable VFO")
@@ -1360,146 +1156,77 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
             vfx = int(_pm.progvfo[mx].blow) / MHZ
             if vfx == 0:
                 vfx = 118
-            rx = RadioSettingValueFloat(118.0, 1299.9, vfx, 0.005, 3)
-            sx = "Low Limit (MHz)"
-            rset = RadioSetting(pre + "progvfo/%d.blow" % mx, sx, rx)
-            rset.set_apply_callback(_mhz_val, _pm.progvfo, "blow", mx)
-            vfo.append(rset)
+            vfo.append(_mem_freq(
+                pre + "progvfo[%d].blow" % mx, "Low Limit (MHz)",
+                118.0, 1299.9, vfx))
 
             vfx = int(_pm.progvfo[mx].bhigh) / MHZ
             if vfx == 0:
                 vfx = 118
-            rx = RadioSettingValueFloat(118.0, 1300.0, vfx, 0.005, 3)
-            sx = "High Limit (MHz)"
-            rset = RadioSetting(pre + "progvfo/%d.bhigh" % mx, sx, rx)
-            rset.set_apply_callback(_mhz_val, _pm.progvfo, "bhigh", mx)
-            vfo.append(rset)
+            vfo.append(_mem_freq(
+                pre + "progvfo[%d].bhigh" % mx, "High Limit (MHz)",
+                118.0, 1300.0, vfx))
 
         # ===== BMSK GROUP =====
         bmsk = RadioSettingSubGroup("bmsk%i" % ix, "Band Masks")
         pmg.append(bmsk)
 
-        rx = RadioSettingValueBoolean(bool(_pm.abnd118))
-        sx = "A/Left: 118 MHz Band"
-        rset = RadioSetting(pre + "abnd118", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.abnd144))
-        sx = "A/Left: 144 MHz Band"
-        rset = RadioSetting(pre + "abnd144", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.abnd220))
-        sx = "A/Left: 220 MHz Band"
-        rset = RadioSetting(pre + "abnd220", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.abnd300))
-        sx = "A/Left: 300 MHz Band"
-        rset = RadioSetting(pre + "abnd300", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.abnd430))
-        sx = "A/Left: 430 MHz Band"
-        rset = RadioSetting(pre + "abnd430", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.bbnd144))
-        sx = "B/Right: 144 MHz Band"
-        rset = RadioSetting(pre + "bbnd144", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.bbnd220))
-        sx = "B/Right: 220 MHz Band"
-        rset = RadioSetting(pre + "bbnd220", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.bbnd300))
-        sx = "B/Right: 300 MHz Band"
-        rset = RadioSetting(pre + "bbnd300", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.bbnd430))
-        sx = "B/Right: 430 MHz Band"
-        rset = RadioSetting(pre + "bbnd430", sx, rx)
-        bmsk.append(rset)
-
-        rx = RadioSettingValueBoolean(bool(_pm.bbnd800))
-        sx = "B/Right: 800 MHz Band"
-        rset = RadioSetting(pre + "bbnd800", sx, rx)
-        bmsk.append(rset)
+        for field, label in (
+                ("abnd118", "A/Left: 118 MHz Band"),
+                ("abnd144", "A/Left: 144 MHz Band"),
+                ("abnd220", "A/Left: 220 MHz Band"),
+                ("abnd300", "A/Left: 300 MHz Band"),
+                ("abnd430", "A/Left: 430 MHz Band"),
+                ("bbnd144", "B/Right: 144 MHz Band"),
+                ("bbnd220", "B/Right: 220 MHz Band"),
+                ("bbnd300", "B/Right: 300 MHz Band"),
+                ("bbnd430", "B/Right: 430 MHz Band"),
+                ("bbnd800", "B/Right: 800 MHz Band")):
+            bmsk.append(_mem_bool(
+                pre + field, label, getattr(_pm, field)))
 
         # ===== PM DTMF GROUP =====
         dtm = RadioSettingSubGroup("dtm%i" % ix, "DTMF")
         pmg.append(dtm)
 
-        rx = RadioSettingValueBoolean(bool(_pm.dtmfhld))
-        sx = "DTMF hold"
-        rset = RadioSetting(pre + "dtmfhld", sx, rx)
-        dtm.append(rset)
+        dtm.append(_mem_bool(
+            pre + "dtmfhld", "DTMF hold", _pm.dtmfhld))
 
         opts = ["100", "250", "500", "750", "1000", "1500", "2000"]
-        rx = RadioSettingValueList(opts, current_index=_pm.dtmfpau)
-        sx = "DTMF pause duration (mS)"
-        rset = RadioSetting(pre + "dtmfpau", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "dtmfpau")
-        dtm.append(rset)
+        dtm.append(_mem_list(
+            pre + "dtmfpau", "DTMF pause duration (mS)",
+            opts, _pm.dtmfpau))
 
         opts = ["Fast", "Slow"]
-        rx = RadioSettingValueList(opts, current_index=_pm.dtmfspd)
-        sx = "DTMF speed"
-        rset = RadioSetting(pre + "dtmfspd", sx, rx)
-        rset.set_apply_callback(_val_list, opts, _pm, "dtmfspd")
-        dtm.append(rset)
+        dtm.append(_mem_list(
+            pre + "dtmfspd", "DTMF speed", opts, _pm.dtmfspd))
 
-        rx = RadioSettingValueBoolean(bool(_pm.dtmflck))
-        sx = "DTMF lock"
-        rset = RadioSetting(pre + "dtmflck", sx, rx)
-        dtm.append(rset)
+        dtm.append(_mem_bool(
+            pre + "dtmflck", "DTMF lock", _pm.dtmflck))
 
         # ===== PM REPEATER GROUP =====
         rpt = RadioSettingSubGroup("rpt%i" % ix, "Repeater")
         pmg.append(rpt)
 
-        rx = RadioSettingValueBoolean(bool(_pm.rptr1750))
-        sx = "1750 Hz transmit hold"
-        rset = RadioSetting(pre + "rptr1750", sx, rx)
-        rpt.append(rset)
+        rpt.append(_mem_bool(
+            pre + "rptr1750", "1750 Hz transmit hold", _pm.rptr1750))
 
-        rx = RadioSettingValueBoolean(bool(_pm.rptrofst))
-        sx = "Auto repeater offset"
-        rset = RadioSetting(pre + "rptrofst", sx, rx)
-        rpt.append(rset)
+        rpt.append(_mem_bool(
+            pre + "rptrofst", "Auto repeater offset", _pm.rptrofst))
 
     def set_settings(self, settings):
-        """Convert UI modified changes into MEM_FORMAT values"""
-        for element in settings:
-            if not isinstance(element, RadioSetting):
-                self.set_settings(element)
-                continue
+        """Apply changed settings to the MEM_FORMAT object"""
+        for element in settings.walk():
             if not element.value.changed():
                 # Only settings the user actually modified are written
                 continue
-            if element.has_apply_callback():
-                LOG.debug("Using apply callback")
-                element.run_apply_callback()
-                continue
             if not element.value.get_mutable():
                 continue
-            try:
-                obj = self._memobj
-                bits = element.get_name().split(".")
-                for bit in bits[:-1]:
-                    if "/" in bit:
-                        name, index = bit.split("/", 1)
-                        obj = getattr(obj, name)[int(index)]
-                    else:
-                        obj = getattr(obj, bit)
-                LOG.debug("Setting %s = %s" % (bits[-1], element.value))
-                setattr(obj, bits[-1], element.value)
-            except Exception:
-                LOG.debug(element.get_name())
-                raise
+            if isinstance(element, MemSetting):
+                element.apply_to_memobj(self._memobj)
+            elif element.has_apply_callback():
+                LOG.debug("Using apply callback")
+                element.run_apply_callback()
 
     @classmethod
     def match_model(cls, fdata, fyle):
