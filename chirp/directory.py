@@ -129,7 +129,7 @@ def model_compat(vendor, model, variant=None):
     user-confusing circumstances.
     """
     def wrapper(cls):
-        assert issubclass(cls, chirp_common.Alias)
+        assert issubclass(cls, chirp_common.Radio)
 
         old_ident = (vendor, model)
         if variant:
@@ -225,21 +225,10 @@ def get_radio_by_image(image_file):
         if compat:
             meta_vendor, meta_model, meta_variant = compat
 
-        # If metadata, then it has to match one of the aliases or the parent
-        for alias in rclass.ALIASES + [rclass]:
-            if (alias.VENDOR == meta_vendor and alias.MODEL == meta_model and
-                    (meta_variant is None or alias.VARIANT == meta_variant)):
-
-                class DynamicRadioAlias(rclass):
-                    _orig_rclass = rclass
-                    VENDOR = meta_vendor
-                    MODEL = meta_model
-                    VARIANT = meta_variant
-
-                    def __repr__(self):
-                        return repr(self._orig_rclass)
-
-                return DynamicRadioAlias(image_file)
+        # If metadata, then it has to match a registered driver
+        if (rclass.VENDOR == meta_vendor and rclass.MODEL == meta_model and
+                (meta_variant is None or rclass.VARIANT == meta_variant)):
+            return rclass(image_file)
 
     if metadata:
         ex = errors.ImageMetadataInvalidModel("Unsupported model %s %s" % (

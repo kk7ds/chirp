@@ -2169,52 +2169,88 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
                     raise
 
 
-class UV5XAlias(chirp_common.Alias):
-    VENDOR = "Baofeng"
-    MODEL = "UV-5X"
-
-
-@directory.model_compat('Retevis', 'RT-5R')
-class RT5RAlias(chirp_common.Alias):
-    VENDOR = "Retevis"
-    MODEL = "RT5R"
-
-
-@directory.model_compat('Retevis', 'RT-5RV')
-class RT5RVAlias(chirp_common.Alias):
-    VENDOR = "Retevis"
-    MODEL = "RT5RV"
-
-
-class RT5Alias(chirp_common.Alias):
-    VENDOR = "Retevis"
-    MODEL = "RT5"
-
-
-class RT5_TPAlias(chirp_common.Alias):
-    VENDOR = "Retevis"
-    MODEL = "RT5(tri-power)"
-
-
-class RH5RAlias(chirp_common.Alias):
-    VENDOR = "Rugged"
-    MODEL = "RH5R"
-
-
-class ROUV5REXAlias(chirp_common.Alias):
-    VENDOR = "Radioddity"
-    MODEL = "UV-5R EX"
-
-
-class A5RAlias(chirp_common.Alias):
-    VENDOR = "Ansoko"
-    MODEL = "A-5R"
+@directory.register
+class BaofengUV5RGeneric(BaofengUV5R):
+    pass
 
 
 @directory.register
-class BaofengUV5RGeneric(BaofengUV5R):
-    ALIASES = [UV5XAlias, RT5RAlias, RT5RVAlias, RT5Alias, RH5RAlias,
-               ROUV5REXAlias, A5RAlias]
+class UV5XAlias(BaofengUV5RGeneric):
+    VENDOR = "Baofeng"
+    MODEL = "UV-5X"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+@directory.model_compat('Retevis', 'RT-5R')
+class RT5RAlias(BaofengUV5RGeneric):
+    VENDOR = "Retevis"
+    MODEL = "RT5R"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+@directory.model_compat('Retevis', 'RT-5RV')
+class RT5RVAlias(BaofengUV5RGeneric):
+    VENDOR = "Retevis"
+    MODEL = "RT5RV"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class RT5Alias(BaofengUV5RGeneric):
+    VENDOR = "Retevis"
+    MODEL = "RT5"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class RH5RAlias(BaofengUV5RGeneric):
+    VENDOR = "Rugged"
+    MODEL = "RH5R"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class ROUV5REXAlias(BaofengUV5RGeneric):
+    VENDOR = "Radioddity"
+    MODEL = "UV-5R EX"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class A5RAlias(BaofengUV5RGeneric):
+    VENDOR = "Ansoko"
+    MODEL = "A-5R"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
@@ -2351,42 +2387,10 @@ class IntekKT980Radio(BaofengUV5R):
         return False
 
 
-class ROGA5SAlias(chirp_common.Alias):
-    VENDOR = "Radioddity"
-    MODEL = "GA-5S"
-
-
-class UV5XPAlias(chirp_common.Alias):
-    VENDOR = "Baofeng"
-    MODEL = "UV-5XP"
-
-
-class TSTIF8Alias(chirp_common.Alias):
-    VENDOR = "TechSide"
-    MODEL = "TI-F8+"
-
-
-class TenwayUV5RPro(chirp_common.Alias):
-    VENDOR = 'Tenway'
-    MODEL = 'UV-5R Pro'
-
-
-class TSTST9Alias(chirp_common.Alias):
-    VENDOR = "TechSide"
-    MODEL = "TS-T9+"
-
-
-class TDUV5RRadio(chirp_common.Alias):
-    VENDOR = "TIDRADIO"
-    MODEL = "TD-UV5R TriPower"
-
-
 @directory.register
 class BaofengBFF8HPRadio(BaofengUV5R):
     VENDOR = "Baofeng"
     MODEL = "BF-F8HP"
-    ALIASES = [RT5_TPAlias, ROGA5SAlias, UV5XPAlias, TSTIF8Alias,
-               TenwayUV5RPro, TSTST9Alias, TDUV5RRadio]
     _basetype = BASETYPE_F8HP
     _idents = [UV5R_MODEL_291,
                UV5R_MODEL_A58
@@ -2405,16 +2409,87 @@ class BaofengBFF8HPRadio(BaofengUV5R):
         return False
 
 
-class TenwayUV82Pro(chirp_common.Alias):
+@directory.register
+class RT5_TPAlias(BaofengBFF8HPRadio):
+    VENDOR = "Retevis"
+    MODEL = "RT5(tri-power)"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class ROGA5SAlias(BaofengBFF8HPRadio):
+    VENDOR = "Radioddity"
+    MODEL = "GA-5S"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class UV5XPAlias(BaofengBFF8HPRadio):
+    VENDOR = "Baofeng"
+    MODEL = "UV-5XP"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class TSTIF8Alias(BaofengBFF8HPRadio):
+    VENDOR = "TechSide"
+    MODEL = "TI-F8+"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class TenwayUV5RPro(BaofengBFF8HPRadio):
     VENDOR = 'Tenway'
-    MODEL = 'UV-82 Pro'
+    MODEL = 'UV-5R Pro'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class TSTST9Alias(BaofengBFF8HPRadio):
+    VENDOR = "TechSide"
+    MODEL = "TS-T9+"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class TDUV5RRadio(BaofengBFF8HPRadio):
+    VENDOR = "TIDRADIO"
+    MODEL = "TD-UV5R TriPower"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
 class BaofengUV82HPRadio(BaofengUV5R):
     VENDOR = "Baofeng"
     MODEL = "UV-82HP"
-    ALIASES = [TenwayUV82Pro]
     _basetype = BASETYPE_UV82HP
     _idents = [UV5R_MODEL_UV82]
     _vhf_range = (136000000, 175000000)
@@ -2430,6 +2505,17 @@ class BaofengUV82HPRadio(BaofengUV5R):
 
     def _is_orig(self):
         # Override this for UV82HP to always return False
+        return False
+
+
+@directory.register
+class TenwayUV82Pro(BaofengUV82HPRadio):
+    VENDOR = 'Tenway'
+    MODEL = 'UV-82 Pro'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
         return False
 
 

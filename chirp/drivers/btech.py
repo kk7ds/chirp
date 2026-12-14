@@ -4005,33 +4005,6 @@ class BTech(BTechMobileCommon):
         self.set_options()
 
 
-# Declaring Aliases (Clones of the real radios)
-class JT2705M(chirp_common.Alias):
-    VENDOR = "Jetstream"
-    MODEL = "JT2705M"
-
-
-class JT6188Mini(chirp_common.Alias):
-    VENDOR = "Juentai"
-    MODEL = "JT-6188 Mini"
-
-
-class JT6188Plus(chirp_common.Alias):
-    VENDOR = "Juentai"
-    MODEL = "JT-6188 Plus"
-
-
-class SSGT890(chirp_common.Alias):
-    VENDOR = "Sainsonic"
-    MODEL = "GT-890"
-
-
-class ZastoneMP300(chirp_common.Alias):
-    VENDOR = "Zastone"
-    MODEL = "MP-300"
-
-
-# real radios
 @directory.register
 class UV2501(BTech):
     """Baofeng Tech UV2501"""
@@ -4074,8 +4047,17 @@ class MINI8900(BTech):
     MODEL = "MINI-8900"
     _magic = MSTRING_MINI8900
     _fileid = [MINI8900_fp]
-    # Clones
-    ALIASES = [JT6188Plus]
+
+
+@directory.register
+class JT6188Plus(MINI8900):
+    VENDOR = "Juentai"
+    MODEL = "JT-6188 Plus"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
@@ -4087,16 +4069,21 @@ class KTUV980(BTech):
     _uhf_range = (400000000, 481000000)
     _magic = MSTRING_MINI8900
     _fileid = [KTUV980_fp]
-    # Clones
-    ALIASES = [JT2705M]
+
+
+@directory.register
+class JT2705M(KTUV980):
+    VENDOR = "Jetstream"
+    MODEL = "JT2705M"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
 
 # Please note that there is a version of this radios that is a clone of the
 # Waccom Mini8900, maybe an early version?
-
-
-class OTGRadioV1(chirp_common.Alias):
-    VENDOR = 'OTGSTUFF'
-    MODEL = 'OTG Radio v1'
 
 
 @directory.register
@@ -4116,8 +4103,39 @@ class KT9800(BTech):
                KT8900_fp6,
                KT8900_fp7,
                KT8900_fp8]
-    # Clones
-    ALIASES = [JT6188Mini, SSGT890, ZastoneMP300]
+
+
+@directory.register
+class JT6188Mini(KT9800):
+    VENDOR = "Juentai"
+    MODEL = "JT-6188 Mini"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class SSGT890(KT9800):
+    VENDOR = "Sainsonic"
+    MODEL = "GT-890"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class ZastoneMP300(KT9800):
+    VENDOR = "Zastone"
+    MODEL = "MP-300"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
@@ -4508,18 +4526,6 @@ class BTechColor(BTechMobileCommon):
         self._uhf_range = uhf
 
 
-# Declaring Aliases (Clones of the real radios)
-class SKT8900D(chirp_common.Alias):
-    VENDOR = "Surecom"
-    MODEL = "S-KT8900D"
-
-
-class QB25(chirp_common.Alias):
-    VENDOR = "Radioddity"
-    MODEL = "QB25"
-
-
-# real radios
 @directory.register
 class UV25X2(BTechColor):
     """Baofeng Tech UV25X2"""
@@ -4604,8 +4610,28 @@ class KT7900D(BTechColor):
     _fileid = [KT7900D_fp, KT7900D_fp1, KT7900D_fp2, KT7900D_fp3, KT7900D_fp4,
                KT7900D_fp5, KT7900D_fp6, KT7900D_fp7, KT7900D_fp8, KT7900D_fp9,
                QB25_fp, KT7900D_fp10]
-    # Clones
-    ALIASES = [SKT8900D, QB25]
+
+
+@directory.register
+class SKT8900D(KT7900D):
+    VENDOR = "Surecom"
+    MODEL = "S-KT8900D"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class QB25(KT7900D):
+    VENDOR = "Radioddity"
+    MODEL = "QB25"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
@@ -4622,8 +4648,16 @@ class KT8900D(BTechColor):
     _fileid = [KT8900D_fp5, KT8900D_fp4, KT8900D_fp3, KT8900D_fp2, KT8900D_fp1,
                KT8900D_fp]
 
-    # Clones
-    ALIASES = [OTGRadioV1]
+
+@directory.register
+class OTGRadioV1(KT8900D):
+    VENDOR = 'OTGSTUFF'
+    MODEL = 'OTG Radio v1'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register

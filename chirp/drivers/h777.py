@@ -269,36 +269,6 @@ def do_upload(radio):
     _h777_exit_programming_mode(radio.pipe)
 
 
-class ArcshellAR5(chirp_common.Alias):
-    VENDOR = 'Arcshell'
-    MODEL = 'AR-5'
-
-
-class ArcshellAR6(chirp_common.Alias):
-    VENDOR = 'Arcshell'
-    MODEL = 'AR-6'
-
-
-class GV8SAlias(chirp_common.Alias):
-    VENDOR = 'Greaval'
-    MODEL = 'GV-8S'
-
-
-class GV9SAlias(chirp_common.Alias):
-    VENDOR = 'Greaval'
-    MODEL = 'GV-9S'
-
-
-class A8SAlias(chirp_common.Alias):
-    VENDOR = 'Ansoko'
-    MODEL = 'A-8S'
-
-
-class TenwayTW325Alias(chirp_common.Alias):
-    VENDOR = 'Tenway'
-    MODEL = 'TW-325'
-
-
 @directory.register
 class H777Radio(chirp_common.CloneModeRadio):
     """HST H-777"""
@@ -315,8 +285,6 @@ class H777Radio(chirp_common.CloneModeRadio):
                     chirp_common.PowerLevel("High", watts=5.00)]
     VALID_BANDS = (400000000, 490000000)
     MAX_VOXLEVEL = 5
-    ALIASES = [ArcshellAR5, ArcshellAR6, GV8SAlias, GV9SAlias, A8SAlias,
-               TenwayTW325Alias]
     SIDEKEYFUNCTION_LIST = ["Off", "Monitor", "Transmit Power", "Alarm"]
     SCANMODE_LIST = ["Carrier", "Time"]
 
@@ -693,10 +661,75 @@ class H777Radio(chirp_common.CloneModeRadio):
 
 
 @directory.register
+class ArcshellAR5(H777Radio):
+    VENDOR = 'Arcshell'
+    MODEL = 'AR-5'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class ArcshellAR6(H777Radio):
+    VENDOR = 'Arcshell'
+    MODEL = 'AR-6'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class GV8SAlias(H777Radio):
+    VENDOR = 'Greaval'
+    MODEL = 'GV-8S'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class GV9SAlias(H777Radio):
+    VENDOR = 'Greaval'
+    MODEL = 'GV-9S'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class A8SAlias(H777Radio):
+    VENDOR = 'Ansoko'
+    MODEL = 'A-8S'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class TenwayTW325Alias(H777Radio):
+    VENDOR = 'Tenway'
+    MODEL = 'TW-325'
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
 class RetevisH777(H777Radio):
     VENDOR = 'Retevis'
     MODEL = 'H777'
-    ALIASES = []
 
     @classmethod
     def detect_from_serial(cls, pipe):
@@ -766,7 +799,6 @@ class MP31Radio(H777Radio):
     _ranges = [(0x0000, 0x0400)]
     _memsize = 0x0400
     _has_sidekey = False
-    ALIASES = []
 
     def process_mmap(self):
         self._memobj = bitwise.parse(
@@ -851,7 +883,6 @@ class H777TestCase(unittest.TestCase):
 class ROGA2SRadio(H777Radio):
     VENDOR = "Radioddity"
     MODEL = "GA-2S"
-    ALIASES = []
     _has_fm = False
     SIDEKEYFUNCTION_LIST = ["Off", "Monitor", "Unused", "Alarm"]
 
@@ -865,7 +896,6 @@ class ROGA2SRadio(H777Radio):
 class H777PlusRadio(H777Radio):
     VENDOR = "Retevis"
     MODEL = "H777 Plus"
-    ALIASES = []
     _has_fm = False
     _has_scanmodes = False
 
@@ -879,7 +909,6 @@ class H777PlusRadio(H777Radio):
 class BFM4Radio(H777Radio):
     VENDOR = "Baofeng"
     MODEL = "BF-M4"
-    ALIASES = []
     _has_fm = False
 
     @classmethod
@@ -892,7 +921,6 @@ class BFM4Radio(H777Radio):
 class MT8SRadio(H777Radio):
     VENDOR = "MaxTalker"
     MODEL = "MT-8S"
-    ALIASES = []
     _has_fm = False
 
     @classmethod
@@ -906,7 +934,6 @@ class BF1901Radio(H777Radio):
     VENDOR = "Baofeng"
     MODEL = "BF-1901"
     PROGRAM_CMD = b'PWPG970'
-    ALIASES = []
 
     VALID_BANDS = (400000000, 520000000)
     MAX_VOXLEVEL = 9
@@ -931,7 +958,6 @@ class BF1901Radio(H777Radio):
 class BF1904Radio(BF1901Radio):
     VENDOR = "Baofeng"
     MODEL = "BF-1904"
-    ALIASES = []
 
     # TODO: Is it 1 watt?
     POWER_LEVELS = [chirp_common.PowerLevel("Low", watts=1.00),
@@ -947,7 +973,6 @@ class BF1904Radio(BF1901Radio):
 class BF1909Radio(BF1901Radio):
     VENDOR = "Baofeng"
     MODEL = "BF-1909"
-    ALIASES = []
     IDENT = [b"P320h",
              b"P3107" + b"\xF4" + b"AM",
              ]
@@ -973,7 +998,6 @@ class BF1909Radio(BF1901Radio):
 class MAVERICKRA100Radio(BFM4Radio):
     VENDOR = "Maverick"
     MODEL = "RA-100"
-    ALIASES = []
 
     @classmethod
     def match_model(cls, filedata, filename):
@@ -985,7 +1009,6 @@ class MAVERICKRA100Radio(BFM4Radio):
 class MAVERICKRA425Radio(BF1904Radio):
     VENDOR = "Maverick"
     MODEL = "RA-425"
-    ALIASES = []
     _has_fm = False
 
     @classmethod
@@ -1063,7 +1086,6 @@ class ZartekZA758Radio(H777Radio):
     MODEL = "ZA-758"
     PROGRAM_CMD = b"LROGRAM"
     IDENT = [b"SMP558\x00\x00"]
-    ALIASES = []
 
     # Low is the 500 mW licence-free limit the radio ships with.
     # TODO: High has not been measured; 2 W is the rating of the ZA-748.

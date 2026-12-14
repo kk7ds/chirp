@@ -83,10 +83,7 @@ class ChirpRadioInfo(common.ChirpEditor, common.ChirpSyncEditor):
         accessibility.enable_propgrid_a11y(pg, _('Radio Info: Driver'))
         self._group_control.AddPage(pg, _('Driver'))
 
-        try:
-            rclass = self._radio._orig_rclass
-        except AttributeError:
-            rclass = self._radio.__class__
+        rclass = self._radio.__class__
 
         p = wx.propgrid.StringProperty('class', 'class',
                                        rclass.__name__)

@@ -236,18 +236,11 @@ class ICx90BankModel(icf.IcomIndexedBankModel):
         return banks
 
 
-class ICT90_Alias(chirp_common.Alias):
-    VENDOR = "Icom"
-    MODEL = "IC-T90"
-
-
 @directory.register
 class ICx90Radio(icf.IcomCloneModeRadio):
     """Icom IC-E/T90"""
     VENDOR = "Icom"
     MODEL = "IC-E90"
-
-    ALIASES = [ICT90_Alias]
 
     _model = "\x25\x07\x00\x01"
     _memsize = 0x2d40
@@ -735,6 +728,17 @@ class ICx90Radio(icf.IcomCloneModeRadio):
 
     def get_bank_model(self):
         return ICx90BankModel(self)
+
+
+@directory.register
+class ICT90_Alias(ICx90Radio):
+    VENDOR = "Icom"
+    MODEL = "IC-T90"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 class ICx90Radio_ham(ICx90Radio):

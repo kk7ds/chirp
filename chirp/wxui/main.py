@@ -1875,12 +1875,7 @@ class ChirpMain(wx.Frame):
     @common.error_proof()
     def _menu_reload_driver(self, event, andfile=False):
         radio = self.current_editorset.radio
-        try:
-            # If we were loaded from a dynamic alias in directory,
-            # get the pointer to the original
-            orig_rclass = radio._orig_rclass
-        except AttributeError:
-            orig_rclass = radio.__class__
+        orig_rclass = radio.__class__
 
         # Save a reference to the radio's internal mmap. If the radio does
         # anything strange or does not follow the typical convention, this

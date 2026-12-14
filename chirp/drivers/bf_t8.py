@@ -851,19 +851,21 @@ class BFT8Radio(chirp_common.CloneModeRadio):
         return False
 
 
-class BFU9Alias(chirp_common.Alias):
+@directory.register
+class BaofengBFT8Generic(BFT8Radio):
+    pass
+
+
+@directory.register
+class BFU9Alias(BaofengBFT8Generic):
     VENDOR = "Baofeng"
     MODEL = "BF-U9"
 
 
-class AR8Alias(chirp_common.Alias):
+@directory.register
+class AR8Alias(BaofengBFT8Generic):
     VENDOR = "Arcshell"
     MODEL = "AR-8"
-
-
-@directory.register
-class BaofengBFT8Generic(BFT8Radio):
-    ALIASES = [BFU9Alias, AR8Alias, ]
 
 
 @directory.register

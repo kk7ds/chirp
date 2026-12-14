@@ -33,8 +33,6 @@ class TestCaseDetect(base.DriverTest):
             self.assertEqual([], history.get_history(),
                              'Drivers should not log warnings/errors for '
                              'good images')
-        if hasattr(radio, '_orig_rclass'):
-            radio = radio._orig_rclass(self.TEST_IMAGE)
         if isinstance(self.radio, radio.__class__):
             # If we are a sub-device of the detected class then that's fine.
             # There's no good way for us to know that other than checking, so

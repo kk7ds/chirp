@@ -164,12 +164,6 @@ for radio in directory.DRV_TO_RADIO.values():
         continue
 
     models.append(radio)
-    for alias in radio.ALIASES:
-        class DynamicRadioAlias(radio):
-            VENDOR = alias.VENDOR
-            MODEL = alias.MODEL
-            VARIANT = alias.VARIANT
-        models.append(DynamicRadioAlias)
 
 
 def get_key(rc):
