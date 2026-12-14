@@ -84,6 +84,165 @@ TMD710_CHARS = chirp_common.CHARSET_ASCII
 TMD710_CHARS += chr(34)     # "
 
 
+# Structure definitions shared by the TM-D710 and TM-D710G memory formats.
+# The per-model MEM_FORMAT strings define struct chns and the memory layout.
+MEM_DEFS = """
+struct block1_fields {
+u8   unk000[21];
+u8   ansbck;
+u8   pmrecall;            // 0x0016
+u8   pnlklk;
+u8   dspmemch;
+u8   m10mz;
+u8   micsens;
+u8   opband;
+u8   unk01c;
+u8   rptrmode;
+u8   rptrhold;
+u8   rptridx;
+u8   unk020;
+u8   pcbaud;
+u8   unk022;
+u8   pwdon;               //  0x0023
+u8   unk024[6];
+char pswd[6];             // 0x023a - 23f
+};
+
+struct dtmf_code {
+char code[16];            // @ 0x0030
+};
+
+struct dtmf_id {
+char id[8];               // 0x00d0 - 0x011f
+};
+
+struct block1a_fields {    // block1a: 0x0120 - 0x023f
+u8   unk0120[80];
+char rptrid[12];          // 0x0170 - 017b
+u8   unk017c[132];        // 0x017c - 0x01ff
+};
+
+struct pm_grp {         // 512 bytes per group
+u8   unk0200;
+u8   a_mr;
+u8   unk0202[5];
+u8   a_pwr;
+u8   wxalerta;
+u8   asmsql;
+u8   a_chn;
+u8   unk020b;
+u8   unk020c;
+u8   b_mr;
+u8   unk020e[5];
+u8   b_pwr;
+u8   wxalertb;
+u8   bsmsql;
+u8   b_chn;
+u8   unk0217[27];
+u8   sqclogic;
+u8   txband;
+u8   single;
+u8   unk0235;
+u8   mute;
+u8   unk0237[9];
+struct chns vfo[10];         // 0x0240 - 0x02df
+char pwron[8];
+u8   unk02e8[8];
+char memgrplk[10];
+u8   unk02fa[6];
+struct {
+    ul32 blow;
+    ul32 bhigh;
+} progvfo[10];
+u8   beepon;
+u8   beepvol;
+u8   extspkr;
+u8   ance;
+u8   lang;
+u8   vcvol;
+u8   vcspd;
+u8   pbkrpt;
+u8   pbkint;
+u8   cntrec;
+u8   vhfaip;
+u8   uhfaip;
+u8   ssqlhu;
+u8   mutehu;
+u8   beatshft;
+u8   tot;
+u8   recall;
+u8   eclnkspd;
+u8   dtmfhld;
+u8   dtmfspd;
+u8   dtmfpau;
+u8   dtmflck;
+u8   rptrofst;
+u8   rptr1750;
+u8   bright;
+u8   autobri;
+u8   bkltclr;
+u8   pf1key;
+u8   pf2key;
+u8   micpf1;
+u8   micpf2;
+u8   micpf3;
+u8   micpf4;
+u8   miclck;
+u8   unk0372;
+u8   scnrsm;
+u8   apo;
+u8   extband;
+u8   extbaud;
+u8   sqcsrc;
+u8   autopm;
+u8   dispbar;
+u8   unk037a;
+u8   bkltcont;
+u8   dsprev;
+u8   vsmode;
+u8   intband;
+u8   wxscntm;
+u8   scntot;
+u8   scncot;
+u8   unk0382[14];
+u8   abnd118;
+u8   abnd144;
+u8   abnd220;
+u8   abnd300;
+u8   abnd430;
+u8   bbnd144;
+u8   bbnd220;
+u8   bbnd300;
+u8   bbnd430;
+u8   bbnd800;
+u8   unk039a[102];      // to 0x03ff
+};                        // end of struct pm
+
+struct chmap_entry {
+u8   band;
+u8   skip;
+};
+
+struct name8 {
+char name[8];
+};
+
+struct pm_name_entry {
+char pmname[16];
+};
+
+struct mcp_com {
+char comnt[32];
+};
+
+struct sky_cmd {
+char cmdr[10];
+char tptr[10];
+u8  skytone;          // 0x08574 / 0x08674
+};
+"""
+
+
 def _command(ser, cmd, rsplen, w8t=0.01):
     """Send cmd to radio via ser port
     cmd is output string with possible terminator
@@ -1415,233 +1574,21 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
     u8   cross;           // not used
     };
 
-    struct pm_grp {         // 512 bytes per group
-    u8   unk0200;
-    u8   a_mr;
-    u8   unk0202;
-    u8   unk0203;
-    u8   unk0204;
-    u8   unk0205;
-    u8   unk0206;
-    u8   a_pwr;
-    u8   wxalerta;
-    u8   asmsql;
-    u8   a_chn;
-    u8   unk020b;
-    u8   unk020c;
-    u8   b_mr;
-    u8   unk020e;
-    u8   unk020f;
-    u8   unk0210;
-    u8   unk0211;
-    u8   unk0212;
-    u8   b_pwr;
-    u8   wxalertb;
-    u8   bsmsql;
-    u8   b_chn;
-    u8   unk0217;
-    u8   unk0218;
-    u8   unk0219;
-    u8   unk021a;
-    u8   unk021b;
-    u8   unk021c;
-    u8   unk021d;
-    u8   unk021e;
-    u8   unk021f;
-    u8   unk0220;
-    u8   unk0221;
-    u8   unk0222;
-    u8   unk0223;
-    u8   unk0224;
-    u8   unk0225;
-    u8   unk0226;
-    u8   unk0227;
-    u8   unk0228;
-    u8   unk0229;
-    u8   unk022a;
-    u8   unk022b;
-    u8   unk022c;
-    u8   unk022d;
-    u8   unk022e;
-    u8   unk022f;
-    u8   unk0230;
-    u8   unk0231;
-    u8   sqclogic;
-    u8   txband;
-    u8   single;
-    u8   unk0235;
-    u8   mute;
-    u8   unk0237;
-    u8   unk0238;
-    u8   unk0239;
-    u8   unk0237a;
-    u8   unk023b;
-    u8   unk023c;
-    u8   unk023d;
-    u8   unk023e;
-    u8   unk023f;
-    struct chns vfo[10];         // 0x0240 - 0x02df
-    char pwron[8];
-    u8   unk02e8;
-    u8   unk02e9;
-    u8   unk02ea;
-    u8   unk02eb;
-    u8   unk02ec;
-    u8   unk02ed;
-    u8   unk02ee;
-    u8   unk02ef;
-    char memgrplk[10];
-    u8   unk02fa;
-    u8   unk02fb;
-    u8   unk02fc;
-    u8   unk02fd;
-    u8   unk02fe;
-    u8   unk02ff;
-    struct {
-        ul32 blow;
-        ul32 bhigh;
-    } progvfo[10];
-    u8   beepon;
-    u8   beepvol;
-    u8   extspkr;
-    u8   ance;
-    u8   lang;
-    u8   vcvol;
-    u8   vcspd;
-    u8   pbkrpt;
-    u8   pbkint;
-    u8   cntrec;
-    u8   vhfaip;
-    u8   uhfaip;
-    u8   ssqlhu;
-    u8   mutehu;
-    u8   beatshft;
-    u8   tot;
-    u8   recall;
-    u8   eclnkspd;
-    u8   dtmfhld;
-    u8   dtmfspd;
-    u8   dtmfpau;
-    u8   dtmflck;
-    u8   rptrofst;
-    u8   rptr1750;
-    u8   bright;
-    u8   autobri;
-    u8   bkltclr;
-    u8   pf1key;
-    u8   pf2key;
-    u8   micpf1;
-    u8   micpf2;
-    u8   micpf3;
-    u8   micpf4;
-    u8   miclck;
-    u8   unk0372;
-    u8   scnrsm;
-    u8   apo;
-    u8   extband;
-    u8   extbaud;
-    u8   sqcsrc;
-    u8   autopm;
-    u8   dispbar;
-    u8   unk037a;
-    u8   bkltcont;
-    u8   dsprev;
-    u8   vsmode;
-    u8   intband;
-    u8   wxscntm;
-    u8   scntot;
-    u8   scncot;
-    u8   unk0382;
-    u8   unk0383;
-    u8   unk0384;
-    u8   unk0385;
-    u8   unk0386;
-    u8   unk0387;
-    u8   unk0388;
-    u8   unk0389;
-    u8   unk038a;
-    u8   unk038b;
-    u8   unk038c;
-    u8   unk038d;
-    u8   unk038e;
-    u8   unk038f;
-    u8   abnd118;
-    u8   abnd144;
-    u8   abnd220;
-    u8   abnd300;
-    u8   abnd430;
-    u8   bbnd144;
-    u8   bbnd220;
-    u8   bbnd300;
-    u8   bbnd430;
-    u8   bbnd800;
-    u8   unk039a;
-    u8   unk039b;
-    u8   unk039c;
-    u8   unk039d;
-    u8   unk039e;
-    u8   unk039f;
-    u8   unk03a0[96];       // to 0x03ff
-    };                        // end of struct pm
-
+    """ + MEM_DEFS + """
     #seekto 0x0000;         // block1: x000 - x023f
-    struct {
-    u8   unk000[16];
-    u8   unk010;
-    u8   unk011;
-    char unk012[3];
-    u8   ansbck;
-    u8   pmrecall;            // 0x0016
-    u8   pnlklk;
-    u8   dspmemch;
-    u8   m10mz;
-    u8   micsens;
-    u8   opband;
-    u8   unk01c;
-    u8   rptrmode;
-    u8   rptrhold;
-    u8   rptridx;
-    u8   unk020;
-    u8   pcbaud;
-    u8   unk022;
-    u8   pwdon;               //  0x0023
-    u8   unk024;
-    u8   unk025;
-    u8   unk026;
-    u8   unk027;
-    u8   unk028;
-    u8   unk029;
-    char pswd[6];             // 0x023a - 23f
-    } block1;
+    struct block1_fields block1;
 
     #seekto 0x0030;
-    struct {
-    char code[16];            // @ 0x0030
-    } dtmc[10];
+    struct dtmf_code dtmc[10];
 
-    struct {
-    char id[8];               // 0x00d0 - 0x011f
-    } dtmn[10];
+    struct dtmf_id dtmn[10];
 
-    struct {                    // block1a: 0x0120 - 0x023f
-    u8   unk0120;
-    u8   unk0121;
-    u8   unk0122[78];
-    char rptrid[12];          // 0x0170 - 017b
-    u8   unk017c;
-    u8   unk017d;
-    u8   unk017e;
-    u8   unk017f;
-    u8   unk0180[128];        // 0x0180 - 0x01ff
-    } block1a;
+    struct block1a_fields block1a;
 
     struct pm_grp pmg[6];       // 0x0200 - 0x0dff
 
     #seekto 0x0e00;
-    struct {
-    u8   band;
-    u8   skip;
-    } chmap[1030];              // to 0x0160b
+    struct chmap_entry chmap[1030];              // to 0x0160b
 
     #seekto 0x01700;            // 0x01700 - 0x0575f
     struct chns ch_mem[1030];   // 0-999 MR and 1000 -1029 Specials
@@ -1650,31 +1597,19 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
     struct chns call[2];
 
     #seekto 0x05800;
-    struct {
-    char name[8];
-    } ch_nam[1020];         // ends @ 0x07e0
+    struct name8 ch_nam[1020];         // ends @ 0x07e0
 
     #seekto 0x077e0;        // 0x077e0 - 0x07830
-    struct {
-    char name[8];
-    } wxnam[10];
+    struct name8 wxnam[10];
 
     #seekto 0x07da0;
-    struct {
-    char pmname[16];
-    } pm_name[5];
+    struct pm_name_entry pm_name[5];
 
     #seekto 0x07df0;
-    struct {
-    char comnt[32];
-    } mcpcom;
+    struct mcp_com mcpcom;
 
     #seekto 0x08460;        // block 0x7f is skipped, so this is radio 0x8560
-    struct {
-    char cmdr[10];
-    char tptr[10];
-    u8  skytone;          // 0x08574
-    } skycmd;
+    struct sky_cmd skycmd;
                         // data stops at 0x09b98
     """
 
@@ -1852,233 +1787,21 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
     u8   splitstep;
     };
 
-    struct pm_grp {         // 512 bytes per group
-    u8   unk0200;
-    u8   a_mr;
-    u8   unk0202;
-    u8   unk0203;
-    u8   unk0204;
-    u8   unk0205;
-    u8   unk0206;
-    u8   a_pwr;
-    u8   wxalerta;
-    u8   asmsql;
-    u8   a_chn;
-    u8   unk020b;
-    u8   unk020c;
-    u8   b_mr;
-    u8   unk020e;
-    u8   unk020f;
-    u8   unk0210;
-    u8   unk0211;
-    u8   unk0212;
-    u8   b_pwr;
-    u8   wxalertb;
-    u8   bsmsql;
-    u8   b_chn;
-    u8   unk0217;
-    u8   unk0218;
-    u8   unk0219;
-    u8   unk021a;
-    u8   unk021b;
-    u8   unk021c;
-    u8   unk021d;
-    u8   unk021e;
-    u8   unk021f;
-    u8   unk0220;
-    u8   unk0221;
-    u8   unk0222;
-    u8   unk0223;
-    u8   unk0224;
-    u8   unk0225;
-    u8   unk0226;
-    u8   unk0227;
-    u8   unk0228;
-    u8   unk0229;
-    u8   unk022a;
-    u8   unk022b;
-    u8   unk022c;
-    u8   unk022d;
-    u8   unk022e;
-    u8   unk022f;
-    u8   unk0230;
-    u8   unk0231;
-    u8   sqclogic;
-    u8   txband;
-    u8   single;
-    u8   unk0235;
-    u8   mute;
-    u8   unk0237;
-    u8   unk0238;
-    u8   unk0239;
-    u8   unk0237a;
-    u8   unk023b;
-    u8   unk023c;
-    u8   unk023d;
-    u8   unk023e;
-    u8   unk023f;
-    struct chns vfo[10];         // 0x0240 - 0x02df
-    char pwron[8];
-    u8   unk02e8;
-    u8   unk02e9;
-    u8   unk02ea;
-    u8   unk02eb;
-    u8   unk02ec;
-    u8   unk02ed;
-    u8   unk02ee;
-    u8   unk02ef;
-    char memgrplk[10];
-    u8   unk02fa;
-    u8   unk02fb;
-    u8   unk02fc;
-    u8   unk02fd;
-    u8   unk02fe;
-    u8   unk02ff;
-    struct {
-        ul32 blow;
-        ul32 bhigh;
-    } progvfo[10];
-    u8   beepon;
-    u8   beepvol;
-    u8   extspkr;
-    u8   ance;
-    u8   lang;
-    u8   vcvol;
-    u8   vcspd;
-    u8   pbkrpt;
-    u8   pbkint;
-    u8   cntrec;
-    u8   vhfaip;
-    u8   uhfaip;
-    u8   ssqlhu;
-    u8   mutehu;
-    u8   beatshft;
-    u8   tot;
-    u8   recall;
-    u8   eclnkspd;
-    u8   dtmfhld;
-    u8   dtmfspd;
-    u8   dtmfpau;
-    u8   dtmflck;
-    u8   rptrofst;
-    u8   rptr1750;
-    u8   bright;
-    u8   autobri;
-    u8   bkltclr;
-    u8   pf1key;
-    u8   pf2key;
-    u8   micpf1;
-    u8   micpf2;
-    u8   micpf3;
-    u8   micpf4;
-    u8   miclck;
-    u8   unk0372;
-    u8   scnrsm;
-    u8   apo;
-    u8   extband;
-    u8   extbaud;
-    u8   sqcsrc;
-    u8   autopm;
-    u8   dispbar;
-    u8   unk037a;
-    u8   bkltcont;
-    u8   dsprev;
-    u8   vsmode;
-    u8   intband;
-    u8   wxscntm;
-    u8   scntot;
-    u8   scncot;
-    u8   unk0382;
-    u8   unk0383;
-    u8   unk0384;
-    u8   unk0385;
-    u8   unk0386;
-    u8   unk0387;
-    u8   unk0388;
-    u8   unk0389;
-    u8   unk038a;
-    u8   unk038b;
-    u8   unk038c;
-    u8   unk038d;
-    u8   unk038e;
-    u8   unk038f;
-    u8   abnd118;
-    u8   abnd144;
-    u8   abnd220;
-    u8   abnd300;
-    u8   abnd430;
-    u8   bbnd144;
-    u8   bbnd220;
-    u8   bbnd300;
-    u8   bbnd430;
-    u8   bbnd800;
-    u8   unk039a;
-    u8   unk039b;
-    u8   unk039c;
-    u8   unk039d;
-    u8   unk039e;
-    u8   unk039f;
-    u8   unk03a0[96];       // to 0x03ff
-    };                        // end of struct pm
-
+    """ + MEM_DEFS + """
     #seekto 0x0000;         // block1: x000 - x023f
-    struct {
-    u8   unk000[16];
-    u8   unk010;
-    u8   unk011;
-    char unk012[3];
-    u8   ansbck;
-    u8   pmrecall;            // 0x0016
-    u8   pnlklk;
-    u8   dspmemch;
-    u8   m10mz;
-    u8   micsens;
-    u8   opband;
-    u8   unk01c;
-    u8   rptrmode;
-    u8   rptrhold;
-    u8   rptridx;
-    u8   unk020;
-    u8   pcbaud;
-    u8   unk022;
-    u8   pwdon;               //  0x0023
-    u8   unk024;
-    u8   unk025;
-    u8   unk026;
-    u8   unk027;
-    u8   unk028;
-    u8   unk029;
-    char pswd[6];             // 0x023a - 23f
-    } block1;
+    struct block1_fields block1;
 
     #seekto 0x0030;
-    struct {
-    char code[16];            // @ 0x0030
-    } dtmc[10];
+    struct dtmf_code dtmc[10];
 
-    struct {
-    char id[8];               // 0x00d0 - 0x011f
-    } dtmn[10];
+    struct dtmf_id dtmn[10];
 
-    struct {                    // block1a: 0x0120 - 0x023f
-    u8   unk0120;
-    u8   unk0121;
-    u8   unk0122[78];
-    char rptrid[12];          // 0x0170 - 017b
-    u8   unk017c;
-    u8   unk017d;
-    u8   unk017e;
-    u8   unk017f;
-    u8   unk0180[128];        // 0x0180 - 0x01ff
-    } block1a;
+    struct block1a_fields block1a;
 
     struct pm_grp pmg[6];       // 0x0200 - 0x0dff
 
     #seekto 0x0e00;
-    struct {
-    u8   band;
-    u8   skip;
-    } chmap[1030];              // to 0x0160b
+    struct chmap_entry chmap[1030];              // to 0x0160b
 
     #seekto 0x01700;            // 0x01700 - 0x0575f
     struct chns ch_mem[1030];   // 0-999 MR and 1000 -1029 Specials
@@ -2087,32 +1810,20 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
     struct chns call[2];
 
     #seekto 0x05900;
-    struct {
-    char name[8];
-    } ch_nam[1020];         // ends @ 0x07840
+    struct name8 ch_nam[1020];         // ends @ 0x07840
 
     #seekto 0x078e0;        // 0x078e0 - 0x0792f
-    struct {
-    char name[8];
-    } wxnam[10];
+    struct name8 wxnam[10];
 
     #seekto 0x07da0;
-    struct {
-    char pmname[16];
-    } pm_name[5];
+    struct pm_name_entry pm_name[5];
 
     #seekto 0x07df0;
-    struct {
-    char comnt[32];
-    } mcpcom;
+    struct mcp_com mcpcom;
                         // Block 1 ends @ 0x07eff
                         // Block 2 starts @ 0x07f00
     #seekto 0x08660;
-    struct {
-    char cmdr[10];
-    char tptr[10];
-    u8  skytone;          // 0x08674
-    } skycmd;
+    struct sky_cmd skycmd;
 
     #seekto 0x10ef0;
     struct {
