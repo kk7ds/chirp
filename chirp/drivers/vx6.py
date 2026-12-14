@@ -177,7 +177,7 @@ struct {
      step_changed:1,
      half_deviation:1,
      cpu_shifted:1,
-     unknown12:4;
+     freq_adjust:4; // 100 Hz units for 12.5 kHz aligned frequencies
   u8 mode:2,
      duplex:2,
      tune_step:4;
@@ -203,6 +203,25 @@ TMODES = ["", "Tone", "TSQL",
 DTMFCHARSET = list("0123456789ABCD*#-")
 STEPS = [5.0, 10.0, 12.5, 15.0, 20.0, 25.0, 50.0, 100.0,
          9.0, 200.0, 5.0]  # last is auto, 9.0k and 200.0k are unadvertised
+
+
+def _needs_freq_adjustment(freq):
+    """Whether @freq needs a sub-5 kHz 12.5 kHz grid adjustment."""
+    return freq % 12500 == 0 and freq % 5000 != 0
+
+
+def _get_freq_adjustment(freq):
+    if _needs_freq_adjustment(freq):
+        return (freq % 1000) // 100
+    return 0
+
+
+def _apply_freq_adjustment(freq, adjustment):
+    adjusted = freq + adjustment * 100
+    if _needs_freq_adjustment(adjusted):
+        return adjusted
+    return freq
+
 
 CHARSET = ["%i" % int(x) for x in range(10)] + \
     [chr(x) for x in range(ord("A"), ord("Z")+1)] + \
@@ -321,11 +340,17 @@ class VX6Radio(yaesu_clone.YaesuCloneModeRadio):
     BAUD_RATE = 19200
     VENDOR = "Yaesu"
     MODEL = "VX-6"
+    FORMATS = [directory.register_format('VX-6 Commander Files', '*.vx6')]
 
     _model = b"AH021"
     _memsize = 32587
     _block_lengths = [10, 32577]
     _block_size = 16
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return (len(filedata) == cls._memsize and
+                filedata.startswith(cls._model))
 
     _APO = ("OFF", "30 min", "1 hour", "3 hour", "5 hour", "8 hour")
     _ARTSBEEP = ("Off", "In Range", "Always")
@@ -431,8 +456,15 @@ class VX6Radio(yaesu_clone.YaesuCloneModeRadio):
             mem.power = POWER_LEVELS[0]
             return mem
 
-        mem.freq = chirp_common.fix_rounded_step(int(_mem.freq) * 1000)
-        mem.offset = chirp_common.fix_rounded_step(int(_mem.offset) * 1000)
+        adjustment = int(_mem.freq_adjust)
+        mem.freq = _apply_freq_adjustment(int(_mem.freq) * 1000,
+                                          adjustment)
+        if _mem.duplex == DUPLEX.index("split"):
+            mem.offset = _apply_freq_adjustment(
+                int(_mem.offset) * 1000, adjustment)
+        else:
+            mem.offset = chirp_common.fix_rounded_step(
+                int(_mem.offset) * 1000)
         mem.rtone = mem.ctone = chirp_common.TONES[_mem.tone & 0x3f]
         tmode = TMODES[_mem.tmode]
         if '->' in tmode:
@@ -475,7 +507,7 @@ class VX6Radio(yaesu_clone.YaesuCloneModeRadio):
             _mem.unknown11 = 0
             _mem.step_changed = 0
             _mem.cpu_shifted = 0
-            _mem.unknown12 = 0
+            _mem.freq_adjust = 0
             _mem.unknown2 = 0
             _mem.pager = 0
             _mem.unknown5 = 0
@@ -488,7 +520,11 @@ class VX6Radio(yaesu_clone.YaesuCloneModeRadio):
         if mem.empty:
             return
 
-        _mem.freq = mem.freq / 1000
+        _mem.freq = mem.freq // 1000
+        freq_adjust = _get_freq_adjustment(mem.freq)
+        if mem.duplex == "split":
+            freq_adjust = freq_adjust or _get_freq_adjustment(mem.offset)
+        _mem.freq_adjust = freq_adjust
         _mem.offset = mem.offset / 1000
         _mem.tone = chirp_common.TONES.index(mem.rtone)
         if mem.tmode == 'Cross':
