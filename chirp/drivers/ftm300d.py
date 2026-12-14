@@ -234,8 +234,11 @@ def _clone_out(radio):
     LOG.debug("Clone-out finished after %d frames", expected)
 
 
-# Frequency encoding: the 100 MHz digit and the BCD digits down to 10 kHz,
-# plus a 4-bit count of 625 Hz steps on top (binary 8/4/2/1 x 625 Hz).
+# Frequency encoding: byte 0 is a fraction code in the high nibble and
+# the 100 MHz digit in the low one, then four BCD digits down to 10 kHz.
+# The codes are FRACTION_HZ. The odd ones are 8.33 kHz air-band steps.
+# Codes 1, 7, 9 and 15 are unused and decode as 0. Even codes match the
+# old "fine * 625 Hz" reading; the odd ones do not.
 YFREQ_FORMAT = """
 struct yfreq {
   u8 fine:4,
@@ -420,8 +423,8 @@ struct {
      dn:1,
      unknown5:2,
      occupied:4;
-  u8 unknown6;
-  u8 offset;
+  // Bytes 12-13: repeater offset, big endian, in 50 kHz units.
+  u16 offset;
   u8 dgid_rx;
   u8 dgid_tx;
 } memory[999];
@@ -475,6 +478,33 @@ def vfo_step_to_fields(label):
 # Duplex nibble from dumps: 0 simplex, 2 minus, 3 plus, 4 split.
 DUPLEX_FROM_RADIO = {0: "", 2: "-", 3: "+", 4: "split"}
 DUPLEX_TO_RADIO = {v: k for k, v in DUPLEX_FROM_RADIO.items()}
+
+
+def load_freq_duplex(mem, _mem):
+    """Fill freq, duplex and offset from a channel record."""
+    mem.freq = decode_freq(_mem.freq)
+    mem.duplex = DUPLEX_FROM_RADIO.get(int(_mem.duplex), "")
+    if mem.duplex == "split":
+        mem.offset = decode_freq(_mem.tx_freq)
+    else:
+        mem.offset = int(_mem.offset) * 50000
+
+
+def store_freq_duplex(mem, _mem):
+    """Write freq, duplex, and the 16-bit offset in 50 kHz units.
+
+    A split stores its transmit frequency in tx_freq and clears offset.
+    """
+    encode_freq(_mem.freq, mem.freq)
+    _mem.duplex = DUPLEX_TO_RADIO.get(mem.duplex, 0)
+    if mem.duplex == "split":
+        encode_freq(_mem.tx_freq, int(mem.offset))
+        _mem.offset = 0
+    else:
+        encode_freq(_mem.tx_freq, 0)
+        _mem.offset = (
+            int(round(mem.offset / 50000.0)) if mem.offset else 0)
+
 
 # High nibble of byte 5. 3 is TSQL-R (ADMS REV TONE). 5/6 are PR/Pager
 # in dumps; not in CHIRP valid_tmodes yet.
@@ -723,18 +753,23 @@ def _encode_padded(text, length, pad, charset):
     return data
 
 
+FRACTION_HZ = {0: 0, 2: 1250, 3: 1666, 4: 2500, 5: 3333, 6: 3750,
+               8: 5000, 10: 6250, 11: 6666, 12: 7500, 13: 8333, 14: 8750}
+
+
 def decode_freq(freq):
     """Decode a yfreq struct to Hz."""
     return ((int(freq.hun) * 10000 + int(freq.khz10)) * 10000
-            + int(freq.fine) * 625)
+            + FRACTION_HZ.get(int(freq.fine), 0))
 
 
 def encode_freq(freq, hz):
     """Encode Hz into a yfreq struct."""
-    khz10, rest = divmod(hz, 10000)
+    khz10, rest = divmod(int(hz), 10000)
     freq.hun = khz10 // 10000 % 10
     freq.khz10 = khz10 % 10000
-    freq.fine = rest // 625
+    freq.fine = min(
+        FRACTION_HZ, key=lambda code: abs(FRACTION_HZ[code] - rest))
 
 
 def parse_freq_bytes(raw):
@@ -1272,12 +1307,7 @@ class FTM300Radio(yaesu_clone.YaesuCloneModeRadio,
             return mem
 
         mem.empty = False
-        mem.freq = decode_freq(_mem.freq)
-        mem.duplex = DUPLEX_FROM_RADIO.get(int(_mem.duplex), "")
-        if mem.duplex == "split":
-            mem.offset = decode_freq(_mem.tx_freq)
-        else:
-            mem.offset = int(_mem.offset) * 50000
+        load_freq_duplex(mem, _mem)
         mem.name = self._decode_name(number)
         mem.skip = "S" if int(_mem.skip) else ""
         try:
@@ -1328,14 +1358,7 @@ class FTM300Radio(yaesu_clone.YaesuCloneModeRadio,
         _mem.occupied = 0xF
         _mem.uhf = 1 if mem.freq >= 400000000 else 0
         _mem.skip = 1 if mem.skip == "S" else 0
-        encode_freq(_mem.freq, mem.freq)
-        _mem.duplex = DUPLEX_TO_RADIO.get(mem.duplex, 0)
-        if mem.duplex == "split":
-            encode_freq(_mem.tx_freq, int(mem.offset))
-            _mem.offset = 0
-        else:
-            encode_freq(_mem.tx_freq, 0)
-            _mem.offset = int(round(mem.offset / 50000.0)) if mem.offset else 0
+        store_freq_duplex(mem, _mem)
 
         _mem.am = 1 if mem.mode == "AM" else 0
         _mem.narrow = 1 if mem.mode == "NFM" else 0
