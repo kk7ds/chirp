@@ -79,6 +79,130 @@ class TestDirectory(base.BaseTest):
         self.assertEqual('Barmaster 2000', radio.MODEL)
         self.assertEqual('A', radio.VARIANT)
 
+    def _write_compat_metadata(self, fn, vendor, model, variant=''):
+        with open(fn, 'wb') as f:
+            f.write(b'thisisrawdata')
+            f.write(self.test_class.MAGIC + b'-')
+            f.write(base64.b64encode(json.dumps(
+                {'vendor': vendor,
+                 'model': model,
+                 'variant': variant}).encode()))
+            f.flush()
+
+    def test_detect_with_metadata_compat(self):
+        fn = os.path.join(self.tempdir, 'testfile')
+        old_ident = ('Old Vendor', 'Old Model')
+        with mock.patch.dict(directory.MODEL_COMPAT,
+                             {old_ident: ('Dan', 'Foomaster 9000', 'R')}):
+            self._write_compat_metadata(fn, *old_ident)
+            radio = self._test_detect_finds_our_class(fn)
+        self.assertEqual('Dan', radio.VENDOR)
+        self.assertEqual('Foomaster 9000', radio.MODEL)
+        self.assertEqual('R', radio.VARIANT)
+
+    def test_detect_with_metadata_compat_variant(self):
+        fn = os.path.join(self.tempdir, 'testfile')
+        old_ident = ('Dan', 'Foomaster 9000', 'OldVariant')
+        with mock.patch.dict(directory.MODEL_COMPAT,
+                             {old_ident: ('Dan', 'Foomaster 9000', 'R')}):
+            self._write_compat_metadata(fn, *old_ident)
+            radio = self._test_detect_finds_our_class(fn)
+        self.assertEqual('R', radio.VARIANT)
+
+
+class TestModelCompat(base.BaseTest):
+    def test_model_compat(self):
+        with mock.patch.dict(directory.MODEL_COMPAT, clear=True):
+            @directory.model_compat('OldVendor', 'OldModel')
+            class NewRadio(chirp_common.Alias):
+                VENDOR = 'NewVendor'
+                MODEL = 'NewModel'
+
+            self.assertEqual(
+                ('NewVendor', 'NewModel', ''),
+                directory.MODEL_COMPAT[('OldVendor', 'OldModel')])
+
+    def test_model_compat_variant(self):
+        with mock.patch.dict(directory.MODEL_COMPAT, clear=True):
+            @directory.model_compat('OldVendor', 'OldModel', 'OldVariant')
+            class NewRadio(chirp_common.Alias):
+                VENDOR = 'NewVendor'
+                MODEL = 'NewModel'
+                VARIANT = 'NewVariant'
+
+            self.assertEqual(
+                ('NewVendor', 'NewModel', 'NewVariant'),
+                directory.MODEL_COMPAT[
+                    ('OldVendor', 'OldModel', 'OldVariant')])
+
+
+class TestModelCompatImages(base.BaseTest):
+    def setUp(self):
+        super().setUp()
+        directory.import_drivers()
+
+    def _compat_key(self, metadata):
+        ident = (metadata.get('vendor'), metadata.get('model'))
+        variant = metadata.get('variant')
+        if variant:
+            ident += (variant,)
+        return ident
+
+    def _find_rclass(self, ident):
+        matches = []
+        for rclass in directory.DRV_TO_RADIO.values():
+            for alias in [rclass] + rclass.ALIASES:
+                if (alias.VENDOR, alias.MODEL, alias.VARIANT) == ident:
+                    matches.append(rclass)
+                    break
+        return matches
+
+    def test_compat_images(self):
+        """Verify old images are detected as their renamed models.
+
+        Every image in tests/images/compat must have a MODEL_COMPAT
+        entry for its old identity, and every MODEL_COMPAT entry must
+        have an image. The images should detect as the class and
+        identity that MODEL_COMPAT says they were renamed to.
+        """
+        path = os.path.join(os.path.dirname(__file__), '..', 'images',
+                            'compat')
+        images = sorted(glob.glob(os.path.join(path, '*.img')))
+        self.assertNotEqual([], images)
+
+        image_keys = set()
+        for image in images:
+            with open(image, 'rb') as f:
+                filedata = f.read()
+            _, metadata = chirp_common.CloneModeRadio._strip_metadata(filedata)
+
+            old_ident = self._compat_key(metadata)
+            if old_ident in directory.MODEL_COMPAT:
+                compat_key = old_ident
+            elif old_ident[:2] in directory.MODEL_COMPAT:
+                compat_key = old_ident[:2]
+            else:
+                self.fail('%s (%s) is not in MODEL_COMPAT' % (
+                    os.path.basename(image), old_ident))
+            image_keys.add(compat_key)
+
+            new_ident = directory.MODEL_COMPAT[compat_key]
+            radio = directory.get_radio_by_image(image)
+            self.assertEqual(
+                new_ident, (radio.VENDOR, radio.MODEL, radio.VARIANT),
+                '%s did not detect as %s' % (
+                    os.path.basename(image), new_ident))
+
+            rclasses = self._find_rclass(new_ident)
+            self.assertEqual(
+                1, len(rclasses),
+                'Could not find a unique class for %s' % (new_ident,))
+            self.assertIsInstance(radio, rclasses[0])
+
+        self.assertEqual(
+            set(directory.MODEL_COMPAT), image_keys,
+            'MODEL_COMPAT and tests/images/compat do not match')
+
 
 class TestImageDetection(base.BaseTest):
     def test_clone_mode_radio_requires_metadata(self):

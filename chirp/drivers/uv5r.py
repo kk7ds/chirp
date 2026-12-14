@@ -2174,11 +2174,13 @@ class UV5XAlias(chirp_common.Alias):
     MODEL = "UV-5X"
 
 
+@directory.model_compat('Retevis', 'RT-5R')
 class RT5RAlias(chirp_common.Alias):
     VENDOR = "Retevis"
     MODEL = "RT5R"
 
 
+@directory.model_compat('Retevis', 'RT-5RV')
 class RT5RVAlias(chirp_common.Alias):
     VENDOR = "Retevis"
     MODEL = "RT5RV"

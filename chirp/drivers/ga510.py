@@ -1104,6 +1104,7 @@ class RadioddityGS5BRadio(Senhaix8800Radio):
 
 # NOTE: This was added as Signus originally in 18295675
 @directory.register
+@directory.model_compat('Signus', 'XTR-5')
 class CignusXTR5Radio(Senhaix8800Radio):
     """Cignus XTR-5"""
     VENDOR = "Cignus"

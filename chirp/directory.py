@@ -115,6 +115,31 @@ def minorvariant(cls):
     return cls
 
 
+def model_compat(vendor, model, variant=None):
+    """Mark a class as compatible with a previous vendor/model identification.
+
+    The arguments are the vendor, model and (optionally) variant with which
+    the class was previously identified. The decorated class's current
+    VENDOR, MODEL and VARIANT are registered as the replacement so that
+    older images can still be opened.
+
+    NOTE: Don't propose new uses of this without significant justification.
+    This should not be used to change stylistic interpretations of model
+    strings. This is to be used for previous errors, and generally
+    user-confusing circumstances.
+    """
+    def wrapper(cls):
+        assert issubclass(cls, chirp_common.Alias)
+
+        old_ident = (vendor, model)
+        if variant:
+            old_ident += (variant,)
+        MODEL_COMPAT[old_ident] = (cls.VENDOR, cls.MODEL, cls.VARIANT)
+        return cls
+
+    return wrapper
+
+
 DRV_TO_RADIO = {}
 RADIO_TO_DRV = {}
 AUX_FORMATS = set()
@@ -160,11 +185,9 @@ def get_driver(rclass):
 # ideally we would never do this, but in the case where a radio was added
 # as the wrong model name, or a model has to be split, we need to be able
 # to open older files and do something intelligent with them.
-MODEL_COMPAT = {
-    ('Retevis', 'RT-5R'): ('Retevis', 'RT5R'),
-    ('Retevis', 'RT-5RV'): ('Retevis', 'RT5RV'),
-    ('Signus', 'XTR-5'): ('Cignus', 'XTR-5'),
-}
+#
+# This is populated by the @model_compat decorator on the driver class.
+MODEL_COMPAT = {}
 
 
 def get_radio_by_image(image_file):
@@ -195,8 +218,12 @@ def get_radio_by_image(image_file):
         meta_model = metadata.get('model')
         meta_variant = metadata.get('variant')
 
-        meta_vendor, meta_model = MODEL_COMPAT.get((meta_vendor, meta_model),
-                                                   (meta_vendor, meta_model))
+        # Prefer a compatibility entry that includes the variant, but fall
+        # back to one that only specifies the vendor and model.
+        compat = MODEL_COMPAT.get((meta_vendor, meta_model, meta_variant),
+                                  MODEL_COMPAT.get((meta_vendor, meta_model)))
+        if compat:
+            meta_vendor, meta_model, meta_variant = compat
 
         # If metadata, then it has to match one of the aliases or the parent
         for alias in rclass.ALIASES + [rclass]:
@@ -207,7 +234,7 @@ def get_radio_by_image(image_file):
                     _orig_rclass = rclass
                     VENDOR = meta_vendor
                     MODEL = meta_model
-                    VARIANT = metadata.get('variant')
+                    VARIANT = meta_variant
 
                     def __repr__(self):
                         return repr(self._orig_rclass)
