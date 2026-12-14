@@ -753,7 +753,7 @@ class TestFTM150Clone(unittest.TestCase):
 
 
 class TestFTM150SqlOverride(base.RadioTest):
-    VENDOR_MODEL = 'Yaesu_FTM-150E'
+    VENDOR_MODEL = 'Yaesu_FTM-150'
 
     def setUp(self):
         super().setUp()
@@ -839,7 +839,7 @@ class TestFTM150SqlOverride(base.RadioTest):
 
 
 class TestFTM150PMG(base.RadioTest):
-    VENDOR_MODEL = 'Yaesu_FTM-150E'
+    VENDOR_MODEL = 'Yaesu_FTM-150'
 
     # Slot records as the radio wrote them; FREQ is a VFO frequency
     # (145.6125 MHz, -600 kHz) stored in the slot itself.

@@ -378,6 +378,7 @@ def _special_memory_sort_key(name):
 
 
 @directory.register
+@directory.model_compat('Yaesu', 'FTM-150E')
 class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                   chirp_common.ExperimentalRadio):
     """Yaesu FTM-150E.
@@ -386,9 +387,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
     uses the same image, but that is unconfirmed, so it is not offered.
     """
     VENDOR = "Yaesu"
-    MODEL = "FTM-150E"
+    MODEL = "FTM-150"
     BAUD_RATE = 38400  # confirmed against the radio
-    FORMATS = [directory.register_format('Yaesu FTM-150E SD ALL', '*.dat')]
+    FORMATS = [directory.register_format('Yaesu FTM-150 SD ALL', '*.dat')]
 
     _model = b"AH086"
     _memsize = 98304
