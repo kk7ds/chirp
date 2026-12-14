@@ -1717,11 +1717,11 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
     char comnt[32];
     } mcpcom;
 
-    #seekto 0x08660;
+    #seekto 0x08460;        // block 0x7f is skipped, so this is radio 0x8560
     struct {
     char cmdr[10];
     char tptr[10];
-    u8  skytone;          // 0x08674
+    u8  skytone;          // 0x08574
     } skycmd;
                         // data stops at 0x09b98
     """
