@@ -62,12 +62,12 @@ TMD710_BANDS = [(118000000, 135995000),
                 (300000000, 399995000),
                 (400000000, 523995000),
                 (800000000, 1299995000)]
+# Transmit capable bands (2m and 70cm only)
+# Transmit capable ranges (136-174 and 400-470 MHz)
+TMD710_TX_BANDS = [(136000000, 174000000),
+                   (400000000, 470000000)]
 TMD710_STEPS = [5.0, 6.25, 8.33, 10.0, 12.5, 15.0, 20.0, 25.0,
                 30.0, 50.0, 100.0]
-# Need string list of those steps for mem.extra value list
-STEPS_STR = []
-for val in TMD710_STEPS:
-    STEPS_STR.append("%3.2f" % val)
 TMD710_TONE_MODES = ["", "Tone", "TSQL", "DTCS", "Cross"]
 TMD710_CROSS = ["Tone->Tone", "Tone->DTCS", "DTCS->Tone"]
 TMD710_DTSC = list(chirp_common.DTCS_CODES)
@@ -416,8 +416,6 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     def get_memory(self, number):
         """Convert raw channel data (_mem) into UI columns (mem)"""
         mem = chirp_common.Memory()
-        if self.SHORT == "G":
-            mem.extra = RadioSettingGroup("extra", "Extra")
         # If called from 'Properties', spcl chans number is integer
         propflg = False
         if isinstance(number, int):
@@ -489,12 +487,6 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         mem.ctone = TMD710_TONES[_mem.ctone]
         mem.rtone = TMD710_TONES[_mem.rtone]
         mem.tuning_step = TMD710_STEPS[_mem.tstep]
-
-        if self.SHORT == "G":         # Only the 710G
-            rx = RadioSettingValueList(STEPS_STR, current_index=_mem.splitstep)
-            sx = "Split TX step (kHz)"
-            rset = RadioSetting("splitstep", sx, rx)
-            mem.extra.append(rset)
 
         return mem
 
@@ -586,6 +578,13 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
                 _mem.tmode = 0x09
         _mem.duplex = TMD710_DUPLEX.index(mem.duplex)
         _mem.offset = mem.offset
+        if mem.duplex == "split":
+            # The radio derives the split TX step from the TX frequency
+            try:
+                step = chirp_common.required_step(mem.offset, TMD710_STEPS)
+            except errors.InvalidDataError:
+                step = TMD710_STEPS[0]
+            _mem.splitstep = TMD710_STEPS.index(step)
         _mem.tstep = TMD710_STEPS.index(mem.tuning_step)
         # Set _map.band for this bank. Not Calls!
         if mem.number < 1030:
@@ -598,13 +597,32 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
                     if mx > 0:
                         _map.band = mx + 4
             _map.skip = TMD710_SKIP.index(mem.skip)
-        # Only 1 mem.extra entry now
         for ext in mem.extra:
-            if ext.get_name() == "splitstep":
-                val = STEPS_STR.index(str(ext.value))
-                setattr(_mem, "splitstep", val)
-            else:
-                setattr(_mem, ext.get_name(), ext.value)
+            setattr(_mem, ext.get_name(), ext.value)
+
+    def validate_memory(self, mem):
+        """Warn about split transmit frequencies the radio cannot use"""
+        msgs = super().validate_memory(mem)
+        if mem.empty or mem.duplex != "split":
+            return msgs
+        tx = mem.offset
+        if not any(low <= tx <= high
+                   for low, high in self.get_features().valid_bands):
+            msgs.append(chirp_common.ValidationWarning(
+                _("Transmit frequency %s is outside the range of this "
+                  "radio") % chirp_common.format_freq(tx)))
+            return msgs
+        if not any(low <= tx <= high for low, high in TMD710_TX_BANDS):
+            msgs.append(chirp_common.ValidationWarning(
+                _("Transmit frequency %s is outside the transmit range of "
+                  "this radio") % chirp_common.format_freq(tx)))
+        try:
+            chirp_common.required_step(tx, TMD710_STEPS)
+        except errors.InvalidDataError:
+            msgs.append(chirp_common.ValidationWarning(
+                _("Transmit frequency %s cannot be reached with this radio's "
+                  "tuning steps") % chirp_common.format_freq(tx)))
+        return msgs
 
     def get_settings(self):
         """Translate the MEM_FORMAT structs into settings in the UI"""
