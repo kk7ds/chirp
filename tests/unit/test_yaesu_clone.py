@@ -785,6 +785,30 @@ class TestFTM150Frequency(base.RadioTest):
         self.assertEqual(118008333, self.radio.get_memory(100).freq)
 
 
+class TestFTM150Names(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FTM-150'
+
+    def test_layout_word_is_decoded_and_normalized(self):
+        name = self.radio._memobj.names[0]
+        name.text.set_raw(b'APRS!!!!' + b'\xff' * 8)
+        self.radio._memobj.nameflags[0] = 0x0A00
+        mem = self.radio.get_memory(1)
+        self.assertEqual('APRS', mem.name)
+        self.radio.set_memory(mem)
+        self.assertEqual(b'APRS' + b'\xff' * 12,
+                         self.radio._memobj.names[0].get_raw())
+        self.assertEqual(0, int(self.radio._memobj.nameflags[0]))
+
+    def test_home_name_uses_its_layout_word(self):
+        name = self.radio._memobj.home_a_names[1]
+        name.text.set_raw(b'HOME!!!!' + b'\xff' * 8)
+        self.radio._memobj.home_a_nameflags[1] = 0x0A00
+        mem = self.radio.get_memory('Home_A_144')
+        self.assertEqual('HOME', mem.name)
+        self.radio.set_memory(mem)
+        self.assertEqual(0, int(self.radio._memobj.home_a_nameflags[1]))
+
+
 class TestFTM150SqlOverride(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FTM-150'
 

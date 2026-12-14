@@ -170,14 +170,18 @@ struct namerecord home_b_names[4];
 #seekto 0x0480;
 struct namerecord home_a_names[4];
 
+#seekto 0x04D0;
+u16 home_a_nameflags[5];
+u16 home_b_nameflags[5];
+
 #seekto 0x0800;
 struct chanrecord memory[999];
 
 // 0x4670
 struct chanrecord pms[100];
 
-// 0x4CB0
-u16 nameflags[999];
+// 0x4CB0: 999 memory name words, then 100 PMS name words from 0x547E
+u16 nameflags[1099];
 
 #seekto 0x5600;
 struct chanrecord pmg[5];
@@ -260,16 +264,11 @@ WX_FREQS = ("162.550", "162.400", "162.475", "162.425", "162.450",
             "162.500", "162.525", "161.650", "161.775", "163.275")
 
 
-def _decode_name(raw):
-    return ftm300d._decode_padded(raw, 0xFF)
-
-
-def _encode_name(text, length=16):
-    cleaned = "".join(
-        c if c in chirp_common.CHARSET_ASCII else " " for c in text
-    )[:length]
-    padded = cleaned.encode("ascii", "replace")
-    return padded + b"\xff" * (length - len(padded))
+# Names use ftm300d.decode_name/set_name. Memory, PMS and HOME names are
+# 8 characters in a 16-byte slot; WX names use all 16. A 2-byte character
+# can start on an odd offset, so the slot stays a byte array.
+MEM_NAME_LENGTH = 8
+WX_NAME_LENGTH = 16
 
 
 def _decode_dtmf(raw):
@@ -454,7 +453,7 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         rf.valid_tuning_steps = list(STEPS)
         rf.valid_skips = ["", "S"]
         rf.valid_power_levels = POWER_LEVELS
-        rf.valid_name_length = 16
+        rf.valid_name_length = MEM_NAME_LENGTH
         rf.valid_characters = chirp_common.CHARSET_ASCII
         rf.valid_dtcs_codes = list(chirp_common.DTCS_CODES)
         rf.valid_bands = [
@@ -553,7 +552,10 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
             rs = RadioSetting(
                 "wx%d" % i, "WX-CH%02d (%s MHz)" % (i + 1, WX_FREQS[i]),
                 RadioSettingValueString(
-                    0, 16, _decode_name(self._memobj.wx_names[i].text),
+                    0, WX_NAME_LENGTH,
+                    ftm300d.decode_name(self._memobj.wx_names[i].text,
+                                        self._memobj.wx_nameflags[i],
+                                        WX_NAME_LENGTH),
                     autopad=False))
             rs.set_doc(
                 "Name only -- the frequency is fixed in firmware. The WX "
@@ -599,7 +601,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
     def _channel_label(self, number):
         if int(self._memobj.memory[number - 1].used):
-            name = _decode_name(self._memobj.names[number - 1].text)
+            name = ftm300d.decode_name(
+                self._memobj.names[number - 1].text,
+                self._memobj.nameflags[number - 1], MEM_NAME_LENGTH)
         else:
             name = "(empty)"
         return ("%d %s" % (number, name)).strip()
@@ -710,10 +714,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                 codes[int(name[-1])] = PAGER_CODES.index(value)
             elif name.startswith("wx"):
                 idx = int(name[len("wx"):])
-                text = value.strip()
-                ftm300d._set_bytes(self._memobj.wx_names[idx].text,
-                                   _encode_name(text))
-                self._memobj.wx_nameflags[idx] = 0x0000 if text else 0xFFFF
+                ftm300d.set_name(self._memobj.wx_names[idx],
+                                 self._memobj.wx_nameflags, idx, value,
+                                 WX_NAME_LENGTH)
 
     # -- memory channels (1-999): logic ported from ftm300d.py
     def get_raw_memory(self, number):
@@ -881,7 +884,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         mem.empty = False
         self._decode_chanrecord(mem, _mem)
-        mem.name = _decode_name(self._memobj.names[number - 1].text)
+        mem.name = ftm300d.decode_name(
+            self._memobj.names[number - 1].text,
+            self._memobj.nameflags[number - 1], MEM_NAME_LENGTH)
         return mem
 
     def _set_normal(self, mem):
@@ -889,8 +894,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         name_idx = mem.number - 1
         if mem.empty:
             _mem.set_raw(EMPTY_SLOT)
-            ftm300d._set_bytes(self._memobj.names[name_idx].text, b"\xff" * 16)
-            self._memobj.nameflags[name_idx] = 0xFFFF
+            ftm300d.set_name(self._memobj.names[name_idx],
+                             self._memobj.nameflags, name_idx, "",
+                             MEM_NAME_LENGTH)
             return
 
         if not int(_mem.used):
@@ -898,10 +904,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         self._encode_chanrecord(_mem, mem)
 
-        encoded = _encode_name(mem.name)
-        ftm300d._set_bytes(self._memobj.names[name_idx].text, encoded)
-        self._memobj.nameflags[name_idx] = (
-            0x0000 if mem.name.strip() else 0xFFFF)
+        ftm300d.set_name(self._memobj.names[name_idx],
+                         self._memobj.nameflags, name_idx, mem.name,
+                         MEM_NAME_LENGTH)
 
     def _special_target(self, name):
         """Return (chanrecord array attr, names array attr or None, index,
@@ -923,6 +928,13 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         raise errors.InvalidMemoryLocation(
             "Unknown FTM-150 special channel %r" % name)
 
+    def _special_name_flags(self, names_arr, idx):
+        """(flag word array, index) for a special channel's name."""
+        if names_arr == "pms_names":
+            return self._memobj.nameflags, 999 + idx
+        return getattr(self._memobj, names_arr[:-len("names")]
+                       + "nameflags"), idx
+
     def _get_special(self, name):
         arr, names_arr, idx, kind = self._special_target(name)
         _mem = getattr(self._memobj, arr)[idx]
@@ -941,7 +953,9 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         mem.empty = False
         self._decode_chanrecord(mem, _mem)
         if _name_obj is not None:
-            mem.name = _decode_name(_name_obj.text)
+            flags, fidx = self._special_name_flags(names_arr, idx)
+            mem.name = ftm300d.decode_name(
+                _name_obj.text, flags[fidx], MEM_NAME_LENGTH)
 
         immutable = ["number", "extd_number"]
         if _name_obj is None:
@@ -965,6 +979,8 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
             _mem.set_raw(EMPTY_SLOT)
             if _name_obj is not None:
                 ftm300d._set_bytes(_name_obj.text, b"\xff" * 16)
+                flags, fidx = self._special_name_flags(names_arr, idx)
+                flags[fidx] = 0xFFFF
             return
 
         if kind == "pms" and not int(_mem.used):
@@ -972,4 +988,6 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         self._encode_chanrecord(_mem, mem)
         if _name_obj is not None:
-            ftm300d._set_bytes(_name_obj.text, _encode_name(mem.name))
+            flags, fidx = self._special_name_flags(names_arr, idx)
+            ftm300d.set_name(_name_obj, flags, fidx, mem.name,
+                             MEM_NAME_LENGTH)
