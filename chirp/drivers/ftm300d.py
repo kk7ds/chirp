@@ -22,6 +22,7 @@ sum%256), ACK 0x06, address wrap at 0x10000 for names.
 
 import logging
 import struct
+import unicodedata
 
 from chirp.drivers import yaesu_clone
 from chirp import bitwise
@@ -753,6 +754,8 @@ def _encode_padded(text, length, pad, charset):
     return data
 
 
+# Fraction code in the high nibble of a yfreq. Odd codes are the
+# 8.33 kHz air-band steps. 1, 7, 9 and 15 are unused.
 FRACTION_HZ = {0: 0, 2: 1250, 3: 1666, 4: 2500, 5: 3333, 6: 3750,
                8: 5000, 10: 6250, 11: 6666, 12: 7500, 13: 8333, 14: 8750}
 
@@ -783,6 +786,92 @@ def parse_freq_bytes(raw):
 def _set_bytes(element, data):
     for i, value in enumerate(data):
         element[i] = value
+
+
+# Names are 16-byte, 0xFF-padded slots. A layout word, one bit per byte
+# from bit 15 down, marks where a 2-byte JIS X 0208 character starts.
+# That start can be an odd offset, so the slot stays a byte array.
+# An empty name is 0xFF in the first two bytes and word 0xFFFF. A plain
+# ASCII name is stored with word 0x0000. The radio also sets every bit
+# after the last character ("MINGO" -> 0x07FF). A 2-byte character is
+# shown as its ASCII equivalent, or "?" when it has none. Every write
+# stores the name CHIRP shows as plain ASCII (or all 0xFF if empty).
+# The 2-byte codes accepted in names outside Japan. Anything else is
+# shown as JIS 0x2121.
+JIS_NAME_CODES = frozenset(
+    [0x2121, 0x2124, 0x2125, 0x2127, 0x2128, 0x2129, 0x212A, 0x2130,
+     0x2132, 0x213F, 0x2140, 0x2141, 0x2143, 0x2146, 0x2147, 0x2149,
+     0x214A, 0x214B, 0x214E, 0x214F, 0x2150, 0x2151, 0x215C, 0x215D,
+     0x2161, 0x2163, 0x2164, 0x216F, 0x2170, 0x2173, 0x2174, 0x2175,
+     0x2176, 0x2177] + list(range(0x2330, 0x233A))
+    + list(range(0x2341, 0x235B)) + list(range(0x2361, 0x237B)))
+
+
+def _jis_to_text(pair):
+    code, = struct.unpack(">H", bytes(pair))
+    if code not in JIS_NAME_CODES:
+        code = 0x2121
+    # The radio stores raw JIS X 0208 codes, which Python has no codec
+    # for. EUC-JP encodes the same character as those two bytes with the
+    # top bit set on each, so decode it that way.
+    char = struct.pack(">H", code | 0x8080).decode("euc_jp", "replace")
+    char = unicodedata.normalize("NFKC", char)
+    if char and all(c in chirp_common.CHARSET_ASCII for c in char):
+        return char
+    return "?"
+
+
+def decode_name(raw, word=0x0000, length=16):
+    """Decode a name slot using its layout word.
+
+    ``length`` is how many bytes of the 16-byte slot are significant
+    (8 for an FTM-150 memory name, 16 for WX and the FTM-300).
+    """
+    raw = [int(x) for x in raw]
+    if raw[0] == 0xFF and raw[1] == 0xFF:
+        return ""
+    text = ""
+    word = int(word)
+    second_byte = False
+    for num in range(length):
+        if second_byte:
+            # Already decoded with the byte before it.
+            second_byte = False
+            continue
+        # Bit 15 - num of the layout word is set where a 2-byte
+        # character starts.
+        if word & (0x8000 >> num):
+            if num + 1 >= length:
+                break
+            text += _jis_to_text(raw[num:num + 2])
+            second_byte = True
+        elif 0x20 <= raw[num] <= 0x7E:
+            text += chr(raw[num])
+    return text.rstrip()
+
+
+def encode_name(text, length=16):
+    """Encode a name as ASCII, 0xFF-padded to the 16-byte slot."""
+    cleaned = "".join(
+        c if c in chirp_common.CHARSET_ASCII else " " for c in text
+    )[:length].rstrip()
+    padded = cleaned.encode("ascii", "replace")
+    return padded + b"\xff" * (16 - len(padded))
+
+
+def set_name(name_obj, flags, idx, text, length=16):
+    """Store a name and its layout word.
+
+    Plain ASCII is word 0x0000. An empty name is all 0xFF with word
+    0xFFFF. The previous bytes and word are always replaced.
+    """
+    text = text.rstrip()
+    if text.strip():
+        _set_bytes(name_obj.text, encode_name(text, length))
+        flags[idx] = 0x0000
+    else:
+        _set_bytes(name_obj.text, b"\xff" * 16)
+        flags[idx] = 0xFFFF
 
 
 @directory.register
@@ -1260,16 +1349,8 @@ class FTM300Radio(yaesu_clone.YaesuCloneModeRadio,
         return msgs
 
     def _decode_name(self, number):
-        raw = bytes(int(x) for x in self._memobj.names[number - 1].text)
-        return raw.split(b"\xff")[0].split(b"\x00")[0].decode(
-            "ascii", "replace").rstrip()
-
-    def _encode_name(self, name):
-        cleaned = "".join(
-            c if c in chirp_common.CHARSET_ASCII else " "
-            for c in name)[:16]
-        padded = cleaned.encode("ascii", "replace")
-        return padded + b"\xff" * (16 - len(padded))
+        return decode_name(self._memobj.names[number - 1].text,
+                           self._memobj.nameflags[number - 1])
 
     def _get_extra(self, mem, _mem):
         extra = RadioSettingGroup("Extra", "extra")
@@ -1346,8 +1427,8 @@ class FTM300Radio(yaesu_clone.YaesuCloneModeRadio,
         name_idx = mem.number - 1
         if mem.empty:
             _mem.set_raw(EMPTY_SLOT)
-            _set_bytes(self._memobj.names[name_idx].text, b"\xff" * 16)
-            self._memobj.nameflags[name_idx] = 0xFFFF
+            set_name(self._memobj.names[name_idx], self._memobj.nameflags,
+                     name_idx, "")
             return
 
         if not int(_mem.used):
@@ -1384,10 +1465,8 @@ class FTM300Radio(yaesu_clone.YaesuCloneModeRadio,
         else:
             _mem.power = 0
 
-        encoded = self._encode_name(mem.name)
-        _set_bytes(self._memobj.names[name_idx].text, encoded)
-        self._memobj.nameflags[name_idx] = (
-            0x0000 if mem.name.strip() else 0xFFFF)
+        set_name(self._memobj.names[name_idx], self._memobj.nameflags,
+                 name_idx, mem.name)
 
         self._apply_extra(mem, _mem)
         if mem.mode == "DN" and not int(_mem.ams) and not int(_mem.dn):
