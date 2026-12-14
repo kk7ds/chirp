@@ -30,6 +30,24 @@ LOG = logging.getLogger(__name__)
 
 BAUD = 0
 STIMEOUT = 0.2
+D710_FILE_HEADER = (
+    b'MCP-2A' + (b'\xFF' * 2) +
+    b'V3.20' + (b'\xFF' * 3) +
+    b'TM-D710' + (b'\xFF' * 9) +
+    b'1' + (b'\xFF' * 15) +
+    (b'\xFF' * (5 * 16)) +
+    b'KK11' + (b'\xFF' * 12) +
+    (b'\xFF' * (7 * 16)))
+D710_FILE_DATA_SIZE = 0x10000
+D710G_FILE_HEADER = (
+    b'MCP-6A' + (b'\xFF' * 2) +
+    b'V1.03' + (b'\xFF' * 3) +
+    b'TM-D710G' + (b'\xFF' * 8) +
+    b'1' + (b'\xFF' * 15) +
+    (b'\xFF' * (5 * 16)) +
+    b'KK11' + (b'\xFF' * 12) +
+    (b'\xFF' * (7 * 16)))
+D710G_FILE_DATA_SIZE = 0x17D00
 TERM = b'\x0d'         # Cmd write terminator (CR)
 ACK = b'\x06'           # Data write acknowledge char
 W8S = 0.001      # short wait, secs
@@ -170,6 +188,13 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     MODEL = "TM-D710"
     SHORT = "X"       # Short model ID code
 
+    # Optional support for the Kenwood MCP file formats
+    MCP_FILE_EXTENSION = None
+    MCP_FILE_HEADER = None
+    MCP_FILE_HEADER_SIZE = 0x100
+    MCP_FILE_DATA_SIZE = 0
+    MCP_FILE_SIGNATURES = ()
+
     _upper = 999         # Number of normal chans
 
     # Put Special memory channels after normal ones
@@ -293,6 +318,56 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     def process_mmap(self):
         """Process the mem map into the mem object"""
         self._memobj = bitwise.parse(self.MEM_FORMAT, self._mmap)
+
+    def _mcp_data_to_image(self, data):
+        """Convert OEM MCP file data into an internal memory image"""
+        raise NotImplementedError
+
+    def _mcp_image_to_data(self, image):
+        """Convert an internal memory image into OEM MCP file data"""
+        raise NotImplementedError
+
+    def load_mmap(self, filename):
+        """Load a CHIRP image or a Kenwood MCP file"""
+        if not (self.MCP_FILE_EXTENSION and
+                filename.lower().endswith(self.MCP_FILE_EXTENSION)):
+            return super().load_mmap(filename)
+
+        with open(filename, 'rb') as fileobj:
+            filedata = fileobj.read()
+        if not self.match_model(filedata, filename):
+            raise errors.RadioError('Not a valid %s MCP image' % self.MODEL)
+        data = filedata[self.MCP_FILE_HEADER_SIZE:]
+        if len(data) < self.MCP_FILE_DATA_SIZE:
+            raise errors.RadioError(
+                '%s image is too short: got 0x%X bytes, expected at least '
+                '0x%X' % (self.MODEL, len(data), self.MCP_FILE_DATA_SIZE))
+        self._mcp_file_header = filedata[:self.MCP_FILE_HEADER_SIZE]
+        self._mcp_file_data = data
+        self._mmap = memmap.MemoryMapBytes(self._mcp_data_to_image(data))
+        LOG.info('Loaded MCP %s file with header 0x%X bytes',
+                 self.MCP_FILE_EXTENSION, self.MCP_FILE_HEADER_SIZE)
+        self.process_mmap()
+
+    def save_mmap(self, filename):
+        """Save a CHIRP image or a Kenwood MCP file"""
+        if not (self.MCP_FILE_EXTENSION and
+                filename.lower().endswith(self.MCP_FILE_EXTENSION)):
+            return super().save_mmap(filename)
+
+        header = getattr(self, '_mcp_file_header', None)
+        if header is None:
+            header = self.MCP_FILE_HEADER
+        if header is None or len(header) != self.MCP_FILE_HEADER_SIZE:
+            raise errors.RadioError(
+                'Cannot save %s without a valid MCP file header' %
+                self.MODEL)
+
+        data = self._mcp_image_to_data(self._mmap.get_packed())
+        with open(filename, 'wb') as fileobj:
+            fileobj.write(header)
+            fileobj.write(data)
+        LOG.info('Wrote MCP %s file', self.MCP_FILE_EXTENSION)
 
     def get_memory(self, number):
         """Convert raw channel data (_mem) into UI columns (mem)"""
@@ -1317,8 +1392,15 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
     @classmethod
     def match_model(cls, fdata, fyle):
-        """ Included to prevent 'File > New' error """
-        return False
+        """Match an OEM MCP file, otherwise rely on image metadata"""
+        if not cls.MCP_FILE_EXTENSION:
+            return False
+        if not fyle.lower().endswith(cls.MCP_FILE_EXTENSION):
+            return False
+        if len(fdata) < cls.MCP_FILE_HEADER_SIZE + cls.MCP_FILE_DATA_SIZE:
+            return False
+        return any(fdata[offset:offset + len(signature)] == signature
+                   for offset, signature in cls.MCP_FILE_SIGNATURES)
 
 
 @directory.detected_by(KenwoodTMx710Radio)
@@ -1329,8 +1411,42 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
     MODEL = "TM-D710_CloneMode"
     SHORT = ""       # Quick model code
 
+    FORMATS = [directory.register_format('Kenwood MCP-2A', '*.mc2')]
+    MCP_FILE_EXTENSION = '.mc2'
+    MCP_FILE_HEADER = D710_FILE_HEADER
+    MCP_FILE_DATA_SIZE = D710_FILE_DATA_SIZE
+    MCP_FILE_SIGNATURES = ((0, b'MCP-2A'),)
+
     _num_blocks = 3
     _num_packets = [0x9c, 1, 1]
+
+    def _mcp_data_to_image(self, data):
+        """Map the OEM 64K radio memory to the image layout.
+
+        CHIRP never reads block 0x7f, so blocks after it are shifted
+        down by one block in the image.
+        """
+        return bytes(data[:0x7f00] +
+                     data[0x8000:0x9c00] +
+                     data[0xfef0:0xff00] +
+                     data[0xff00:0xff90])
+
+    def _mcp_image_to_data(self, image):
+        tail = getattr(self, '_mcp_file_data', None)
+        if tail and len(tail) >= self.MCP_FILE_DATA_SIZE:
+            # Keep the regions the radio never provides intact
+            data = bytearray(tail[:self.MCP_FILE_DATA_SIZE])
+        else:
+            data = bytearray(self.MCP_FILE_DATA_SIZE)
+        image = image.ljust(0x9ba0, b'\xff')
+        if not tail:
+            # The radio does not provide block 0x7f; MCP stores it as 0xFF
+            data[0x7f00:0x8000] = b'\xff' * 0x100
+        data[0x0000:0x7f00] = image[0x0000:0x7f00]
+        data[0x8000:0x9c00] = image[0x7f00:0x9b00]
+        data[0xfef0:0xff00] = image[0x9b00:0x9b10]
+        data[0xff00:0xff90] = image[0x9b10:0x9ba0]
+        return bytes(data)
 
     MEM_FORMAT = """
     struct chns {            // 16 bytes channel structure
@@ -1744,10 +1860,30 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
     MODEL = "TM-D710G_CloneMode"
     SHORT = "G"       # Quick model code 1 for G
 
+    FORMATS = [directory.register_format('Kenwood MCP-6A', '*.mc6')]
+    MCP_FILE_EXTENSION = '.mc6'
+    MCP_FILE_HEADER = D710G_FILE_HEADER
+    MCP_FILE_DATA_SIZE = D710G_FILE_DATA_SIZE
+    MCP_FILE_SIGNATURES = ((0, b'MCP-6A'),)
+
     _num_blocks = 2                # Only reading first 2, not GPS logs
     _packet_size = [261, 261, 261]
     _block_addr = [0, 0x100, 0x200]       # starting addr, each block
     _num_packets = [0x7f, 0x0fe, 0x200]   # num packets per block, 0-based
+
+    def _mcp_data_to_image(self, data):
+        """The D710G file data is laid out like the CHIRP image"""
+        return bytes(data[:self.MCP_FILE_DATA_SIZE])
+
+    def _mcp_image_to_data(self, image):
+        tail = getattr(self, '_mcp_file_data', None)
+        if tail:
+            data = bytearray(tail[:self.MCP_FILE_DATA_SIZE])
+        else:
+            data = bytearray(self.MCP_FILE_DATA_SIZE)
+        image = image[:self.MCP_FILE_DATA_SIZE]
+        data[:len(image)] = image
+        return bytes(data)
 
     MEM_FORMAT = """
     struct chns {            // 16 bytes channel structure
