@@ -775,14 +775,6 @@ def _dtmf_decode(dtmf_bytes, num_tones):
     return dtmf_str
 
 
-class _RadioSettingValueOffsetInt(RadioSettingValueInteger):
-    """An integer setting whose real value is offset from displayed value"""
-
-    def __init__(self, minval, maxval, current, step=1, offset=0):
-        RadioSettingValueInteger.__init__(self, minval, maxval, current, step)
-        self.offset = offset
-
-
 @directory.register
 class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
                             chirp_common.ExperimentalRadio):
@@ -1347,12 +1339,11 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
             RadioSetting(
                 "key_bright",
                 "Key Light Level",
-                _RadioSettingValueOffsetInt(
+                RadioSettingValueInteger(
                     1,
                     32,
                     _settings.key_bright + 1,
-                    1,
-                    -1)))
+                    offset=-1)))
         keys.append(
             RadioSetting(
                 "ptt_lockout",
@@ -1372,32 +1363,29 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
             RadioSetting(
                 "bg_red",
                 "Red",
-                _RadioSettingValueOffsetInt(
+                RadioSettingValueInteger(
                     1,
                     32,
                     _settings.bg_red + 1,
-                    1,
-                    -1)))
+                    offset=-1)))
         bgColor.append(
             RadioSetting(
                 "bg_green",
                 "Green",
-                _RadioSettingValueOffsetInt(
+                RadioSettingValueInteger(
                     1,
                     32,
                     _settings.bg_green + 1,
-                    1,
-                    -1)))
+                    offset=-1)))
         bgColor.append(
             RadioSetting(
                 "bg_blue",
                 "Blue",
-                _RadioSettingValueOffsetInt(
+                RadioSettingValueInteger(
                     1,
                     32,
                     _settings.bg_blue + 1,
-                    1,
-                    -1)))
+                    offset=-1)))
         allGroups.append(bgColor)
 
         pwdGroup = RadioSettingGroup("pwdGroup", "Boot Password")
@@ -1521,22 +1509,20 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
                 RadioSetting(
                     "left_channel",
                     "Left Channel",
-                    _RadioSettingValueOffsetInt(
+                    RadioSettingValueInteger(
                         1,
                         750,
                         _hyperSettings.left_channel + 1,
-                        1,
-                        -1)))
+                        offset=-1)))
             hyperGroup.append(
                 RadioSetting(
                     "right_channel",
                     "Right Channel",
-                    _RadioSettingValueOffsetInt(
+                    RadioSettingValueInteger(
                         1,
                         750,
                         _hyperSettings.right_channel + 1,
-                        1,
-                        -1)))
+                        offset=-1)))
             hyperGroup.append(
                 RadioSetting(
                     "left_vfo_band",
@@ -1690,12 +1676,11 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
             RadioSetting(
                 "channel",
                 "Assigned Channel",
-                _RadioSettingValueOffsetInt(
+                RadioSettingValueInteger(
                     1,
                     750,
                     _emergency.channel + 1,
-                    1,
-                    -1)))
+                    offset=-1)))
         emer.append(
             RadioSetting(
                 "cycle",
@@ -1867,10 +1852,8 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
             if not isinstance(element, RadioSetting):
                 self._set_hyper_settings(element, _hyperSettings)
                 continue
-            elif isinstance(element.value, _RadioSettingValueOffsetInt):
-                setattr(_hyperSettings,
-                        name,
-                        int(element.value) + element.value.offset)
+            elif isinstance(element.value, RadioSettingValueInteger):
+                setattr(_hyperSettings, name, element.value.get_mem_value())
             else:
                 setattr(_hyperSettings, name, element.value)
 
@@ -1926,17 +1909,15 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
             elif name == "5ToneId":
                 fivetone_id = element.value
             elif name == "channel":
-                zb_mem_num = int(element.value) + element.value.offset
+                zb_mem_num = element.value.get_mem_value()
                 _mem, _flg = self._get_memobjs(zb_mem_num + 1)
                 if _flg.unused:
                     raise errors.InvalidValueError("Assigned emergency ENI "
                                                    "channel is empty.")
                 else:
                     setattr(_emergency, name, zb_mem_num)
-            elif isinstance(element.value, _RadioSettingValueOffsetInt):
-                setattr(_emergency,
-                        name,
-                        int(element.value) + element.value.offset)
+            elif isinstance(element.value, RadioSettingValueInteger):
+                setattr(_emergency, name, element.value.get_mem_value())
             else:
                 setattr(_emergency, name, element.value)
         if EMER_ENI_TYPES[_emergency.eni_type] == 'DTMF':
@@ -2029,8 +2010,7 @@ class AnyTone5888UVIIIRadio(chirp_common.CloneModeRadio,
                 setattr(_root, "welcome", element.value)
             elif name == "long_key_time":
                 setattr(_settings, name, 100 + 50 * int(element.value))
-            elif isinstance(element.value, _RadioSettingValueOffsetInt):
-                setattr(_settings, name, (int(element.value) +
-                                          element.value.offset))
+            elif isinstance(element.value, RadioSettingValueInteger):
+                setattr(_settings, name, element.value.get_mem_value())
             else:
                 setattr(_settings, name, element.value)
