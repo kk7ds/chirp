@@ -905,30 +905,36 @@ class WP970I(bfc.BaofengCommonHT):
             return False
 
 
-class RH5XAlias(chirp_common.Alias):
-    VENDOR = "Rugged"
-    MODEL = "RH5X"
-
-
-class UV82IIIAlias(chirp_common.Alias):
-    VENDOR = "Baofeng"
-    MODEL = "UV-82III"
-
-
-class UV9RPROAlias(chirp_common.Alias):
-    VENDOR = "Baofeng"
-    MODEL = "UV-9R Pro"
-
-
 @directory.register
 class BFA58(WP970I):
     """Baofeng BF-A58"""
     VENDOR = "Baofeng"
     MODEL = "BF-A58"
     LENGTH_NAME = 7
-    ALIASES = [RH5XAlias, UV9RPROAlias]
 
     _fileid = ["BFT515 ", "BFT517 "]
+
+
+@directory.register
+class RH5XAlias(BFA58):
+    VENDOR = "Rugged"
+    MODEL = "RH5X"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class UV9RPROAlias(BFA58):
+    VENDOR = "Baofeng"
+    MODEL = "UV-9R Pro"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 @directory.register
@@ -960,7 +966,6 @@ class BFA58S(WP970I):
     LENGTH_NAME = 7
     POWER_LEVELS = [chirp_common.PowerLevel("High", watts=5.00),
                     chirp_common.PowerLevel("Low", watts=1.00)]
-    ALIASES = [UV82IIIAlias]
     _tri_band = True
 
     def get_features(self):
@@ -972,10 +977,20 @@ class BFA58S(WP970I):
 
 
 @directory.register
+class UV82IIIAlias(BFA58S):
+    VENDOR = "Baofeng"
+    MODEL = "UV-82III"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
 class UVS9X3(BFA58S):
     VENDOR = "Baofeng"
     MODEL = "UV-S9X3"
-    ALIASES = []
     _magic = [MSTRING_UVS9X3, ]
 
 
@@ -983,7 +998,6 @@ class UVS9X3(BFA58S):
 class BF5RXRadio(BFA58S):
     VENDOR = "Baofeng"
     MODEL = "5RX"
-    ALIASES = []
     _magic = [MSTRING_UVS9X3, ]
 
     _air_range = (108000000, 136000000)

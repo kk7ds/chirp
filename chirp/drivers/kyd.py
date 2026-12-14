@@ -195,17 +195,11 @@ def do_upload(radio):
             _nc630a_write_block(radio, addr, radio._block_size)
 
 
-class MT700Alias(chirp_common.Alias):
-    VENDOR = "Plant-Tours"
-    MODEL = "MT-700"
-
-
 @directory.register
 class NC630aRadio(chirp_common.CloneModeRadio):
     """KYD NC-630A"""
     VENDOR = "KYD"
     MODEL = "NC-630A"
-    ALIASES = [MT700Alias]
     BAUD_RATE = 9600
     # Presumptively converted to bytes; not tested with a real radio.
 
@@ -435,3 +429,14 @@ class NC630aRadio(chirp_common.CloneModeRadio):
             return True
         else:
             return False
+
+
+@directory.register
+class MT700Alias(NC630aRadio):
+    VENDOR = "Plant-Tours"
+    MODEL = "MT-700"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False

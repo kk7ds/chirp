@@ -22,23 +22,24 @@ class TestDirectory(base.BaseTest):
         self.tempdir = tempfile.mkdtemp()
         directory.enable_reregistrations()
 
-        class FakeAlias(chirp_common.Alias):
-            VENDOR = 'Taylor'
-            MODEL = 'Barmaster 2000'
-            VARIANT = 'A'
-
         @directory.register
         class FakeRadio(chirp_common.CloneModeRadio):
             VENDOR = 'Dan'
             MODEL = 'Foomaster 9000'
             VARIANT = 'R'
-            ALIASES = [FakeAlias]
 
             @classmethod
             def match_model(cls, file_data, image_file):
                 return file_data == b'thisisrawdata'
 
+        @directory.register
+        class FakeAlias(FakeRadio):
+            VENDOR = 'Taylor'
+            MODEL = 'Barmaster 2000'
+            VARIANT = 'A'
+
         self.test_class = FakeRadio
+        self.alias_class = FakeAlias
 
     def _test_detect_finds_our_class(self, tempfn):
         radio = directory.get_radio_by_image(tempfn)
@@ -66,11 +67,10 @@ class TestDirectory(base.BaseTest):
         with open(fn, 'wb') as f:
             f.write(b'thisisrawdata')
             f.write(self.test_class.MAGIC + b'-')
-            FakeAlias = self.test_class.ALIASES[0]
             fake_metadata = base64.b64encode(json.dumps(
-                {'vendor': FakeAlias.VENDOR,
-                 'model': FakeAlias.MODEL,
-                 'variant': FakeAlias.VARIANT,
+                {'vendor': self.alias_class.VENDOR,
+                 'model': self.alias_class.MODEL,
+                 'variant': self.alias_class.VARIANT,
                  }).encode())
             f.write(fake_metadata)
             f.flush()
@@ -114,7 +114,7 @@ class TestModelCompat(base.BaseTest):
     def test_model_compat(self):
         with mock.patch.dict(directory.MODEL_COMPAT, clear=True):
             @directory.model_compat('OldVendor', 'OldModel')
-            class NewRadio(chirp_common.Alias):
+            class NewRadio(chirp_common.Radio):
                 VENDOR = 'NewVendor'
                 MODEL = 'NewModel'
 
@@ -125,7 +125,7 @@ class TestModelCompat(base.BaseTest):
     def test_model_compat_variant(self):
         with mock.patch.dict(directory.MODEL_COMPAT, clear=True):
             @directory.model_compat('OldVendor', 'OldModel', 'OldVariant')
-            class NewRadio(chirp_common.Alias):
+            class NewRadio(chirp_common.Radio):
                 VENDOR = 'NewVendor'
                 MODEL = 'NewModel'
                 VARIANT = 'NewVariant'
@@ -151,10 +151,8 @@ class TestModelCompatImages(base.BaseTest):
     def _find_rclass(self, ident):
         matches = []
         for rclass in directory.DRV_TO_RADIO.values():
-            for alias in [rclass] + rclass.ALIASES:
-                if (alias.VENDOR, alias.MODEL, alias.VARIANT) == ident:
-                    matches.append(rclass)
-                    break
+            if (rclass.VENDOR, rclass.MODEL, rclass.VARIANT) == ident:
+                matches.append(rclass)
         return matches
 
     def test_compat_images(self):
@@ -250,14 +248,13 @@ class TestDetectBruteForce(base.BaseTest):
 class TestAliasMap(base.BaseTest):
     def test_uniqueness(self):
         directory_models = {}
-        for rclass in directory.DRV_TO_RADIO.values():
-            for cls in [rclass] + rclass.ALIASES:
-                # Make sure there are no duplicates
-                directory_models.setdefault(cls.VENDOR, set())
-                fullmodel = '%s%s' % (cls.MODEL, cls.VARIANT)
-                self.assertNotIn(fullmodel,
-                                 directory_models[cls.VENDOR])
-                directory_models[cls.VENDOR].add(fullmodel)
+        for cls in directory.DRV_TO_RADIO.values():
+            # Make sure there are no duplicates
+            directory_models.setdefault(cls.VENDOR, set())
+            fullmodel = '%s%s' % (cls.MODEL, cls.VARIANT)
+            self.assertNotIn(fullmodel,
+                             directory_models[cls.VENDOR])
+            directory_models[cls.VENDOR].add(fullmodel)
 
         aliases = yaml.load(open(os.path.join(os.path.dirname(__file__),
                                               '..', '..', 'chirp', 'share',

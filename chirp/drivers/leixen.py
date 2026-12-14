@@ -972,7 +972,6 @@ class JetstreamJT270MRadio(LeixenVV898Radio):
     """Jetstream JT270M"""
     VENDOR = "Jetstream"
     MODEL = "JT270M"
-    ALIASES = []
 
     _file_ident = b"JET"
     _model_ident = b'LX-\x89\x85\x53'

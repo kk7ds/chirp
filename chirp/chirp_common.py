@@ -1268,14 +1268,11 @@ def split_validation_msgs(msgs):
             [x for x in msgs if isinstance(x, ValidationError)])
 
 
-class Alias(object):
+class Radio:
+    """Base class for all Radio drivers"""
     VENDOR = "Unknown"
     MODEL = "Unknown"
     VARIANT = ""
-
-
-class Radio(Alias):
-    """Base class for all Radio drivers"""
     BAUD_RATE = 9600
     # Whether or not we should use RTS/CTS flow control
     HARDWARE_FLOW = False
@@ -1283,7 +1280,6 @@ class Radio(Alias):
     WANTS_DTR = True
     # Whether or not we should assert RTS when opening the serial port
     WANTS_RTS = True
-    ALIASES = []
     FORMATS: list[str] = []
 
     def status_fn(self, status):
@@ -1375,7 +1371,7 @@ class Radio(Alias):
         return "".join([x for x in name[:rf.valid_name_length]
                         if x in rf.valid_characters])
 
-    def get_sub_devices(self) -> list[Alias]:
+    def get_sub_devices(self) -> list['Radio']:
         """Return a list of sub-device Radio objects, if
         RadioFeatures.has_sub_devices is True"""
         return []

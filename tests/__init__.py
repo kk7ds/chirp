@@ -106,8 +106,6 @@ def _load_tests(loader, tests, pattern, suite=None):
 
     for image, test in tests.items():
         rclass = directory.get_radio(test)
-        if hasattr(rclass, '_orig_rclass'):
-            rclass = rclass._orig_rclass
         module = rclass.__module__.split('.')[-1]
         subdevs = _get_sub_devices(rclass, image)
         has_subdevs = subdevs != [rclass]

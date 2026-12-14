@@ -1553,18 +1553,6 @@ class LT725UVLower(LT725UV):
     _vfo = "lower"
 
 
-class Zastone(chirp_common.Alias):
-    """Declare BJ-218 alias for Zastone BJ-218."""
-    VENDOR = "Zastone"
-    MODEL = "BJ-218"
-
-
-class Hesenate(chirp_common.Alias):
-    """Declare BJ-218 alias for Hesenate BJ-218."""
-    VENDOR = "Hesenate"
-    MODEL = "BJ-218"
-
-
 class Baojie218Upper(LT725UVUpper):
     VENDOR = "Baojie"
     MODEL = "BJ-218"
@@ -1580,10 +1568,33 @@ class Baojie218(LT725UV):
     """Baojie BJ-218"""
     VENDOR = "Baojie"
     MODEL = "BJ-218"
-    ALIASES = [Zastone, Hesenate, ]
 
     def get_sub_devices(self):
         return [Baojie218Upper(self._mmap), Baojie218Lower(self._mmap)]
+
+
+@directory.register
+class Zastone(Baojie218):
+    """Zastone BJ-218"""
+    VENDOR = "Zastone"
+    MODEL = "BJ-218"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
+
+
+@directory.register
+class Hesenate(Baojie218):
+    """Hesenate BJ-218"""
+    VENDOR = "Hesenate"
+    MODEL = "BJ-218"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        # This model is only ever matched via metadata
+        return False
 
 
 class Baojie318Upper(LT725UVUpper):
