@@ -14,7 +14,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from tests.unit import base
-from chirp import settings
+from chirp import bitwise, memmap, settings
 
 
 class TestSettingValues(base.BaseTest):
@@ -32,15 +32,38 @@ class TestSettingValues(base.BaseTest):
         value = settings.RadioSettingValueInteger(0, 10, 5)
         value.initialize()
         self.assertEqual(value.get_value(), 5)
+        self.assertEqual(value.get_mem_value(), 5)
         self._set_and_test(value, 1, 0, 10)
         self._set_and_catch(value, -1, 11)
+
+    def test_radio_setting_value_integer_offset(self):
+        value = settings.RadioSettingValueInteger(1, 16, 8, offset=-1)
+        value.initialize()
+        self.assertEqual(value.get_value(), 8)
+        self.assertEqual(int(value), 8)
+        self.assertEqual(value.get_mem_value(), 7)
+        value.set_value(16)
+        self.assertEqual(value.get_mem_value(), 15)
 
     def test_radio_setting_value_float(self):
         value = settings.RadioSettingValueFloat(1.0, 10.5, 5.0)
         value.initialize()
         self.assertEqual(value.get_value(), 5.0)
+        self.assertEqual(value.get_max(), 10.5)
         self._set_and_test(value, 2.5, 1.0, 10.5)
         self._set_and_catch(value, 0.9, 10.6, -1.5)
+
+    def test_radio_setting_value_freq(self):
+        value = settings.RadioSettingValueFreq(118.0, 1300.0, 145.5,
+                                               0.005, 3)
+        value.initialize()
+        self.assertEqual(value.get_value(), 145.5)
+        self.assertEqual(value.format(), '145.500')
+        self.assertEqual(value.get_mem_value(), 145500000)
+        self._set_and_test(value, 433.225, 118.0, 1300.0)
+        value.set_value(433.225)
+        self.assertEqual(value.get_mem_value(), 433225000)
+        self._set_and_catch(value, 117.9, 1300.1)
 
     def test_radio_setting_value_boolean(self):
         value = settings.RadioSettingValueBoolean(True)
@@ -187,3 +210,40 @@ class TestSettingContainers(base.BaseTest):
         self.assertFalse(rs.value.initialized)
         rs.value = 1
         self.assertTrue(rs.value.initialized)
+
+
+class TestMemSetting(base.BaseTest):
+    def test_apply_integer_offset(self):
+        mmap = memmap.MemoryMapBytes(b'\x00')
+        obj = bitwise.parse('struct { u8 count; } settings;', mmap)
+        rs = settings.MemSetting(
+            'settings.count', 'Count',
+            settings.RadioSettingValueInteger(1, 16, 8, offset=-1))
+        rs.apply_to_memobj(obj)
+        self.assertEqual(mmap.get_packed(), b'\x07')
+
+    def test_apply_freq(self):
+        mmap = memmap.MemoryMapBytes(b'\x00\x00\x00\x00')
+        obj = bitwise.parse('struct { ul32 freq; } settings;', mmap)
+        rs = settings.MemSetting(
+            'settings.freq', 'Frequency',
+            settings.RadioSettingValueFreq(118.0, 1300.0, 145.5,
+                                           0.005, 3))
+        rs.apply_to_memobj(obj)
+        self.assertEqual(mmap.get_packed(),
+                         (145500000).to_bytes(4, 'little'))
+
+    def test_apply_boolean_and_string(self):
+        mmap = memmap.MemoryMapBytes(b'\x00' + b' ' * 4)
+        obj = bitwise.parse(
+            'struct { u8 flag; char name[4]; } settings;', mmap)
+        flag = settings.MemSetting(
+            'settings.flag', 'Inverted flag',
+            settings.RadioSettingValueInvertedBoolean(True))
+        flag.apply_to_memobj(obj)
+        name = settings.MemSetting(
+            'settings.name', 'Name',
+            settings.RadioSettingValueString(0, 4, 'AB',
+                                             mem_pad_char='\xff'))
+        name.apply_to_memobj(obj)
+        self.assertEqual(mmap.get_packed(), b'\x00AB\xff\xff')

@@ -94,6 +94,10 @@ class RadioSettingValue:
             LOG.error('Accessing setting value before init!')
         return self._current
 
+    def get_mem_value(self):
+        """Returns the value in the form to be stored in memory"""
+        return self.get_value()
+
     def __trunc__(self):
         return int(self.get_value())
 
@@ -131,13 +135,18 @@ class RadioSettingValue:
 
 class RadioSettingValueInteger(RadioSettingValue):
 
-    """An integer setting"""
+    """An integer setting
 
-    def __init__(self, minval, maxval, current, step=1):
+    The offset is added to the displayed value when it is stored in memory.
+    For example, offset=-1 with a range of 1-16 displays 1-16 and stores 0-15.
+    """
+
+    def __init__(self, minval, maxval, current, step=1, offset=0):
         RadioSettingValue.__init__(self)
         self._min = minval
         self._max = maxval
         self._step = step
+        self.offset = offset
         self.queue_current(current)
 
     def set_value(self, value):
@@ -161,6 +170,9 @@ class RadioSettingValueInteger(RadioSettingValue):
     def get_step(self):
         """Returns the step increment"""
         return self._step
+
+    def get_mem_value(self):
+        return int(self.get_value()) + self.offset
 
 
 class RadioSettingValueFloat(RadioSettingValue):
@@ -202,6 +214,15 @@ class RadioSettingValueFloat(RadioSettingValue):
 
     def get_max(self):
         """Returns the maximum allowed value"""
+        return self._max
+
+
+class RadioSettingValueFreq(RadioSettingValueFloat):
+
+    """A frequency setting presented as MHz and stored as integer Hz."""
+
+    def get_mem_value(self):
+        return int(round(self.get_value() * 1000000))
 
 
 class RadioSettingValueBoolean(RadioSettingValue):
@@ -227,6 +248,9 @@ class RadioSettingValueBoolean(RadioSettingValue):
     def __str__(self):
         return str(bool(self.get_value()))
 
+    def get_mem_value(self):
+        return self._mem_vals[int(bool(self.get_value()))]
+
 
 class RadioSettingValueInvertedBoolean(RadioSettingValueBoolean):
     """A boolean value that is actually stored inverted in memory.
@@ -234,7 +258,9 @@ class RadioSettingValueInvertedBoolean(RadioSettingValueBoolean):
     Only really useful for MemSetting, which will invert the value when
     actually setting it in memory.
     """
-    pass
+
+    def get_mem_value(self):
+        return self._mem_vals[int(not bool(self.get_value()))]
 
 
 class RadioSettingValueList(RadioSettingValue):
@@ -280,6 +306,9 @@ class RadioSettingValueList(RadioSettingValue):
 
     def __int__(self):
         return self._options.index(self._current)
+
+    def get_mem_value(self):
+        return int(self)
 
 
 class RadioSettingValueString(RadioSettingValue):
@@ -339,6 +368,12 @@ class RadioSettingValueString(RadioSettingValue):
 
     def __getitem__(self, i):
         return self._current[i]
+
+    def get_mem_value(self):
+        value = str(self.get_value())
+        if self.autopad:
+            value = value.rstrip().ljust(self.maxlength, self.mem_pad_char)
+        return value
 
 
 class RadioSettingValueMap(RadioSettingValueList):
@@ -753,24 +788,7 @@ class MemSetting(RadioSetting):
             LOG.warning('Unable to apply uninitialized value %s',
                         self._path)
             return
-        if isinstance(self.value, RadioSettingValueInvertedBoolean):
-            value = not self.value
-        elif isinstance(self.value, RadioSettingValueList):
-            value = int(self.value)
-        elif isinstance(self.value, RadioSettingValueString):
-            value = str(self.value)
-            if self.value.autopad:
-                value = value.rstrip().ljust(self.value.maxlength,
-                                             self.value.mem_pad_char)
-        else:
-            value = self.value
-
-        # After we determined if this is inverted or not, convert to the values
-        # that memory wants to see.
-        if isinstance(self.value, RadioSettingValueBoolean):
-            value = self.value._mem_vals[int(value)]
-
-        self.set_by_path(memobj, self._path, value)
+        self.set_by_path(memobj, self._path, self.value.get_mem_value())
 
     @staticmethod
     def set_by_path(obj, path, value):
