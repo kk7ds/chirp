@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 16:32-0800\n"
+"POT-Creation-Date: 2026-12-14 12:23-0800\n"
 "PO-Revision-Date: 2025-05-29 11:07-0400\n"
 "Last-Translator: Alexandre J. Raymond <alexandre.j.raymond@gmail.com>\n"
 "Language-Team: French\n"
@@ -54,12 +54,12 @@ msgstr ""
 msgid "%s Preview"
 msgstr ""
 
-#: ../wxui/main.py:1649
+#: ../wxui/main.py:1653
 #, python-format
 msgid "%s has not been saved. Save before closing?"
 msgstr "%s n'a pas été enregistré. Enregistrer avant de fermer ?"
 
-#: ../settings.py:267 ../settings.py:391
+#: ../settings.py:293 ../settings.py:426
 #, python-format
 msgid "%s is not valid for this setting"
 msgstr ""
@@ -1081,11 +1081,11 @@ msgid ""
 "It may not work if you turn the radio on with the cable already attached."
 msgstr ""
 
-#: ../settings.py:189
+#: ../settings.py:201
 msgid "A floating point value is required"
 msgstr ""
 
-#: ../wxui/main.py:2269
+#: ../wxui/main.py:2273
 msgid "A new CHIRP version is available. Please visit the website as soon as possible to download it!"
 msgstr "Une nouvelle version de CHIRP est disponible. Visitez le site internet dès que possible pour la télécharger!"
 
@@ -1097,11 +1097,11 @@ msgstr "Le mode AM ne permet pas le duplex ou le tone"
 msgid "About"
 msgstr "À propos"
 
-#: ../wxui/main.py:2027
+#: ../wxui/main.py:2031
 msgid "About CHIRP"
 msgstr "À propos de CHIRP"
 
-#: ../wxui/main.py:2082
+#: ../wxui/main.py:2086
 msgid "Agree"
 msgstr "D'accord"
 
@@ -1113,11 +1113,11 @@ msgstr ""
 msgid "All"
 msgstr "Tout"
 
-#: ../wxui/main.py:1478
+#: ../wxui/main.py:1482
 msgid "All Files"
 msgstr "Tous les fichiers"
 
-#: ../wxui/main.py:1489
+#: ../wxui/main.py:1493
 msgid "All supported formats"
 msgstr "Tous les formats supportés"
 
@@ -1129,7 +1129,7 @@ msgstr ""
 msgid "Always On keeps it lit all the time."
 msgstr ""
 
-#: ../wxui/clone.py:696
+#: ../wxui/clone.py:702
 msgid "Always start with recent list"
 msgstr "Toujours commencer avec la liste récente"
 
@@ -1137,11 +1137,11 @@ msgstr "Toujours commencer avec la liste récente"
 msgid "Amateur"
 msgstr "Amateur"
 
-#: ../wxui/bugreport.py:345 ../wxui/bugreport.py:480 ../wxui/common.py:849
+#: ../wxui/bugreport.py:345 ../wxui/bugreport.py:480 ../wxui/common.py:868
 msgid "An error has occurred"
 msgstr "Une erreur s'est produite"
 
-#: ../settings.py:147
+#: ../settings.py:156
 msgid "An integer is required"
 msgstr ""
 
@@ -1149,7 +1149,7 @@ msgstr ""
 msgid "Announces the channel number and other operations out loud as you use the radio. It can be intrusive in quiet surroundings."
 msgstr ""
 
-#: ../wxui/clone.py:199
+#: ../wxui/clone.py:200
 msgid "Applying settings"
 msgstr "Application des préférences"
 
@@ -1177,7 +1177,7 @@ msgstr ""
 msgid "Attempting login..."
 msgstr ""
 
-#: ../wxui/main.py:1746
+#: ../wxui/main.py:1750
 msgid "Automatic from system"
 msgstr "Selon le système"
 
@@ -1185,11 +1185,11 @@ msgstr "Selon le système"
 msgid "Automatically locks the keypad to prevent accidental changes."
 msgstr ""
 
-#: ../wxui/developer.py:776
+#: ../wxui/developer.py:779
 msgid "Available modules"
 msgstr "Modules disponibles"
 
-#: ../wxui/main.py:2197
+#: ../wxui/main.py:2201
 msgid "Bandplan"
 msgstr "Plan de fréquences"
 
@@ -1231,11 +1231,11 @@ msgstr "Numéro de bogue:"
 msgid "Bug subject:"
 msgstr "Sujet du bogue:"
 
-#: ../wxui/developer.py:548
+#: ../wxui/developer.py:551
 msgid "Building Radio Browser"
 msgstr "Établissement navigateur radio"
 
-#: ../wxui/main.py:1775
+#: ../wxui/main.py:1779
 msgid "CHIRP must be restarted for the new selection to take effect"
 msgstr "CHIRP doit être redémarré pour que la nouvelle sélection soit prise en compte"
 
@@ -1260,7 +1260,7 @@ msgstr "Les résultats en cache peuvent seulement être inclus pour une requête
 msgid "Canada"
 msgstr "Canada"
 
-#: ../wxui/common.py:720
+#: ../wxui/common.py:734
 msgid "Changing this setting requires refreshing the settings from the image, which will happen now."
 msgstr "Modifier ce paramètre nécessite de rafraîchir tous les paramètres depuis l'image, ce qui va être fait maintenant."
 
@@ -1273,7 +1273,7 @@ msgstr ""
 msgid "Channels with equivalent TX and RX %s are represented by tone mode of \"%s\""
 msgstr "Les canaux avec TX et RX équivalents %s sont représentés par le mode de tonalité de \"%s\""
 
-#: ../wxui/main.py:1477
+#: ../wxui/main.py:1481
 msgid "Chirp Image Files"
 msgstr "Fichiers image Chirp"
 
@@ -1299,7 +1299,7 @@ msgstr "Choisir mode cross"
 msgid "Choose Diff Target"
 msgstr "Choisir la cible de comparaison"
 
-#: ../wxui/clone.py:677
+#: ../wxui/clone.py:683
 msgid "Choose a recent model"
 msgstr "Choisir un modèle récent"
 
@@ -1307,7 +1307,7 @@ msgstr "Choisir un modèle récent"
 msgid "Choose duplex"
 msgstr "Choisir duplex"
 
-#: ../wxui/developer.py:775
+#: ../wxui/developer.py:778
 #, python-format
 msgid "Choose the module to load from issue %i:"
 msgstr "Choisir le module à charger pour le problème %i:"
@@ -1354,11 +1354,11 @@ msgstr ""
 msgid "City"
 msgstr "Ville"
 
-#: ../wxui/main.py:2068
+#: ../wxui/main.py:2072
 msgid "Click here for full license text"
 msgstr "Appuyez ici pour le texte complet de la licence"
 
-#: ../wxui/main.py:2047
+#: ../wxui/main.py:2051
 msgid "Click here for online documentation"
 msgstr "Appuyez ici pour la documentation web"
 
@@ -1396,7 +1396,7 @@ msgstr "Téléchargement depuis la radio - Lire"
 msgid "Cloning to radio"
 msgstr "Téléchargement vers la radio - Écrire"
 
-#: ../wxui/main.py:1188 ../wxui/main.py:2083
+#: ../wxui/main.py:1188 ../wxui/main.py:2087
 msgid "Close"
 msgstr "Fermer"
 
@@ -1423,11 +1423,11 @@ msgstr[1] "Mémoires groupement %i"
 msgid "Comment"
 msgstr "Commentaire"
 
-#: ../wxui/clone.py:387
+#: ../wxui/clone.py:393
 msgid "Communicate with radio"
 msgstr "Communiquer avec la radio"
 
-#: ../wxui/clone.py:207 ../sources/repeaterbook.py:189
+#: ../wxui/clone.py:208 ../sources/repeaterbook.py:189
 msgid "Complete"
 msgstr "Terminé"
 
@@ -1435,7 +1435,7 @@ msgstr "Terminé"
 msgid "Complex or non-standard tone squelch mode (starts the tone mode selection wizard)"
 msgstr "Mode silence tonalité complexe ou non-standard (démarre l'outil de sélection de sélection de tonalité)"
 
-#: ../drivers/tmd710.py:187 ../drivers/tmd710.py:190
+#: ../drivers/tmd710.py:444 ../drivers/tmd710.py:447
 msgid ""
 "Connect your interface cable to the PC Port on the\n"
 "back of the 'TX/RX' unit. NOT the Com Port on the head.\n"
@@ -1489,7 +1489,7 @@ msgstr "Mode cross"
 msgid "Cross tone mode %s not supported"
 msgstr ""
 
-#: ../wxui/clone.py:638
+#: ../wxui/clone.py:644
 msgid "Custom Port"
 msgstr "Port personnalisé"
 
@@ -1556,7 +1556,7 @@ msgstr "Décodage DTMF"
 msgid "DV Memory"
 msgstr "Mémoire DV"
 
-#: ../wxui/main.py:2106
+#: ../wxui/main.py:2110
 msgid "Danger Ahead"
 msgstr "Danger"
 
@@ -1598,7 +1598,7 @@ msgstr "Informations détaillées"
 msgid "Developer Mode"
 msgstr "Mode développeur"
 
-#: ../wxui/main.py:2115
+#: ../wxui/main.py:2119
 #, python-format
 msgid "Developer state is now %s. CHIRP must be restarted to take effect"
 msgstr "Le mode développement est maintenant %s. CHIRP doit être redémarré pour que ceci prenne effet"
@@ -1619,7 +1619,7 @@ msgstr "Code numérique"
 msgid "Digital Modes"
 msgstr "Modes numériques"
 
-#: ../wxui/main.py:2128
+#: ../wxui/main.py:2132
 msgid "Disable reporting"
 msgstr "Désactiver le rapport d'utilisation"
 
@@ -1645,12 +1645,12 @@ msgstr ""
 msgid "Divides the 500 regular memory channels into ten groups of 50, numbered M-01-01 to M-10-50. Channels are then selected and scanned one group at a time."
 msgstr ""
 
-#: ../wxui/clone.py:274
+#: ../wxui/clone.py:275
 #, python-format
 msgid "Do not prompt again for %s"
 msgstr "Ne plus demander pour %s"
 
-#: ../wxui/clone.py:271
+#: ../wxui/clone.py:272
 msgid "Do you accept the risk?"
 msgstr "Acceptez-vous les risques?"
 
@@ -1678,7 +1678,7 @@ msgstr "Télécharger depuis la radio"
 msgid "Download from radio..."
 msgstr "Télécharger depuis la radio..."
 
-#: ../wxui/clone.py:861
+#: ../wxui/clone.py:867
 msgid "Download instructions"
 msgstr "Instructions de téléchargement"
 
@@ -1791,7 +1791,7 @@ msgstr "Saisir la fréquence d'émission (MHz)"
 msgid "Enter a new name for bank %s:"
 msgstr "Saisir un nouveau nom pour la banque %s:"
 
-#: ../wxui/clone.py:637
+#: ../wxui/clone.py:643
 msgid "Enter custom port:"
 msgstr "Saisir un port personnalisé:"
 
@@ -1824,11 +1824,11 @@ msgstr "Mémoire %s effacée"
 msgid "Error applying filter"
 msgstr "Erreur lors de l'application du filtre"
 
-#: ../wxui/settingsedit.py:165
+#: ../wxui/settingsedit.py:302
 msgid "Error applying settings"
 msgstr "Erreur lors de l'application des préférences"
 
-#: ../wxui/clone.py:766
+#: ../wxui/clone.py:772
 msgid "Error communicating with radio"
 msgstr "Erreur de communication avec la radio"
 
@@ -1873,7 +1873,7 @@ msgstr "Exclure les répéteurs privés ou fermés"
 msgid "Expected: %s"
 msgstr ""
 
-#: ../wxui/clone.py:820
+#: ../wxui/clone.py:826
 msgid "Experimental driver"
 msgstr "Pilote expérimental"
 
@@ -1881,7 +1881,7 @@ msgstr "Pilote expérimental"
 msgid "Export can only write CSV files"
 msgstr "L'exportation ne peut écrire que des fichiers CSV"
 
-#: ../wxui/main.py:1634
+#: ../wxui/main.py:1638
 msgid "Export to CSV"
 msgstr "Exporter vers un fichier CSV"
 
@@ -1924,7 +1924,7 @@ msgstr ""
 msgid "Failed to export some memories"
 msgstr ""
 
-#: ../wxui/developer.py:556
+#: ../wxui/developer.py:559
 msgid "Failed to load radio browser"
 msgstr "Échec du chargement du navigateur de la radio"
 
@@ -1974,8 +1974,8 @@ msgstr "Soumettre un nouveau bogue"
 msgid "File does not exist: %s"
 msgstr "Fichier inexistant: %s"
 
-#: ../wxui/main.py:1481 ../wxui/main.py:1561 ../wxui/main.py:1571
-#: ../wxui/main.py:1630 ../wxui/main.py:1997 ../wxui/main.py:1998
+#: ../wxui/main.py:1485 ../wxui/main.py:1565 ../wxui/main.py:1575
+#: ../wxui/main.py:1634 ../wxui/main.py:2001 ../wxui/main.py:2002
 msgid "Files"
 msgstr "Fichiers"
 
@@ -1995,7 +1995,7 @@ msgstr "Filtrer les résultats avec emplacement correspondant a cette chaine de 
 msgid "Filter..."
 msgstr "Filtrer..."
 
-#: ../wxui/main.py:1704
+#: ../wxui/main.py:1708
 msgid "Find"
 msgstr "Rechercher"
 
@@ -2348,7 +2348,7 @@ msgstr ""
 msgid "GMRS"
 msgstr "GMRS"
 
-#: ../wxui/settingsedit.py:86
+#: ../wxui/settingsedit.py:168
 msgid "Getting settings"
 msgstr "Acquisition des préférences"
 
@@ -2369,7 +2369,7 @@ msgstr "Aller à la mémoire:"
 msgid "Goto..."
 msgstr "Aller..."
 
-#: ../wxui/common.py:584 ../wxui/accessibility.py:310
+#: ../wxui/common.py:613 ../wxui/accessibility.py:310
 #, python-format
 msgid "Group: %s"
 msgstr ""
@@ -2441,7 +2441,7 @@ msgstr ""
 msgid "Image is %(image)i bytes, but this driver only writes below 0x%(limit)x; 0x%(limit)x and above is the multi-bootloader on these firmwares and writing there can destroy the radio. Use an image that stops before it."
 msgstr ""
 
-#: ../wxui/main.py:1616
+#: ../wxui/main.py:1620
 msgid "Import"
 msgstr "Importer"
 
@@ -2454,11 +2454,11 @@ msgstr "Importer %i mémoires"
 msgid "Import from file..."
 msgstr "Importer depuis un fichier..."
 
-#: ../wxui/main.py:1620
+#: ../wxui/main.py:1624
 msgid "Import messages"
 msgstr "Importer les messages"
 
-#: ../wxui/main.py:1614
+#: ../wxui/main.py:1618
 msgid "Import not recommended"
 msgstr "Import non recommandé"
 
@@ -2516,7 +2516,7 @@ msgstr "Intéragir avec le pilote"
 msgid "Intercept point optimization. Bypasses the receiver's RF preamplifier so that the incoming signal goes straight to the first mixer. This gives up some sensitivity in exchange for better handling of strong signals and high noise levels."
 msgstr ""
 
-#: ../wxui/clone.py:883
+#: ../wxui/clone.py:889
 msgid "Internal driver error"
 msgstr "Erreur interne du pilote"
 
@@ -2560,7 +2560,7 @@ msgstr ""
 msgid "Invalid locator"
 msgstr "Localisateur invalide"
 
-#: ../wxui/main.py:1994
+#: ../wxui/main.py:1998
 msgid "Invalid or unsupported module file"
 msgstr "Fichier module invalide ou pas supporté"
 
@@ -2574,12 +2574,12 @@ msgstr ""
 msgid "Invalid value: %r"
 msgstr "Valeur invalide: %r"
 
-#: ../wxui/developer.py:742
+#: ../wxui/developer.py:745
 #, python-format
 msgid "Issue %i is not in a valid state to load modules. It is highly recommended that you not attempt to manually load modules from this issue as it is likely to cause problems."
 msgstr ""
 
-#: ../wxui/developer.py:797
+#: ../wxui/developer.py:800
 msgid "Issue number:"
 msgstr "Problème numero:"
 
@@ -2587,7 +2587,7 @@ msgstr "Problème numero:"
 msgid "LIVE"
 msgstr "LIVE"
 
-#: ../drivers/radtel_rt490.py:1024 ../wxui/main.py:965 ../wxui/main.py:1760
+#: ../drivers/radtel_rt490.py:1024 ../wxui/main.py:965 ../wxui/main.py:1764
 msgid "Language"
 msgstr "Changer la langue"
 
@@ -2657,7 +2657,7 @@ msgstr ""
 msgid "Line %i: %s"
 msgstr ""
 
-#: ../wxui/main.py:1849
+#: ../wxui/main.py:1853
 msgid "Live Radio"
 msgstr "Radio en direct"
 
@@ -2665,7 +2665,7 @@ msgstr "Radio en direct"
 msgid "Load Module..."
 msgstr "Chargement module..."
 
-#: ../wxui/developer.py:798
+#: ../wxui/developer.py:801
 msgid "Load module from issue"
 msgstr "Chargement module pour un problème"
 
@@ -2673,15 +2673,15 @@ msgstr "Chargement module pour un problème"
 msgid "Load module from issue..."
 msgstr "Chargement module pour un problème..."
 
-#: ../wxui/main.py:2164
+#: ../wxui/main.py:2168
 msgid "Loading a module will not affect open tabs. It is recommended (unless instructed otherwise) to close all tabs before loading a module."
 msgstr "Charger un module n'affectera pas les onglets ouverts. Il est recommandé (sauf instructions contraires) de fermer tous les onglets avant de charger un module."
 
-#: ../wxui/main.py:2001
+#: ../wxui/main.py:2005
 msgid "Loading modules can be extremely dangerous, leading to damage to your computer, radio, or both. NEVER load a module from a source you do not trust, and especially not from anywhere other than the main CHIRP website (chirpmyradio.com). Loading a module from another source is akin to giving them direct access to your computer and everything on it! Proceed despite this risk?"
 msgstr "Charger des modules peut être extrêmement dangereux, causant des dommages à votre ordinateur, radio ou les deux. NE JAMAIS charger un module issu d'une source dont vous n'avez pas confiance, et plus spécialement d'ailleurs que du site internet principal de CHIRP (chirpmyradio.com). Charger un module depuis une autre source revient à donner un accès direct à votre ordinateur et à tout ce qu'il contient! Continuez malgré le risque?"
 
-#: ../wxui/clone.py:201
+#: ../wxui/clone.py:202
 msgid "Loading settings"
 msgstr "Chargement des préférences"
 
@@ -2804,7 +2804,7 @@ msgstr ""
 msgid "Mode %s not supported"
 msgstr ""
 
-#: ../wxui/clone.py:427
+#: ../wxui/clone.py:433
 msgid "Model"
 msgstr "Modèle"
 
@@ -2812,23 +2812,23 @@ msgstr "Modèle"
 msgid "Modes"
 msgstr "Modes"
 
-#: ../wxui/main.py:1998
+#: ../wxui/main.py:2002
 msgid "Module"
 msgstr "Module"
 
-#: ../wxui/main.py:1970
+#: ../wxui/main.py:1974
 msgid "Module Loaded"
 msgstr "Module chargé"
 
-#: ../wxui/main.py:2175
+#: ../wxui/main.py:2179
 msgid "Module loaded successfully"
 msgstr "Module chargé avec succès"
 
-#: ../wxui/common.py:865
+#: ../wxui/common.py:884
 msgid "More Info"
 msgstr "Plus d'information"
 
-#: ../wxui/clone.py:585
+#: ../wxui/clone.py:591
 #, python-format
 msgid "More than one port found: %s"
 msgstr "Plus d'un port trouvé: %s"
@@ -2871,7 +2871,7 @@ msgstr ""
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
 
-#: ../wxui/main.py:2271
+#: ../wxui/main.py:2275
 msgid "New version available"
 msgstr "Nouvelle version disponible"
 
@@ -2892,11 +2892,11 @@ msgstr "Pas de ligne vide dessous!"
 msgid "No example for %s"
 msgstr "Aucun exemple pour %s"
 
-#: ../wxui/developer.py:817
+#: ../wxui/developer.py:820
 msgid "No modules found"
 msgstr "Aucun module trouvé"
 
-#: ../wxui/developer.py:816
+#: ../wxui/developer.py:819
 #, python-format
 msgid "No modules found in issue %i"
 msgstr "Aucun module trouvé pour le problème %i"
@@ -2919,7 +2919,7 @@ msgstr "Aucun résultat!"
 msgid "No room to add callsign %s"
 msgstr ""
 
-#: ../wxui/main.py:2185
+#: ../wxui/main.py:2189
 msgid "No traces stored"
 msgstr ""
 
@@ -2989,7 +2989,7 @@ msgstr "Seuls les onglets des mémoires peuvent être exportés"
 msgid "Only working repeaters"
 msgstr "Uniquement les répéteurs en fonctionnement"
 
-#: ../wxui/main.py:1184 ../wxui/main.py:1616
+#: ../wxui/main.py:1184 ../wxui/main.py:1620
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -3001,11 +3001,11 @@ msgstr "Ouvrir récent"
 msgid "Open Stock Config"
 msgstr "Ouvrir base de données"
 
-#: ../wxui/main.py:1185 ../wxui/main.py:1492
+#: ../wxui/main.py:1185 ../wxui/main.py:1496
 msgid "Open a file"
 msgstr "Ouvrir un fichier"
 
-#: ../wxui/main.py:2016
+#: ../wxui/main.py:2020
 msgid "Open a module"
 msgstr "Ouvrir un module"
 
@@ -3098,7 +3098,7 @@ msgstr "Mot de passe"
 msgid "Paste"
 msgstr "Coller"
 
-#: ../wxui/common.py:1020
+#: ../wxui/common.py:1039
 msgid "Paste external memories"
 msgstr "Coller les mémoires externes"
 
@@ -3134,7 +3134,7 @@ msgstr ""
 msgid "Places the IF notch filter below the center of the passband, at the center or above it. The exact notch frequency is fine tuned on the radio with the DSP/SEL knob."
 msgstr ""
 
-#: ../wxui/main.py:2275
+#: ../wxui/main.py:2279
 msgid "Please be sure to quit CHIRP before installing the new version!"
 msgstr "Soyez certain de quitter CHIRP avant d'installer la nouvelle version!"
 
@@ -3142,7 +3142,7 @@ msgstr "Soyez certain de quitter CHIRP avant d'installer la nouvelle version!"
 msgid "Please check the bug number and try again. If you do actually want to report against this bug, please comment on it via the website and ask for it to be re-opened."
 msgstr "Veuillez vérifier le numéro de bogue et réessayer. Si vous souhaitez véritablement faire un rapport sur ce bogue, ajoutez-y un commentaire via le site web et demandez à le rouvrir."
 
-#: ../wxui/main.py:2100
+#: ../wxui/main.py:2104
 msgid "Please note that developer mode is intended for use by developers of the CHIRP project, or under the direction of a developer. It enables behaviors and functions that can damage your computer and your radio if not used with EXTREME care. You have been warned! Proceed anyway?"
 msgstr "Veuillez noter que le mode developpeur est destiné à n'être utilisé que par les développeurs du projet CHIRP, ou en suivant les directives d'un developpeur. Il active des comportements et des fonctions qui peuvent endommager votre ordinateur et votre radio s'ils ne sont pas utilisés avec un EXTRÊME soin. Vous êtes prévenu! Continuer malgré tout?"
 
@@ -3150,7 +3150,7 @@ msgstr "Veuillez noter que le mode developpeur est destiné à n'être utilisé 
 msgid "Please wait"
 msgstr "Patientez s'il vous plaît"
 
-#: ../wxui/clone.py:562
+#: ../wxui/clone.py:568
 msgid "Plug in your cable and then click OK"
 msgstr "Branchez votre câble et cliquez sur OK"
 
@@ -3158,7 +3158,7 @@ msgstr "Branchez votre câble et cliquez sur OK"
 msgid "Polish repeaters database"
 msgstr "Base de données de répéteurs polonais"
 
-#: ../wxui/clone.py:410
+#: ../wxui/clone.py:416
 msgid "Port"
 msgstr "Port"
 
@@ -3221,7 +3221,7 @@ msgstr ""
 msgid "Programs the radio's numeric Automatic Number Identification code. ANI is a DTMF PTT-ID that can identify this radio to a dispatcher or other compatible equipment."
 msgstr ""
 
-#: ../wxui/clone.py:596
+#: ../wxui/clone.py:602
 msgid "Prolific USB device"
 msgstr "Appareil USB avec puce Prolific"
 
@@ -3245,7 +3245,7 @@ msgstr ""
 msgid "QTH Locator"
 msgstr "Localisateur QTH"
 
-#: ../wxui/main.py:2213
+#: ../wxui/main.py:2217
 #, python-format
 msgid "Query %s"
 msgstr "Interroger %s"
@@ -3309,7 +3309,7 @@ msgstr ""
 msgid "Radio did not ack block %i"
 msgstr "La radio n'a pas accusé reception du bloc %i"
 
-#: ../wxui/clone.py:853 ../wxui/clone.py:953
+#: ../wxui/clone.py:859 ../wxui/clone.py:959
 msgid "Radio information"
 msgstr "Informations de la radio"
 
@@ -3343,11 +3343,11 @@ msgstr "Recevoir code DTCS"
 msgid "Receive frequency"
 msgstr "Fréquence de réception"
 
-#: ../wxui/clone.py:678
+#: ../wxui/clone.py:684
 msgid "Recent"
 msgstr "Récent"
 
-#: ../wxui/clone.py:418
+#: ../wxui/clone.py:424
 msgid "Recent..."
 msgstr "Récent..."
 
@@ -3363,7 +3363,7 @@ msgstr "Refaire"
 msgid "Reduces all incoming signals by 20 dB, for use when extremely strong nearby stations or high noise levels degrade reception. Between 30 kHz and 1.7 MHz the radio always attenuates, whatever this setting."
 msgstr ""
 
-#: ../wxui/common.py:722
+#: ../wxui/common.py:736
 msgid "Refresh required"
 msgstr "Rafraîchissement nécessaire"
 
@@ -3394,11 +3394,11 @@ msgstr "Recharger pilote et fichier"
 msgid "Reload required"
 msgstr "Rechargement requis"
 
-#: ../wxui/clone.py:698
+#: ../wxui/clone.py:704
 msgid "Remove"
 msgstr "Retirer"
 
-#: ../wxui/clone.py:699
+#: ../wxui/clone.py:705
 msgid "Remove selected model from list"
 msgstr "Retirer le modèle sélectionné de la liste"
 
@@ -3431,11 +3431,11 @@ msgstr "Rapporter un nouveau bogue: %r"
 msgid "Reporting enabled"
 msgstr "Rapport d'utilisation activé"
 
-#: ../wxui/main.py:2124
+#: ../wxui/main.py:2128
 msgid "Reporting helps the CHIRP project know which radio models and OS platforms to spend our limited efforts on. We would really appreciate if you left it enabled. Really disable reporting?"
 msgstr "Le rapport d'utilisation aide le projet CHIRP à savoir quelles radios et systèmes d'exploitation sont utilisés pour concentrer les efforts sur ceux-là. Nous apprécierions vraiment que vous le laissiez actif. Êtes-vous certain de vouloir désactiver le rapport d'utilisation?"
 
-#: ../wxui/main.py:1777 ../wxui/main.py:2117
+#: ../wxui/main.py:1781 ../wxui/main.py:2121
 msgid "Restart Required"
 msgstr "Redémarrage nécessaire"
 
@@ -3470,11 +3470,11 @@ msgstr ""
 msgid "Save"
 msgstr "Enregistrer"
 
-#: ../wxui/main.py:1651
+#: ../wxui/main.py:1655
 msgid "Save before closing?"
 msgstr "Enregistrer avant de fermer?"
 
-#: ../wxui/main.py:1187 ../wxui/main.py:1575
+#: ../wxui/main.py:1187 ../wxui/main.py:1579
 msgid "Save file"
 msgstr "Enregistrer fichier"
 
@@ -3494,7 +3494,7 @@ msgstr "Lists de scan"
 msgid "Scrambler"
 msgstr "Brouilleur"
 
-#: ../wxui/developer.py:788
+#: ../wxui/developer.py:791
 msgid "Security Risk"
 msgstr "Risque de sécurité"
 
@@ -3507,7 +3507,7 @@ msgstr "Choix d'un plan de fréquences..."
 msgid "Select Bands"
 msgstr "Choisir bandes"
 
-#: ../wxui/main.py:1760
+#: ../wxui/main.py:1764
 msgid "Select Language"
 msgstr "Choisir langue"
 
@@ -3519,7 +3519,7 @@ msgstr "Choisir modes"
 msgid "Select Modes to Import"
 msgstr ""
 
-#: ../wxui/main.py:2196
+#: ../wxui/main.py:2200
 msgid "Select a bandplan"
 msgstr "Choisir un plan de fréquences"
 
@@ -3943,7 +3943,7 @@ msgstr "État"
 msgid "State/Province"
 msgstr "État/Province"
 
-#: ../wxui/main.py:2176
+#: ../wxui/main.py:2180
 msgid "Success"
 msgstr "Réussi"
 
@@ -4037,7 +4037,7 @@ msgstr ""
 "Sauvegardez une copie non-editée de votre premier\n"
 "téléchargement dans un fichier image radio CHIRP (*.img).\n"
 
-#: ../wxui/developer.py:785
+#: ../wxui/developer.py:788
 msgid "The author of this module is not a recognized CHIRP developer. It is recommended that you not load this module as it could pose a security risk. Proceed anyway?"
 msgstr "L’auteur de ce module n'est pas un développeur de CHIRP connu. Comme il peut comporter un risque de sécurité, il est recommandé de ne pas importer ce module. Importer tout de même?"
 
@@ -4063,7 +4063,7 @@ msgstr ""
 msgid "The profile %(profile)s suggests %(default)i bytes; this is only a guess and the radio is the authority. A loaded image sets this automatically, and anything at or above 0x%(limit)x is refused because that is the multi-bootloader region."
 msgstr ""
 
-#: ../wxui/main.py:1607
+#: ../wxui/main.py:1611
 #, python-format
 msgid "The recommended procedure for importing memories is to open the source file and copy/paste memories from it into your target image. If you continue with this import function, CHIRP will replace all memories in your currently-open file with those in %(file)s. Would you like to open this file to copy/paste memories across, or proceed with the import?"
 msgstr "La procedure préconisée d'importation des mémoires consiste à ouvrir le fichier source et copier/coller les mémoires depuis celui-ci vers l'image cible. Si vous continuez avec cette fonction d'importation, CHIRP va remplacer toutes les mémoires du fichier actuellement ouvert avec celles de %(file)s. Souhaitez-vous ouvrir ce fichier pour copier/coller entre eux ou l'importer?"
@@ -4101,11 +4101,11 @@ msgstr "Cette image ne contient pas d'information sur le firmware. Elle a peut-�
 msgid "This image is read-only due to being from a radio with unsupported firmware"
 msgstr ""
 
-#: ../wxui/main.py:1846
+#: ../wxui/main.py:1850
 msgid "This is a live-mode radio, which means changes are sent to the radio in real-time as you make them. Upload is not necessary!"
 msgstr "Cette radio fonctionne en mode live, ce qui signifie que les changements sont envoyés à la radio en temps réel dès qu'ils sont faits. Un téléchargement vers la radio n'est pas nécessaire!"
 
-#: ../wxui/main.py:1852
+#: ../wxui/main.py:1856
 msgid "This is a radio-independent file and cannot be uploaded directly to a radio. Open a radio image (or download one from a radio) and then copy/paste items from this tab into that one in order to upload"
 msgstr "Ce fichier est indépendant d'une radio et ne peut pas être téléchargé directement vers une radio. Ouvrez une image radio (ou téléchargez-en une de la radio) et copiez/collez les entrées de cet onglet vers l'autre afin de pouvoir télécharger vers la radio"
 
@@ -4203,7 +4203,7 @@ msgstr "Cet outil téléchargera des informations relatives à votre système ve
 msgid "This value is not mutable"
 msgstr ""
 
-#: ../wxui/developer.py:795
+#: ../wxui/developer.py:798
 msgid "This will load a module from a website issue"
 msgstr "Ceci chargera un module pour un problème signalé sur le site web"
 
@@ -4236,6 +4236,21 @@ msgstr "Mode silence tonalité"
 #: ../wxui/memedit.py:164
 msgid "Transmit Power"
 msgstr "Puissance de transmission"
+
+#: ../drivers/tmd710.py:768
+#, python-format
+msgid "Transmit frequency %s cannot be reached with this radio's tuning steps"
+msgstr ""
+
+#: ../drivers/tmd710.py:757
+#, python-format
+msgid "Transmit frequency %s is outside the range of this radio"
+msgstr ""
+
+#: ../drivers/tmd710.py:762
+#, python-format
+msgid "Transmit frequency %s is outside the transmit range of this radio"
+msgstr ""
 
 #: ../drivers/tyt_uvl15w.py:966
 msgid "Transmit frequency is outside the radio's transmit bands and may be refused by the radio"
@@ -4327,8 +4342,8 @@ msgstr ""
 msgid "Type a simple search string or a formatted query and press enter"
 msgstr "Entrez un terme de recherche simple ou une recherche formattée et appuyez sur entrée"
 
-#: ../wxui/clone.py:556 ../wxui/clone.py:563 ../wxui/clone.py:574
-#: ../wxui/clone.py:582 ../wxui/clone.py:586
+#: ../wxui/clone.py:562 ../wxui/clone.py:569 ../wxui/clone.py:580
+#: ../wxui/clone.py:588 ../wxui/clone.py:592
 msgid "USB Port Finder"
 msgstr "Rechercher port USB"
 
@@ -4337,7 +4352,7 @@ msgstr "Rechercher port USB"
 msgid "Unable to correct rounded frequency %s"
 msgstr ""
 
-#: ../wxui/clone.py:572
+#: ../wxui/clone.py:578
 msgid "Unable to determine port for your cable. Check your drivers and connections."
 msgstr "Impossible de déterminer le port de votre câble. Vérifiez les pilotes et connexions."
 
@@ -4350,7 +4365,7 @@ msgstr "Impossible d'éditer une mémoire avant téléchargement de la radio"
 msgid "Unable to find a supported tuning step for %s"
 msgstr ""
 
-#: ../wxui/main.py:1533
+#: ../wxui/main.py:1537
 #, python-format
 msgid "Unable to find stock config %r"
 msgstr "Impossible de trouver la configuration de base %r"
@@ -4376,7 +4391,7 @@ msgstr ""
 msgid "Unable to read last block. This often happens when the selected model is US but the radio is a non-US one (or widebanded). Please choose the correct model and try again."
 msgstr "Impossible de lire le dernier bloc. Ceci se produit fréquemment quand le modèle sélectionné est US mais que la radio n'est pas US (ou large-bande). Sélectionnez le bon modèle et reessayez."
 
-#: ../wxui/common.py:917
+#: ../wxui/common.py:936
 #, python-format
 msgid "Unable to reveal %s on this system"
 msgstr "Impossible de montrer %s sur ce système"
@@ -4386,7 +4401,7 @@ msgstr "Impossible de montrer %s sur ce système"
 msgid "Unable to set %s on this memory"
 msgstr "Impossible de régler %s dans cette mémoire"
 
-#: ../wxui/main.py:1856
+#: ../wxui/main.py:1860
 msgid "Unable to upload this file"
 msgstr "Impossible de télécharger ce fichier"
 
@@ -4410,11 +4425,11 @@ msgstr ""
 msgid "Unknown file header"
 msgstr ""
 
-#: ../wxui/clone.py:555
+#: ../wxui/clone.py:561
 msgid "Unplug your cable (if needed) and then click OK"
 msgstr "Débranchez votre câble (si nécessaire) et cliquez sur OK"
 
-#: ../drivers/thd74.py:334
+#: ../drivers/thd74.py:760
 #, python-format
 msgid "Unsupported model %r"
 msgstr "Modèle non supporté %r"
@@ -4436,7 +4451,7 @@ msgstr "Bogue %s en cours de mise à jour"
 msgid "Upload"
 msgstr ""
 
-#: ../wxui/clone.py:968
+#: ../wxui/clone.py:974
 msgid "Upload instructions"
 msgstr "Instruction de téléchargement"
 
@@ -4486,22 +4501,22 @@ msgstr "Nom d'utilisateur"
 msgid "Using cached data"
 msgstr ""
 
-#: ../settings.py:149
+#: ../settings.py:158
 #, python-format
 msgid "Value %i not in range %i-%i"
 msgstr ""
 
-#: ../settings.py:328
+#: ../settings.py:357
 #, python-format
 msgid "Value %r contains invalid character `%s'"
 msgstr ""
 
-#: ../settings.py:323
+#: ../settings.py:352
 #, python-format
 msgid "Value %r must be between %i and %i chars"
 msgstr ""
 
-#: ../settings.py:191
+#: ../settings.py:203
 #, python-format
 msgid "Value %s not in range %s-%s"
 msgstr ""
@@ -4511,17 +4526,17 @@ msgstr ""
 msgid "Value does not fit in %i bits"
 msgstr "La valeur ne rentre pas dans %i bits"
 
-#: ../settings.py:264
+#: ../settings.py:290
 #, python-format
 msgid "Value for %s is out of range"
 msgstr ""
 
-#: ../wxui/common.py:759
+#: ../wxui/common.py:778
 #, python-format
 msgid "Value must be at least %.4f"
 msgstr "La valeur doit être d'au moins %.4f"
 
-#: ../wxui/common.py:763
+#: ../wxui/common.py:782
 #, python-format
 msgid "Value must be at most %.4f"
 msgstr "La valeur ne doit pas dépasser %.4f"
@@ -4543,7 +4558,7 @@ msgstr "Valeur recherchée dans le champ mémoire"
 msgid "Values"
 msgstr "Valeurs"
 
-#: ../wxui/clone.py:422
+#: ../wxui/clone.py:428
 msgid "Vendor"
 msgstr "Fabricant"
 
@@ -4555,12 +4570,12 @@ msgstr "Voir"
 msgid "Voice operated transmit. The radio starts transmitting when you speak towards the microphone, so hands-free conversation is possible without pressing PTT."
 msgstr ""
 
-#: ../wxui/common.py:707
+#: ../wxui/common.py:721
 msgid "WARNING!"
 msgstr "ATTENTION!"
 
-#: ../wxui/bugreport.py:235 ../wxui/memedit.py:2071 ../wxui/main.py:2010
-#: ../wxui/main.py:2168
+#: ../wxui/bugreport.py:235 ../wxui/memedit.py:2071 ../wxui/main.py:2014
+#: ../wxui/main.py:2172
 msgid "Warning"
 msgstr "Attention"
 
@@ -4597,7 +4612,7 @@ msgstr "Souhaitez-vous que CHIRP installe une icône pour vous sur le bureau?"
 msgid "You have opened multiple issues within the last week. CHIRP limits the number of issues you can open to avoid abuse. If you really need to open another, please do so via the website."
 msgstr "Vous avez soumis plusieurs bogues dans la dernière semaine. CHIRP limite le nombre de bogues que vous pouvez ouvrir pour éviter les abus. Si vous voulez véritablement en ouvrir un autre, faites-le depuis le site web."
 
-#: ../wxui/clone.py:593
+#: ../wxui/clone.py:599
 msgid "Your Prolific-based USB device will not work without reverting to an older version of the driver. Visit the CHIRP website to read more about how to resolve this?"
 msgstr "Votre appareil USB utilise une puce Prolific qui ne fonctionnera pas sans installer une version antérieure du pilote. Visiter le site web de CHIRP pour plus d'informations à ce sujet?"
 
@@ -4605,7 +4620,7 @@ msgstr "Votre appareil USB utilise une puce Prolific qui ne fonctionnera pas san
 msgid "Your QTH Locator"
 msgstr "Votre localisation QTH"
 
-#: ../wxui/clone.py:580
+#: ../wxui/clone.py:586
 msgid "Your cable appears to be on port:"
 msgstr "Votre câble apparaît sur le port:"
 
@@ -4641,7 +4656,7 @@ msgstr ""
 msgid "checked"
 msgstr ""
 
-#: ../wxui/main.py:2097
+#: ../wxui/main.py:2101
 msgid "disabled"
 msgstr "desactivé"
 
@@ -4649,7 +4664,7 @@ msgstr "desactivé"
 msgid "empty"
 msgstr ""
 
-#: ../wxui/main.py:2097
+#: ../wxui/main.py:2101
 msgid "enabled"
 msgstr "activé"
 
@@ -4665,7 +4680,7 @@ msgstr ""
 msgid "locked"
 msgstr ""
 
-#: ../settings.py:366
+#: ../settings.py:401
 #, python-format
 msgid "map_entries must be 2 el tuples instead of: %s"
 msgstr ""
