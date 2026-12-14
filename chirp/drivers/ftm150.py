@@ -13,13 +13,21 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Yaesu FTM-150E experimental CHIRP driver.
+"""Yaesu FTM-150 experimental CHIRP driver.
 
-Memory map from ADMS-17 CLNFTM150nn.dat dumps (98304 bytes, ident AH086).
+Covers the Yaesu FTM-150E and FTM-150R, including frequency-expanded or
+modified radios. Receive is 108-550 MHz. TX checks warn only, on the
+combined amateur bands 144-148 and 420-450 MHz, and never block
+out-of-band receive.
 
 Downloading from and uploading to the radio over a cable both work.
 Also, only the full backup (CLNFTM150nn.dat) is supported -
 setup (SYSFTM150nn.dat) and memory (MEMFTM150nn.dat) files are not supported.
+They are partial images: MEMFTM150nn.dat (41472 bytes) holds
+image 0x0000-0x007F, 0x0180-0x027F, 0x0480-0x04FF, 0x0800-0x61FF and
+0x10000-0x145FF, and SYSFTM150nn.dat (1024 bytes) holds 0x0000-0x027F
+(0x0200-0x027F filled from 0x0280-0x02FF) and 0x0500-0x057F, so neither can
+stand on its own as a radio image.
 Not every feature of FTM-150/ADMS-17 is currently supported by this driver.
 """
 
@@ -46,9 +54,12 @@ LOG = logging.getLogger(__name__)
 # already implements for the FTM-300DR, down to the skipped blocks, the
 # wrap to the name tables and the two trailer frames, so the clone code is
 # reused from there. The image has the layout of the radio's own SD backup
-# (CLNFTM150nn.dat). The radio never transmits block 0x0400, so it stays
-# zero in a cable-read image; it is zero in every SD backup seen so far,
-# too, and no known setting lives there.
+# (CLNFTM150nn.dat). Block 0x0400 is not zero in SD backups -- ADMS-17
+# copies 0x0400-0x045F unchanged between SD files and skips it in both
+# directions on the cable, like this driver does. It is per-radio alignment
+# data: never decoded, never written. The radio never transmits it, so a
+# cable-read image has zeros there, which is harmless because the block is
+# never uploaded.
 # ---------------------------------------------------------------------------
 
 # The .dat format keeps a checksum over everything before this offset, but
@@ -77,9 +88,20 @@ FILE_CHECKSUM_AT = 0x007F
 #   yet the radio sets the bit on some records (also at 0x0091 and
 #   0x00E2), while ADMS-17 clears it everywhere when writing a .dat.
 #   Meaning unknown; the driver never touches it.
+# - unknown4 (byte 11, 0x80) is set by the radio on a channel whose
+#   name is edited from the front panel. Clearing it on such channels
+#   and writing the image back changed nothing on the radio, and the
+#   radio did not set it again. Meaning unknown; every write clears it.
 # - unknown5 (byte 11, 0x40) is ftm300d's "dn", unknown8 and unknown9
 #   (bytes 14 and 15) are its "dgid_rx" and "dgid_tx". All C4FM; never
 #   seen set on an FTM-150.
+#
+# Determined by comparing radio images before and after known changes:
+# - byte 0: 0x80 used (written only for memory and PMS records; ADMS-17
+#   and the radio leave it clear on VFO/HOME records), 0x20 skip, 0x08
+#   M-GRP (memory group membership), 0x07 band index.
+# - bytes 12-13: offset, big endian, in 50 kHz
+#   units; ADMS-17 accepts 0-150 MHz.
 # ---------------------------------------------------------------------------
 
 MEM_FORMAT = ftm300d.YFREQ_FORMAT + """
@@ -88,8 +110,8 @@ struct chanrecord {
      unknown0:1,
      skip:1,
      memref:1,
-     unknown1:2,
-     band:2;
+     mgrp:1,
+     band:3;
   u8 unused_msb:1,
      unknown3:1,
      narrow:1,
@@ -218,7 +240,7 @@ STEPS = ftm300d.STEPS
 DUPLEX_FROM_RADIO = ftm300d.DUPLEX_FROM_RADIO
 DUPLEX_TO_RADIO = ftm300d.DUPLEX_TO_RADIO
 
-# High nibble of byte 5, in ADMS-17 terms: 0 OFF, 1 TONE, 2 TONE SQL,
+# High nibble of byte 5 (tone mode): 0 OFF, 1 TONE, 2 TONE SQL,
 # 3 REV TONE, 4 DCS, 5 PR FREQ, 6 PAGER. CHIRP has no tmode for PR FREQ
 # (reverse tone on the User CTCSS frequency, see pr_freq) or PAGER (EPCS
 # selective call), so like ft4.py they go into the "sql_override" channel
@@ -243,11 +265,17 @@ PR_FREQ_MIN = 3
 # 1-50, stored as code - 1 (confirmed by controlled diff; factory 05/47).
 PAGER_CODES = ["%02d" % code for code in range(1, 51)]
 
-# DTMF digit encoding confirmed by controlled diff.
-DTMF_CHARSET = "0123456789*#"
+# DTMF digit encoding confirmed by controlled diff for 0-9, * and #;
+# A-D are stored as 0x0A-0x0D. 0x64 is a space: ADMS-17
+# writes it as "-", while the radio
+# shows it as a blank between digits (slot 1 = "A1 A1", bytes
+# 0A 01 64 0A 01). CHIRP shows and accepts a space, and accepts "-" too.
+DTMF_CHARSET = "0123456789ABCD*#- "
 DTMF_CHAR_TO_CODE = {str(d): d for d in range(10)}
-DTMF_CHAR_TO_CODE.update({"*": 0x0E, "#": 0x0F})
+DTMF_CHAR_TO_CODE.update({"A": 0x0A, "B": 0x0B, "C": 0x0C, "D": 0x0D,
+                          "*": 0x0E, "#": 0x0F, " ": 0x64, "-": 0x64})
 DTMF_CODE_TO_CHAR = {v: k for k, v in DTMF_CHAR_TO_CODE.items()}
+DTMF_CODE_TO_CHAR[0x64] = " "
 DTMF_PAD = 0xFF
 
 # WX is the ten-channel NOAA weather broadcast bank. Only the user-assignable
@@ -260,6 +288,12 @@ DTMF_PAD = 0xFF
 # normally be reached -- the [P4] key ships assigned to T-CALL there, while
 # the USA FTM-150R ships with WX on P4. Nobody has yet checked that a name
 # written here shows up on a radio that can actually display the bank.
+# ADMS-17 System "LCD DIMMER" at 0x028F: 6 OFF, 5 MID, 3 MAX. Confirmed on
+# an FTM-150R set to OFF (0x028F = 6).
+LCD_DIMMER_FROM_RADIO = {6: "OFF", 5: "MID", 3: "MAX"}
+LCD_DIMMER_TO_RADIO = {v: k for k, v in LCD_DIMMER_FROM_RADIO.items()}
+LCD_DIMMER_LABELS = ["OFF", "MID", "MAX"]
+
 WX_FREQS = ("162.550", "162.400", "162.475", "162.425", "162.450",
             "162.500", "162.525", "161.650", "161.775", "163.275")
 
@@ -379,10 +413,12 @@ def _special_memory_sort_key(name):
 @directory.model_compat('Yaesu', 'FTM-150E')
 class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                   chirp_common.ExperimentalRadio):
-    """Yaesu FTM-150E.
+    """Yaesu FTM-150 (E and R).
 
-    Only the European FTM-150E has been tested. The USA FTM-150R probably
-    uses the same image, but that is unconfirmed, so it is not offered.
+    Covers the Yaesu FTM-150E and FTM-150R, including frequency-expanded
+    or modified radios. Receive is 108-550 MHz. TX checks warn only on
+    the combined amateur bands 144-148 and 420-450 MHz and never block
+    out-of-band receive.
     """
     VENDOR = "Yaesu"
     MODEL = "FTM-150"
@@ -391,20 +427,22 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
     _model = b"AH086"
     _memsize = 98304
-    # IARU Region 1 limits of the FTM-150E. Many radios are frequency-
-    # expanded (the test radio is), so validate_memory() only warns.
+    # Combined E/R amateur bands. validate_memory() only warns outside
+    # them and never blocks, so out-of-band receive (GMRS, MURS, the
+    # business band) and frequency-expanded radios stay usable.
     _tx_bands = [
-        (144000000, 146000000),
-        (430000000, 440000000),
+        (144000000, 148000000),
+        (420000000, 450000000),
     ]
 
     @classmethod
     def get_prompts(cls):
         rp = chirp_common.RadioPrompts()
         rp.experimental = (
-            "This FTM-150E driver is experimental. Downloading from and\n"
-            "uploading to the radio over a cable work, as does opening and\n"
-            "saving the SD card 'ALL' backup file\n"
+            "This FTM-150 driver is experimental. It covers the FTM-150E\n"
+            "and FTM-150R, including frequency-expanded or modified radios.\n"
+            "Downloading from and uploading to the radio over a cable work,\n"
+            "as does opening and saving the SD card 'ALL' backup file\n"
             "(FTM150/BACKUP/CLNFTM150nn.dat).\n"
             "\n"
             "Keep an SD card 'ALL' backup before uploading.")
@@ -459,8 +497,10 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         rf.valid_bands = [
             (108000000, 174000000),
             (174000000, 400000000),
-            # The radio accepts 480.0 itself, but nothing above it.
-            (400000000, 480000001),
+            # 550.0 MHz itself is in range; nothing above it. This is the
+            # FTM-150R 430-band VFO (400-550 MHz) and covers expanded E
+            # radios as well.
+            (400000000, 550000001),
         ]
         return rf
 
@@ -506,18 +546,25 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         top.append(self._get_status())
 
+        # 0x00A1 is the METRIC/INCH unit setting, but ADMS-17 hides
+        # that control on the FTM-150 and the radio has no such menu, so
+        # it is not offered here; the byte is left as it is.
         config = RadioSettingGroup("config", "Config")
         top.append(config)
-        unit = int(self._memobj.unit)
-        config.append(RadioSetting(
-            "unit", "Display Units",
-            RadioSettingValueList(
-                ftm300d.UNIT_LABELS, current_index=unit if unit in (0, 1)
-                else 0)))
         brightness = int(self._memobj.lcd_brightness)
-        config.append(RadioSetting(
-            "lcd_brightness", "LCD Brightness (raw value)",
-            RadioSettingValueString(0, 2, str(brightness))))
+        if brightness in LCD_DIMMER_FROM_RADIO:
+            rs = RadioSetting(
+                "lcd_brightness", "LCD Dimmer",
+                RadioSettingValueList(
+                    LCD_DIMMER_LABELS,
+                    current_index=LCD_DIMMER_LABELS.index(
+                        LCD_DIMMER_FROM_RADIO[brightness])))
+        else:
+            rs = RadioSetting(
+                "lcd_brightness", "LCD Dimmer (raw value)",
+                RadioSettingValueString(0, 2, str(brightness)))
+        rs.set_doc("Front panel backlight dimmer (ADMS-17 LCD DIMMER).")
+        config.append(rs)
 
         dtmf = RadioSettingGroup("dtmf", "DTMF Memory")
         top.append(dtmf)
@@ -698,13 +745,14 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                 continue
             name = element.get_name()
             value = str(element.value)
-            if name == "unit":
-                self._memobj.unit = ftm300d.UNIT_LABELS.index(value)
-            elif name == "lcd_brightness":
-                try:
-                    self._memobj.lcd_brightness = int(value)
-                except ValueError:
-                    pass
+            if name == "lcd_brightness":
+                if value in LCD_DIMMER_TO_RADIO:
+                    self._memobj.lcd_brightness = LCD_DIMMER_TO_RADIO[value]
+                else:
+                    try:
+                        self._memobj.lcd_brightness = int(value)
+                    except ValueError:
+                        pass
             elif name.startswith("dtmf"):
                 idx = int(name[len("dtmf"):])
                 ftm300d._set_bytes(self._memobj.dtmf[idx].digits,
@@ -847,6 +895,8 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                     PR_FREQS.index(str(setting.value)) + PR_FREQ_MIN)
             elif setting.get_name() == "clock_shift":
                 _mem.clock_shift = 1 if setting.value else 0
+            elif setting.get_name() == "mgrp":
+                _mem.mgrp = 1 if setting.value else 0
         try:
             _mem.tone = chirp_common.TONES.index(mem.rtone)
         except ValueError:
@@ -884,6 +934,11 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         mem.empty = False
         self._decode_chanrecord(mem, _mem)
+        rs = RadioSetting("mgrp", "M-GRP",
+                          RadioSettingValueBoolean(bool(int(_mem.mgrp))))
+        rs.set_doc("Member of the memory group (M-GRP): the radio can "
+                   "recall just the channels marked here.")
+        mem.extra.append(rs)
         mem.name = ftm300d.decode_name(
             self._memobj.names[number - 1].text,
             self._memobj.nameflags[number - 1], MEM_NAME_LENGTH)
@@ -894,16 +949,12 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         name_idx = mem.number - 1
         if mem.empty:
             _mem.set_raw(EMPTY_SLOT)
-            ftm300d.set_name(self._memobj.names[name_idx],
-                             self._memobj.nameflags, name_idx, "",
-                             MEM_NAME_LENGTH)
+            ftm300d._set_bytes(self._memobj.names[name_idx].text, b"\xff" * 16)
+            self._memobj.nameflags[name_idx] = 0xFFFF
             return
 
-        if not int(_mem.used):
-            _mem.set_raw(USED_PROTOTYPE)
-
+        _mem.set_raw(USED_PROTOTYPE)
         self._encode_chanrecord(_mem, mem)
-
         ftm300d.set_name(self._memobj.names[name_idx],
                          self._memobj.nameflags, name_idx, mem.name,
                          MEM_NAME_LENGTH)
@@ -982,11 +1033,11 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
                 flags, fidx = self._special_name_flags(names_arr, idx)
                 flags[fidx] = 0xFFFF
             return
-
-        if kind == "pms" and not int(_mem.used):
-            _mem.set_raw(USED_PROTOTYPE)
-
+        _mem.set_raw(USED_PROTOTYPE)
         self._encode_chanrecord(_mem, mem)
+        if kind != "pms":
+            # ADMS-17 and the radio keep the used bit clear on VFO/HOME.
+            _mem.used = 0
         if _name_obj is not None:
             flags, fidx = self._special_name_flags(names_arr, idx)
             ftm300d.set_name(_name_obj, flags, fidx, mem.name,

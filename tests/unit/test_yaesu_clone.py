@@ -887,12 +887,14 @@ class TestFTM150SqlOverride(base.RadioTest):
         self.assertEqual(bytes.fromhex("27 00 00 0e"),
                          self.radio.get_mmap().get_packed()[0x2D2:0x2D6])
 
-    def test_pr_freq_out_of_range_untouched(self):
+    def test_pr_freq_out_of_range_reset(self):
+        # A User CTCSS value CHIRP cannot show is not kept: the write
+        # starts from the template, which has the factory 1500 Hz.
         self._mem.pr_freq = 0
         mem = self.radio.get_memory(1)
         self.assertNotIn("pr_freq", [s.get_name() for s in mem.extra])
         self.radio.set_memory(mem)
-        self.assertEqual(0, int(self._mem.pr_freq))
+        self.assertEqual(15, int(self._mem.pr_freq))
 
 
 class TestFTM150PMG(base.RadioTest):
