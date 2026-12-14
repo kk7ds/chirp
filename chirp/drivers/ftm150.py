@@ -107,8 +107,7 @@ struct chanrecord {
      unknown5:1,
      unknown6:1,
      pr_freq:5;
-  u8 unknown7;
-  u8 offset;
+  u16 offset;
   u8 unknown8;
   u8 unknown9;
 };
@@ -761,12 +760,7 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
     # every special channel (VFO/HOME/PMS) below, since they're all the
     # same 16-byte chanrecord layout
     def _decode_chanrecord(self, mem, _mem):
-        mem.freq = ftm300d.decode_freq(_mem.freq)
-        mem.duplex = DUPLEX_FROM_RADIO.get(int(_mem.duplex), "")
-        if mem.duplex == "split":
-            mem.offset = ftm300d.decode_freq(_mem.tx_freq)
-        else:
-            mem.offset = int(_mem.offset) * 50000
+        ftm300d.load_freq_duplex(mem, _mem)
         mem.skip = "S" if int(_mem.skip) else ""
         try:
             mem.power = POWER_LEVELS[int(_mem.power)]
@@ -830,15 +824,7 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
         _mem.used = 1
         _mem.band = _band_index(mem.freq)
         _mem.skip = 1 if mem.skip == "S" else 0
-        ftm300d.encode_freq(_mem.freq, mem.freq)
-        _mem.duplex = DUPLEX_TO_RADIO.get(mem.duplex, 0)
-        if mem.duplex == "split":
-            ftm300d.encode_freq(_mem.tx_freq, int(mem.offset))
-            _mem.offset = 0
-        else:
-            ftm300d.encode_freq(_mem.tx_freq, 0)
-            _mem.offset = (
-                int(round(mem.offset / 50000.0)) if mem.offset else 0)
+        ftm300d.store_freq_duplex(mem, _mem)
 
         _mem.am = 1 if mem.mode == "AM" else 0
         _mem.narrow = 1 if mem.mode == "NFM" else 0
