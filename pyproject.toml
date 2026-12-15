@@ -22,7 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 wx = [
     'wxPython==4.2.0 ; platform_system!="Linux" and python_version < "3.14"',
-    'wxPython<=4.4; platform_system!="Linux" and python_version >= "3.14"',
+    'wxPython<4.4; platform_system!="Linux" and python_version >= "3.14"',
 ]
 test = [
     # pytest 8 and higher seem to go insanely OOM on the driver tests
