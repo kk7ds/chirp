@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 12:23-0800\n"
+"POT-Creation-Date: 2026-12-15 23:32+0100\n"
 "PO-Revision-Date: 2015-11-30 10:36+0200\n"
 "Last-Translator: Oleksandr Kravchuk <open.source@oleksandr-kravchuk.com>\n"
 "Language: uk_UA\n"
@@ -97,6 +97,24 @@ msgid ""
 msgstr ""
 "1. Під'єднайте кабель для програмування до гнізда MIC.\n"
 "2. Натисніть ОК."
+
+#: ../drivers/ft3185.py:567
+msgid ""
+"1. Connect the USB cable to the radio's USB jack.\n"
+"2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
+"3. Turn the right knob to EDT RX. The radio's USB port restarts.\n"
+"4. Click OK. If the port can not be opened, start again and select the new port.\n"
+"5. Press and hold the right knob on the radio until the transfer starts.\n"
+msgstr ""
+
+#: ../drivers/ft3185.py:558
+msgid ""
+"1. Connect the USB cable to the radio's USB jack.\n"
+"2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
+"3. Turn the right knob to EDT TX. The radio's USB port restarts.\n"
+"4. Click OK. If the port can not be opened, start again and select the new port.\n"
+"5. Press the right knob on the radio to start.\n"
+msgstr ""
 
 #: ../drivers/alinco.py:609 ../drivers/alinco.py:618
 msgid ""
@@ -2350,7 +2368,7 @@ msgstr "Крок частоти в кГц"
 
 #: ../drivers/ga510.py:1094 ../drivers/mml_jc8810.py:1383
 #: ../drivers/tdh8.py:2540 ../drivers/retevis_ha1g.py:1439
-#: ../drivers/uv5r.py:2254 ../drivers/baofeng_uv17Pro.py:1478
+#: ../drivers/uv5r.py:2256 ../drivers/baofeng_uv17Pro.py:1478
 msgid "Frequency in this range must not be AM mode"
 msgstr "Частота в цьому діапазоні не повинна бути в режимі AM"
 
@@ -2360,7 +2378,7 @@ msgstr "Частота в цьому діапазоні не підтримує�
 
 #: ../drivers/ga510.py:1087 ../drivers/radtel_rt900.py:1623
 #: ../drivers/mml_jc8810.py:1380 ../drivers/tdh8.py:2537
-#: ../drivers/retevis_ha1g.py:1435 ../drivers/uv5r.py:2250
+#: ../drivers/retevis_ha1g.py:1435 ../drivers/uv5r.py:2252
 #: ../drivers/baofeng_uv17Pro.py:1475
 msgid "Frequency in this range requires AM mode"
 msgstr "Частота в цьому діапазоні вимагає режиму AM"
@@ -3116,6 +3134,15 @@ msgstr ""
 "Канали P-VFO 100-109 вважаються налаштуваннями.\n"
 "У цьому випуску підтримується лише частина з понад 130\n"
 "доступних налаштувань радіостанції.\n"
+
+#: ../drivers/ft3185.py:797
+#, python-format
+msgid "PMG channels are used in order: fill %s first"
+msgstr ""
+
+#: ../drivers/ft3185.py:801
+msgid "PMG channels have no name and no skip setting"
+msgstr ""
 
 #: ../sources/repeaterbook.py:359 ../sources/dmrmarc.py:52
 #: ../sources/przemienniki_eu.py:48 ../sources/przemienniki_net.py:50
@@ -4150,6 +4177,10 @@ msgstr "Цей образ доступний лише для читання, о�
 msgid "This is a live-mode radio, which means changes are sent to the radio in real-time as you make them. Upload is not necessary!"
 msgstr "Ця радіостанція працює в режимі реального часу, тобто зміни надсилаються на радіостанцію одразу, як тільки ви їх вносите. Запис не потрібен!"
 
+#: ../drivers/ft3185.py:554
+msgid "This is a new driver for the FT-3185. Save a copy of the radio's current data (download it and save the file) before you upload anything."
+msgstr ""
+
 #: ../wxui/main.py:1856
 msgid "This is a radio-independent file and cannot be uploaded directly to a radio. Open a radio image (or download one from a radio) and then copy/paste items from this tab into that one in order to upload"
 msgstr "Цей файл не прив'язаний до конкретної радіостанції, тому його не можна записати безпосередньо на радіостанцію. Відкрийте образ радіостанції (або завантажте його з радіостанції), а потім скопіюйте елементи з цієї вкладки в ту, щоб записати їх"
@@ -4472,7 +4503,7 @@ msgstr "Сполучені Штати"
 msgid "Unknown Category"
 msgstr "Невідома категорія"
 
-#: ../directory.py:229
+#: ../directory.py:256
 msgid "Unknown file format"
 msgstr "Невідомий формат файлу"
 
