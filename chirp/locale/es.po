@@ -1678,7 +1678,7 @@ msgstr "Distancia"
 #: ../wxui/query_sources.py:409
 #, python-format
 msgid "Distance (%s)"
-msgstr ""
+msgstr "Distancia (%s)"
 
 #: ../drivers/ft450d.py:1313
 msgid "Divides the 500 regular memory channels into ten groups of 50, numbered M-01-01 to M-10-50. Channels are then selected and scanned one group at a time."
@@ -2670,7 +2670,7 @@ msgstr "Limitar prefijos"
 #: ../wxui/query_sources.py:407
 #, python-format
 msgid "Limit results to this distance (%s) from coordinates"
-msgstr ""
+msgstr "Limitar resultados a está distancia (%s) desde las coordenadas"
 
 #: ../wxui/query_sources.py:714 ../wxui/query_sources.py:872
 msgid "Limit results to this distance (km) from coordinates"
@@ -4296,17 +4296,17 @@ msgstr "Potencia de Transmisión"
 #: ../drivers/tmd710.py:768
 #, python-format
 msgid "Transmit frequency %s cannot be reached with this radio's tuning steps"
-msgstr ""
+msgstr "La frecuencia de transmisión %s no se puede alcanzar con estos pasos de sintonización de radio"
 
 #: ../drivers/tmd710.py:757
 #, python-format
 msgid "Transmit frequency %s is outside the range of this radio"
-msgstr ""
+msgstr "La frecuencia de transmisión %s está fuera del rango de esta radio"
 
 #: ../drivers/tmd710.py:762
 #, python-format
 msgid "Transmit frequency %s is outside the transmit range of this radio"
-msgstr ""
+msgstr "La frecuencia de transmisión %s está fuera del rango de transmisión de está radio"
 
 #: ../drivers/tyt_uvl15w.py:966
 msgid "Transmit frequency is outside the radio's transmit bands and may be refused by the radio"
@@ -4726,7 +4726,7 @@ msgstr "habilitado"
 
 #: ../wxui/query_sources.py:405
 msgid "km"
-msgstr ""
+msgstr "km"
 
 #: ../wxui/common.py:547
 msgid "list"
@@ -4743,7 +4743,7 @@ msgstr "map_entries debe ser en tuplas de 2 elementos, en lugar de: %s"
 
 #: ../wxui/query_sources.py:405
 msgid "miles"
-msgstr ""
+msgstr "millas"
 
 #: ../wxui/common.py:550
 msgid "number"
