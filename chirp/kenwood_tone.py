@@ -52,7 +52,8 @@ class KenwoodToneModel:
     :param dcs_base: Base value for DCS tones (e.g., 0x4000, 0x2800, 0x8000)
     :param pol_mask: Bitmask for polarity (e.g., 0x2000, 0x8000, 0x4000)
     :param tone_init: Initial value for uninitialized tones (0x0000, 0xFFFF)
-    :param tone_flag: Flag to indicate a CTCSS tone (0x0000 or 0x8000)
+    :param tone_flag: Flag to indicate a CTCSS tone (e.g. 0x0000, 0x8000,
+                      or 0xC000)
     :param dcs_enc_base: Numerical base for DCS encoding (8, 10, or 16)
     :param tone_enc_base: Numerical base for Tone encoding (10 or 16)
     """
@@ -92,10 +93,13 @@ class KenwoodToneModel:
                 code = int("%03x" % (tone_val & 0x07FF))
             pol = (tone_val & self.pol_mask) and "R" or "N"
         else:
+            # CTCSS values fit in 14 bits, including BCD-encoded 254.1 Hz
+            # (0x2541). Keep the payload while clearing high marker bits.
+            tone_val &= 0x3FFF
             if self.tone_enc_base == 10:
-                code = (tone_val & 0x7FFF) / 10.0
+                code = tone_val / 10.0
             elif self.tone_enc_base == 16:
-                code = float("%04x" % (tone_val & 0x7FFF)) / 10.0
+                code = float("%04x" % tone_val) / 10.0
         return code, pol
 
     def _set_tone_val(self, code, pol):

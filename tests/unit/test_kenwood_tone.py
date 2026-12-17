@@ -2191,3 +2191,43 @@ class TestDifferentParameterSets(base.BaseTest):
         code, pol = model._get_tone_val(0x4123 + 0x2000)
         self.assertEqual(code, 123)
         self.assertEqual(pol, "R")
+
+
+class TestStandardToneValues(base.BaseTest):
+    def test_all_standard_ctcss_values_round_trip(self):
+        configs = ((10, 0x0000),
+                   (10, 0x8000),
+                   (10, 0xC000),
+                   (16, 0x0000),
+                   (16, 0x8000))
+        for tone_enc_base, tone_flag in configs:
+            model = kenwood_tone.KenwoodToneModel(
+                dcs_base=0xD000,
+                pol_mask=0x2000,
+                tone_init=0xFFFF,
+                tone_flag=tone_flag,
+                tone_enc_base=tone_enc_base)
+            for tone in chirp_common.TONES:
+                with self.subTest(
+                        tone=tone, tone_enc_base=tone_enc_base,
+                        tone_flag=tone_flag):
+                    encoded = model._set_tone_val(tone, None)
+                    self.assertEqual(model._get_tone_val(encoded),
+                                     (tone, None))
+
+    def test_all_standard_dcs_values_round_trip(self):
+        for dcs_enc_base in (8, 10, 16):
+            model = kenwood_tone.KenwoodToneModel(
+                dcs_base=0xD000,
+                pol_mask=0x2000,
+                tone_init=0xFFFF,
+                tone_flag=0xC000,
+                dcs_enc_base=dcs_enc_base)
+            for code in chirp_common.DTCS_CODES:
+                for polarity in ("N", "R"):
+                    with self.subTest(
+                            code=code, polarity=polarity,
+                            dcs_enc_base=dcs_enc_base):
+                        encoded = model._set_tone_val(code, polarity)
+                        self.assertEqual(model._get_tone_val(encoded),
+                                         (code, polarity))
