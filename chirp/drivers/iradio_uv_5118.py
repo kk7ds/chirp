@@ -13,10 +13,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import struct
 import logging
 
-from chirp import chirp_common, directory, memmap, checksum
+from chirp import chirp_common, directory, memmap
 from chirp import bitwise, errors, util
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
@@ -24,7 +23,7 @@ from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettings
 
 from chirp.drivers.iradio_common import enter_programming_mode, \
-    exit_programming_mode
+    exit_programming_mode, read_block, write_block
 
 LOG = logging.getLogger(__name__)
 
@@ -136,8 +135,6 @@ struct memory channels[128];
 
 """
 
-CMD_ACK = b"\x06"
-
 RB15_DTCS = tuple(sorted(chirp_common.DTCS_CODES + (645,)))
 
 _STEP_LIST = [0.25, 1.25, 2.5, 5., 6.25, 10., 12.5, 25., 50., 100.]
@@ -159,61 +156,12 @@ TXALLOW_VALUES = [0xFF, 0x00]
 
 
 def _read_block(radio, block_addr, block_size):
-    serial = radio.pipe
-
-    cmd = struct.pack(">BH", ord(b'R'), block_addr + 0x0340)
-
-    ccs = bytes([checksum.checksum_8bit(cmd)])
-
-    expectedresponse = b"R" + cmd[1:]
-
-    cmd = cmd + ccs
-
-    LOG.debug("Reading block %04x..." % (block_addr + 0x0340))
-
-    try:
-        serial.write(cmd)
-        response = serial.read(3 + block_size + 1)
-
-        cs = checksum.checksum_8bit(response[:-1])
-
-        if response[:3] != expectedresponse:
-            raise Exception("Error reading block %04x." % (block_addr +
-                            0x0340))
-
-        chunk = response[3:]
-
-        if chunk[-1] != cs:
-            raise Exception("Block failed checksum!")
-
-        block_data = chunk[:-1]
-    except:
-        raise errors.RadioError("Failed to read block at %04x" % block_addr +
-                                0x0340)
-
-    return block_data
+    return read_block(radio.pipe, block_addr + 0x0340, block_size)
 
 
 def _write_block(radio, block_addr, block_size):
-    serial = radio.pipe
-
     data = radio.get_mmap()[block_addr:block_addr + block_size]
-
-    cmd = struct.pack(">BH", ord(b'W'), block_addr + 0x0340)
-
-    cs = bytes([checksum.checksum_8bit(cmd + data)])
-    data += cs
-
-    LOG.debug("Writing Data:")
-    LOG.debug(util.hexprint(cmd + data))
-
-    try:
-        serial.write(cmd + data)
-        if serial.read(1) != CMD_ACK:
-            raise Exception("No ACK")
-    except:
-        raise errors.RadioError("Failed to send block "
-                                "to radio at %04x" % (block_addr + 0x0340))
+    write_block(radio.pipe, block_addr + 0x0340, data)
 
 
 def do_download(radio):
