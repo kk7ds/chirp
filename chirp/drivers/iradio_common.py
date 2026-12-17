@@ -16,7 +16,9 @@
 """common function for iRadio (or similar) radios"""
 
 import logging
-from chirp import errors
+import struct
+
+from chirp import checksum, errors, util
 
 LOG = logging.getLogger(__name__)
 
@@ -54,3 +56,52 @@ def exit_programming_mode(serial, magic):
         serial.write(magic)
     except Exception:
         raise errors.RadioError("Radio refused to exit programming mode")
+
+
+def read_block(serial, block_addr, block_size):
+    cmd = struct.pack(">BH", ord(b"R"), block_addr)
+    pkt = cmd + bytes([checksum.checksum_8bit(cmd)])
+
+    try:
+        serial.write(pkt)
+        response = serial.read(3 + block_size + 1)
+    except Exception as exc:
+        LOG.error("Failed to read block at 0x%04x: %s", block_addr, exc)
+        raise errors.RadioError("Failed to read block from radio")
+
+    if not response:
+        LOG.error("No response reading block at 0x%04x", block_addr)
+        raise errors.RadioNoResponse()
+    if len(response) != 3 + block_size + 1:
+        LOG.error("Short read at 0x%04x: got %i bytes, expected %i",
+                  block_addr, len(response), 3 + block_size + 1)
+        raise errors.RadioError("Failed to read block from radio")
+    if response[:3] != cmd:
+        LOG.error("Unexpected header at 0x%04x: %s",
+                  block_addr, util.hexprint(response[:3]))
+        raise errors.RadioError("Failed to read block from radio")
+    if response[-1] != checksum.checksum_8bit(response[:-1]):
+        LOG.error("Checksum mismatch reading block at 0x%04x", block_addr)
+        raise errors.RadioError("Block failed checksum")
+
+    return response[3:-1]
+
+
+def write_block(serial, block_addr, data, cmd_byte=ord(b"W")):
+    cmd = struct.pack(">BH", cmd_byte, block_addr)
+    pkt = cmd + data + bytes([checksum.checksum_8bit(cmd + data)])
+
+    try:
+        serial.write(pkt)
+        ack = serial.read(1)
+    except Exception as exc:
+        LOG.error("Failed to write block at 0x%04x: %s", block_addr, exc)
+        raise errors.RadioError("Failed to send block to radio")
+
+    if not ack:
+        LOG.error("No response writing block at 0x%04x", block_addr)
+        raise errors.RadioNoResponse()
+    if ack != CMD_ACK:
+        LOG.error("Unexpected ACK writing block at 0x%04x: %r",
+                  block_addr, ack)
+        raise errors.RadioError("Radio refused block write")
