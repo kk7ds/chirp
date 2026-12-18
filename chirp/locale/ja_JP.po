@@ -43,12 +43,12 @@ msgstr[0] "%i 件削除してグループを上方向にシフト"
 #: ../wxui/accessibility.py:177
 #, python-format
 msgid "%s %s, row %d"
-msgstr ""
+msgstr "%s %s、%d 行目"
 
 #: ../wxui/printing.py:251
 #, python-format
 msgid "%s Preview"
-msgstr ""
+msgstr "%s のプレビュー"
 
 #: ../wxui/main.py:1653
 #, python-format
@@ -58,7 +58,7 @@ msgstr "%s は保存されていません。閉じる前に保存しますか？
 #: ../settings.py:293 ../settings.py:426
 #, python-format
 msgid "%s is not valid for this setting"
-msgstr ""
+msgstr "%s はこの設定では無効です"
 
 #: ../wxui/bugreport.py:512
 msgid "(Describe what actually happened instead)"
@@ -891,6 +891,13 @@ msgid ""
 "5. <b>After clicking OK</b>, hold [PTT] briefly to transmit.\n"
 "     (\"SENDING\" will appear on the display)\n"
 msgstr ""
+"1. 無線機の電源を切ります。\n"
+"2. クローンケーブルを MIC/SP ジャックに接続します。\n"
+"3. [PTT] と [Lamp] を押したまま無線機の電源を入れます。\n"
+"4. ダイヤルを回して「CLONE」を選び、[F] を押します。\n"
+"     (ディスプレイに「CLONE」と表示されます)\n"
+"5. <b>OK をクリックした後</b>、[PTT] を短く押して送信します。\n"
+"     (ディスプレイに「SENDING」と表示されます)\n"
 
 #: ../drivers/vx150.py:360
 msgid ""
@@ -902,6 +909,13 @@ msgid ""
 "5. Press [MONI] to receive.\n"
 "     (\"SAVING\" will appear on the display)\n"
 msgstr ""
+"1. 無線機の電源を切ります。\n"
+"2. クローンケーブルを MIC/SP ジャックに接続します。\n"
+"3. [PTT] と [Lamp] を押したまま無線機の電源を入れます。\n"
+"4. ダイヤルを回して「CLONE」を選び、[F] を押します。\n"
+"     (ディスプレイに「CLONE」と表示されます)\n"
+"5. [MONI] を押して受信します。\n"
+"     (ディスプレイに「SAVING」と表示されます)\n"
 
 #: ../drivers/yaesu_clone.py:247
 msgid ""
@@ -1060,6 +1074,12 @@ msgid ""
 "\n"
 "It may not work if you turn the radio on with the cable already attached."
 msgstr ""
+"1. 無線機の電源を入れます。\n"
+"2. ケーブルをマイク/スピーカー端子に接続します。\n"
+"3. コネクタがしっかり差し込まれていることを確認します。\n"
+"4. OK をクリックすると、機器からイメージをダウンロードします。\n"
+"\n"
+"ケーブルを接続したまま無線機の電源を入れると、うまく動作しないことがあります。"
 
 #: ../drivers/uvk5_cn.py:512
 msgid ""
@@ -1070,10 +1090,16 @@ msgid ""
 "\n"
 "It may not work if you turn the radio on with the cable already attached."
 msgstr ""
+"1. 無線機の電源を入れます。\n"
+"2. ケーブルをマイク/スピーカー端子に接続します。\n"
+"3. コネクタがしっかり差し込まれていることを確認します。\n"
+"4. OK をクリックすると、機器にイメージをアップロードします。\n"
+"\n"
+"ケーブルを接続したまま無線機の電源を入れると、うまく動作しないことがあります。"
 
 #: ../settings.py:201
 msgid "A floating point value is required"
-msgstr ""
+msgstr "浮動小数点の値が必要です"
 
 #: ../wxui/main.py:2273
 msgid "A new CHIRP version is available. Please visit the website as soon as possible to download it!"
@@ -1138,11 +1164,11 @@ msgstr ""
 
 #: ../drivers/ft450d.py:1647
 msgid "Allows tuning away from a recalled memory or Home channel with the MAIN DIAL, as with a VFO. The stored channel does not change unless you write the new settings to it."
-msgstr ""
+msgstr "呼び出したメモリまたはホームチャンネルから、VFO と同じように MAIN DIAL で周波数を変えられるようにします。新しい設定を書き込まない限り、保存されたチャンネルは変わりません。"
 
 #: ../drivers/baofeng_uv17Pro.py:743
 msgid "Always On keeps it lit all the time."
-msgstr ""
+msgstr "Always On では常に点灯します。"
 
 #: ../wxui/clone.py:702
 msgid "Always start with recent list"
@@ -1158,11 +1184,11 @@ msgstr "エラーが発生しました"
 
 #: ../settings.py:156
 msgid "An integer is required"
-msgstr ""
+msgstr "整数が必要です"
 
 #: ../drivers/baofeng_uv17Pro.py:728
 msgid "Announces the channel number and other operations out loud as you use the radio. It can be intrusive in quiet surroundings."
-msgstr ""
+msgstr "無線機の操作中に、チャンネル番号などの操作を音声で読み上げます。静かな場所では邪魔になることがあります。"
 
 #: ../wxui/clone.py:200
 msgid "Applying settings"
@@ -1170,27 +1196,27 @@ msgstr "設定を適用中"
 
 #: ../drivers/ft450d.py:1848
 msgid "Assigns one of the radio's functions to the DWN key of the microphone. DOWN, its normal function, steps the frequency or memory channel down."
-msgstr ""
+msgstr "マイクの DWN キーに無線機の機能の一つを割り当てます。本来の機能である DOWN は、周波数またはメモリチャンネルを下げます。"
 
 #: ../drivers/ft450d.py:1856
 msgid "Assigns one of the radio's functions to the FST key of the microphone. FAST, its normal function, speeds up tuning like the front panel FAST button."
-msgstr ""
+msgstr "マイクの FST キーに無線機の機能の一つを割り当てます。本来の機能である FAST は、前面パネルの FAST ボタンと同じく選局を速くします。"
 
 #: ../drivers/ft450d.py:1864
 msgid "Assigns one of the radio's functions to the UP key of the microphone. UP, its normal function, steps the frequency or memory channel up."
-msgstr ""
+msgstr "マイクの UP キーに無線機の機能の一つを割り当てます。本来の機能である UP は、周波数またはメモリチャンネルを上げます。"
 
 #: ../drivers/ft450d.py:1677
 msgid "Assigns one of the radio's functions to the front panel C.S/VOICE button, for example MONI to listen to your own transmission, SWR to transmit a 10 W carrier and measure the antenna SWR, or PLAY1 to send CW beacon message 1. Choices named after a front panel button act like that button."
-msgstr ""
+msgstr "前面パネルの C.S/VOICE ボタンに無線機の機能の一つを割り当てます。たとえば MONI は自分の送信をモニターし、SWR は 10 W のキャリアを送信してアンテナの SWR を測定し、PLAY1 は CW ビーコンメッセージ 1 を送信します。前面パネルのボタン名が付いた選択肢は、そのボタンと同じ動作をします。"
 
 #: ../drivers/ft450d.py:1664
 msgid "Assigns the second function the DSP/SEL knob takes on after it is pressed briefly: adjusting the CW sidetone volume, the CW keyer speed, the microphone gain or the RF power, or tuning in 100 kHz or 1 MHz steps."
-msgstr ""
+msgstr "DSP/SEL ノブを短く押した後の第二機能を割り当てます。CW サイドトーンの音量、CW キーヤーの速度、マイクゲインまたは RF 出力の調整、あるいは 100 kHz または 1 MHz ステップでの選局です。"
 
 #: ../wxui/query_sources.py:1170
 msgid "Attempting login..."
-msgstr ""
+msgstr "ログインしています..."
 
 #: ../wxui/main.py:1750
 msgid "Automatic from system"
@@ -1198,7 +1224,7 @@ msgstr "システムから自動取得"
 
 #: ../drivers/baofeng_uv17Pro.py:748
 msgid "Automatically locks the keypad to prevent accidental changes."
-msgstr ""
+msgstr "誤操作を防ぐため、キーパッドを自動的にロックします。"
 
 #: ../drivers/uvk5.py:1979
 msgid "Automatically locks the keypad to prevent accidental changes. Hold the # key to unlock the keypad."
@@ -1227,7 +1253,7 @@ msgstr "Bin"
 
 #: ../drivers/baofeng_uv17Pro.py:1089
 msgid "Blocks use of the broadcast FM radio receiver. When it is off, the FM radio can be used as normal."
-msgstr ""
+msgstr "FM 放送受信機の使用を禁止します。オフにすると、FM ラジオは通常どおり使えます。"
 
 #: ../wxui/main.py:163
 msgid "Browser"
@@ -1268,15 +1294,15 @@ msgstr ""
 
 #: ../drivers/ft450d.py:1512
 msgid "CW beacon message 1, up to 40 characters, sent in CW mode by the PLAY1 function of a programmable button. The radio can send A to Z, 0 to 9, /, space and @."
-msgstr ""
+msgstr "CW ビーコンメッセージ 1 (最大 40 文字)。プログラマブルボタンの PLAY1 機能により CW モードで送信されます。送信できるのは A～Z、0～9、/、スペース、@ です。"
 
 #: ../drivers/ft450d.py:1521
 msgid "CW beacon message 2, up to 40 characters, sent in CW mode by the PLAY2 function of a programmable button. The radio can send A to Z, 0 to 9, /, space and @."
-msgstr ""
+msgstr "CW ビーコンメッセージ 2 (最大 40 文字)。プログラマブルボタンの PLAY2 機能により CW モードで送信されます。送信できるのは A～Z、0～9、/、スペース、@ です。"
 
 #: ../drivers/ft450d.py:1530
 msgid "CW beacon message 3, up to 40 characters, sent in CW mode by the PLAY3 function of a programmable button. The radio can send A to Z, 0 to 9, /, space and @."
-msgstr ""
+msgstr "CW ビーコンメッセージ 3 (最大 40 文字)。プログラマブルボタンの PLAY3 機能により CW モードで送信されます。送信できるのは A～Z、0～9、/、スペース、@ です。"
 
 #: ../wxui/query_sources.py:191
 #, python-format
@@ -1293,7 +1319,7 @@ msgstr "この設定を変更するには、イメージから設定を再読み
 
 #: ../drivers/retevis_rt97s.py:213
 msgid "Channel frequencies are from the repeater's point of view. The receive frequency is the 467 MHz input. Duplex is minus and the offset is 5 MHz, so the repeater transmits on the 462 MHz output. A station using this repeater listens on the repeater output and transmits on the input."
-msgstr ""
+msgstr "チャンネルの周波数はレピーター側から見た値です。受信周波数は 467 MHz の入力です。デュプレックスはマイナス、オフセットは 5 MHz なので、レピーターは 462 MHz の出力で送信します。このレピーターを使う局は、レピーターの出力で受信し、入力で送信します。"
 
 #: ../wxui/memedit.py:1900
 #, python-format
@@ -1341,17 +1367,17 @@ msgstr "issue %i からロードするモジュールを選択:"
 
 #: ../drivers/baofeng_uv17Pro.py:710
 msgid "Chooses the startup display, such as a logo or the battery voltage."
-msgstr ""
+msgstr "起動時の表示を選びます。たとえばロゴやバッテリー電圧です。"
 
 #: ../drivers/baofeng_uv17Pro.py:952
 #, python-format
 msgid "Chooses what a long press of side key %i does."
-msgstr ""
+msgstr "サイドキー %i を長押ししたときの動作を選びます。"
 
 #: ../drivers/baofeng_uv17Pro.py:951
 #, python-format
 msgid "Chooses what a short press of side key %i does."
-msgstr ""
+msgstr "サイドキー %i を短く押したときの動作を選びます。"
 
 #: ../drivers/uvk5.py:1369
 #, python-format
@@ -1365,7 +1391,7 @@ msgstr ""
 
 #: ../drivers/ft450d.py:1595
 msgid "Chooses what the SQL/RF GAIN knob controls. RF-Gain sets the gain of the receiver's RF and IF stages, Squelch mutes the receiver while no signal is present. Scanning needs Squelch, because the scanner stops on signals strong enough to open the squelch."
-msgstr ""
+msgstr "SQL/RF GAIN ノブで調整する項目を選びます。RF-Gain は受信機の RF 段と IF 段のゲインを設定し、Squelch は信号がないときに受信音を消します。スキャンはスケルチを開くほど強い信号で停止するため、スキャンには Squelch が必要です。"
 
 #: ../drivers/uvk5.py:1995
 msgid "Chooses what the display shows while the radio starts: Full Screen fills the whole display, Welcome Info shows the two logo strings, and Voltage shows the battery voltage."
@@ -1373,7 +1399,7 @@ msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:858
 msgid "Chooses what the emergency alarm does. Local sounds the alarm on this radio only, Send Tone transmits a repeating alarm tone, and Send Code transmits the digits 119 followed by the ANI code."
-msgstr ""
+msgstr "緊急アラームの動作を選びます。Local はこの無線機だけでアラームを鳴らし、Send Tone は繰り返しのアラームトーンを送信し、Send Code は数字 119 に続けて ANI コードを送信します。"
 
 #: ../drivers/uvk5.py:2030
 msgid "Chooses what the emergency alarm does. SITE sounds the alarm on this radio only, and TONE also transmits it to other radios. A side key set to Alarm on/off starts the alarm, and any key stops it."
@@ -1385,11 +1411,11 @@ msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:900
 msgid "Chooses where a CTCSS or DCS code found by scanning in Frequency (VFO) mode is saved: Both saves it as the receive and transmit code, RX only as the receive code, and TX only as the transmit code."
-msgstr ""
+msgstr "周波数 (VFO) モードのスキャンで見つかった CTCSS または DCS コードの保存先を選びます。Both は受信と送信の両方のコード、RX only は受信コード、TX only は送信コードとして保存します。"
 
 #: ../drivers/ft450d.py:988
 msgid "Chooses whether the contour filter boosts (Peak) or cuts (Null) the part of the passband it is set to."
-msgstr ""
+msgstr "コンツアーフィルターが、設定した通過帯域の部分を強調する (Peak) か減衰させる (Null) かを選びます。"
 
 #: ../drivers/uvk5.py:1849
 msgid "Chooses whether the display shows the frequency, the channel number or the name of each memory channel."
@@ -1397,11 +1423,11 @@ msgstr ""
 
 #: ../drivers/ft450d.py:1618
 msgid "Chooses which knob sets the clarifier offset after CLAR is pressed: the MAIN DIAL or the DSP/SEL knob. The clarifier shifts the receive frequency without changing the transmit frequency."
-msgstr ""
+msgstr "CLAR を押した後にクラリファイアのオフセットを設定するノブを、MAIN DIAL と DSP/SEL ノブから選びます。クラリファイアは送信周波数を変えずに受信周波数をずらします。"
 
 #: ../drivers/baofeng_uv17Pro.py:830
 msgid "Chooses which transmitted DTMF tones are also heard through the radio speaker. Off mutes all; KB Side Tone sounds manually keyed tones; ANI Side Tone sounds automatic ANI/PTT-ID tones; KB + ANI Side Tone sounds both."
-msgstr ""
+msgstr "送信する DTMF トーンのうち、無線機のスピーカーからも聞こえるものを選びます。Off はすべて消音、KB Side Tone は手動で押したトーン、ANI Side Tone は自動の ANI/PTT-ID トーン、KB + ANI Side Tone はその両方を鳴らします。"
 
 #: ../wxui/query_sources.py:597
 msgid "City"
@@ -1496,19 +1522,19 @@ msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:848
 msgid "Controls what scanning does after finding a signal. Time resumes after a preset time, Carrier resumes after the signal disappears, and Search stops scanning on the detected frequency or channel."
-msgstr ""
+msgstr "信号を見つけた後のスキャンの動作を設定します。Time は設定時間の後に再開し、Carrier は信号が消えた後に再開し、Search は検出した周波数またはチャンネルでスキャンを停止します。"
 
 #: ../drivers/baofeng_uv17Pro.py:642
 msgid "Controls when the ANI code is sent: BOT when PTT is pressed, EOT when PTT is released, Both at both times, or Off."
-msgstr ""
+msgstr "ANI コードを送信するタイミングを設定します。BOT は PTT を押したとき、EOT は PTT を離したとき、Both はその両方、または Off です。"
 
 #: ../drivers/baofeng_uv17Pro.py:1576
 msgid "Controls when this channel sends the selected DTMF PTT-ID: BOT when PTT is pressed, EOT when PTT is released, Both at both times, or Off."
-msgstr ""
+msgstr "このチャンネルが選択した DTMF PTT-ID を送信するタイミングを設定します。BOT は PTT を押したとき、EOT は PTT を離したとき、Both はその両方、または Off です。"
 
 #: ../drivers/baofeng_uv17Pro.py:1024
 msgid "Controls whether the radio's front-panel RESET menu is available. This does not reset the radio by itself."
-msgstr ""
+msgstr "無線機の前面パネルの RESET メニューを使えるかどうかを設定します。この設定自体で無線機がリセットされることはありません。"
 
 #: ../drivers/uvk5.py:928
 msgid "Controls whether this channel sends the DTMF up code when PTT is pressed, the down code when PTT is released, or both. Off sends neither."
@@ -1533,7 +1559,7 @@ msgstr "国"
 
 #: ../wxui/query_sources.py:1132
 msgid "County"
-msgstr ""
+msgstr "郡"
 
 #: ../wxui/memedit.py:703
 msgid "Cross Mode"
@@ -1542,7 +1568,7 @@ msgstr "クロスモード"
 #: ../chirp_common.py:1140
 #, python-format
 msgid "Cross tone mode %s not supported"
-msgstr ""
+msgstr "クロストーンモード %s はサポートされていません"
 
 #: ../wxui/clone.py:644
 msgid "Custom Port"
@@ -1563,7 +1589,7 @@ msgstr "%i 件のメモリを切り取り"
 
 #: ../drivers/baofeng_uv17Pro.py:800 ../drivers/uvk5.py:1879
 msgid "Cuts standby power consumption by switching the receiver off and on in a repeating cycle once no signal has been received for a few seconds. It considerably extends battery life, at the cost of occasionally clipping the first moment of an incoming transmission."
-msgstr ""
+msgstr "数秒間信号を受信しないと、受信機のオン・オフを周期的に繰り返して待受時の消費電力を減らします。バッテリーの持ちが大幅に伸びますが、受信した送信の最初の部分が途切れることがあります。"
 
 #: ../wxui/memedit.py:634
 msgid "DTCS"
@@ -1578,28 +1604,28 @@ msgstr "DTCS極性"
 #: ../chirp_common.py:1160 ../chirp_common.py:1165
 #, python-format
 msgid "DTCS Code %03i not supported"
-msgstr ""
+msgstr "DTCS コード %03i はサポートされていません"
 
 #: ../chirp_common.py:1154
 #, python-format
 msgid "DTCS Polarity %s not supported"
-msgstr ""
+msgstr "DTCS 極性 %s はサポートされていません"
 
 #: ../chirp_common.py:582
 msgid "DTCS Rx code is not a valid number"
-msgstr ""
+msgstr "DTCS 受信コードが有効な数値ではありません"
 
 #: ../chirp_common.py:585
 msgid "DTCS Rx code is not valid"
-msgstr ""
+msgstr "DTCS 受信コードが無効です"
 
 #: ../chirp_common.py:568
 msgid "DTCS code is not a valid number"
-msgstr ""
+msgstr "DTCS コードが有効な数値ではありません"
 
 #: ../chirp_common.py:570
 msgid "DTCS code is not valid"
-msgstr ""
+msgstr "DTCS コードが無効です"
 
 #: ../drivers/uvk5.py:935
 msgid "DTMF decode"
@@ -1619,7 +1645,7 @@ msgstr "Dec"
 
 #: ../drivers/baofeng_uv17Pro.py:891
 msgid "Delays transmission of the automatic ANI/PTT-ID code after PTT is pressed, allowing the receiving path time to open before the code is sent."
-msgstr ""
+msgstr "PTT を押した後、自動 ANI/PTT-ID コードの送信を遅らせます。コードを送信する前に、受信側の経路が開く時間を確保します。"
 
 #: ../wxui/memedit.py:2248
 msgid "Delete"
@@ -1632,16 +1658,16 @@ msgstr "メモリを削除"
 #: ../import_logic.py:209
 #, python-format
 msgid "Destination does not support %s"
-msgstr ""
+msgstr "送信先は %s をサポートしていません"
 
 #: ../import_logic.py:150 ../import_logic.py:154
 #, python-format
 msgid "Destination does not support tone frequency %s"
-msgstr ""
+msgstr "送信先はトーン周波数 %s をサポートしていません"
 
 #: ../import_logic.py:261
 msgid "Destination radio does not support D-STAR"
-msgstr ""
+msgstr "送信先の無線機は D-STAR をサポートしていません"
 
 #: ../wxui/bugreport.py:570
 msgid "Detailed information"
@@ -1682,7 +1708,7 @@ msgstr "無効"
 
 #: ../drivers/retevis_rt97s.py:309
 msgid "Disabling Transit Function disables repeating. The repeater will not repeat until this setting is enabled."
-msgstr ""
+msgstr "トランジット機能を無効にすると中継も無効になります。この設定を有効にするまで、レピーターは中継しません。"
 
 #: ../wxui/query_sources.py:117 ../wxui/query_sources.py:716
 #: ../wxui/query_sources.py:874
@@ -1692,11 +1718,11 @@ msgstr "距離"
 #: ../wxui/query_sources.py:409
 #, python-format
 msgid "Distance (%s)"
-msgstr ""
+msgstr "距離 (%s)"
 
 #: ../drivers/ft450d.py:1313
 msgid "Divides the 500 regular memory channels into ten groups of 50, numbered M-01-01 to M-10-50. Channels are then selected and scanned one group at a time."
-msgstr ""
+msgstr "通常の 500 個のメモリチャンネルを、M-01-01 から M-10-50 までの 50 個ずつ 10 グループに分けます。チャンネルの選択とスキャンは 1 グループずつ行われます。"
 
 #: ../wxui/clone.py:275
 #, python-format
@@ -1709,7 +1735,7 @@ msgstr "リスクを承諾しますか？"
 
 #: ../sources/amsats.py:136 ../sources/amsats.py:280
 msgid "Done"
-msgstr ""
+msgstr "完了"
 
 #: ../wxui/bankedit.py:199
 msgid "Double-click to change bank name"
@@ -1721,7 +1747,7 @@ msgstr "ダウンロード"
 
 #: ../sources/repeaterbook.py:246
 msgid "Download complete"
-msgstr ""
+msgstr "ダウンロード完了"
 
 #: ../wxui/main.py:1191
 msgid "Download from radio"
@@ -1737,19 +1763,19 @@ msgstr "ダウンロード手順"
 
 #: ../sources/repeaterbook.py:212
 msgid "Downloading"
-msgstr ""
+msgstr "ダウンロード中"
 
 #: ../sources/amsats.py:240
 msgid "Downloading SatNOGS satellites..."
-msgstr ""
+msgstr "SatNOGS の衛星をダウンロードしています..."
 
 #: ../sources/amsats.py:243
 msgid "Downloading SatNOGS transmitters..."
-msgstr ""
+msgstr "SatNOGS の送信機をダウンロードしています..."
 
 #: ../sources/amsats.py:106
 msgid "Downloading satellite data..."
-msgstr ""
+msgstr "衛星データをダウンロードしています..."
 
 #: ../wxui/radioinfo.py:84
 msgid "Driver"
@@ -1765,7 +1791,7 @@ msgstr "ドライバメッセージ"
 
 #: ../wxui/main.py:453
 msgid "Drop tab to move it here"
-msgstr ""
+msgstr "タブをここにドロップして移動します"
 
 #: ../chirp_common.py:576
 msgid "DtcsPolarity is not valid"
