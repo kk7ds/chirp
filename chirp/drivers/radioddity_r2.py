@@ -17,7 +17,7 @@ import time
 import struct
 import logging
 
-from chirp import chirp_common, directory, memmap
+from chirp import chirp_common, directory, kenwood_tone, memmap
 from chirp import bitwise, errors, util
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
@@ -87,6 +87,54 @@ struct {
 
 """
 
+# Memory map of the newer revision of the Retevis RT24 (CHIRP issue
+# #12668), which only answers the programming string T999RAM. This is
+# the "new RT24" Retevis announced in October 2026 and sells under the
+# same name as the original, with a one-piece antenna and USB-C
+# charging where the original has a detachable antenna and a charging
+# dock. The map differs from the one above in every respect that
+# matters. One page of 0x100 bytes, repeated four times at 0x0000,
+# 0x0100, 0x0200 and 0x0300 (the firmware copies every write to all
+# four):
+#
+#   +000 Channel 1   (13 bytes each, no reserved bytes)
+#   +00D Channel 2
+#   ...
+#   +0C3 Channel 16
+#   +0D0 13 bytes of settings
+#   +0DD 0xFF padding; the Retevis software keeps a password at +0DD,
+#        which CHIRP never writes
+#
+# Frequencies are little endian binary in units of 10 Hz instead of BCD,
+# and the tones are as the tone model of the class encodes them (see
+# RetevisRT24V2._tone_model). The flags byte is as in the original
+# layout; transmit is disabled by an erased tx_freq. A read of 8 bytes
+# is answered with 13 and is not acknowledged; a write is acknowledged.
+#
+# Worked out from the Retevis software for this radio and checked against
+# a real one: the layout, CTCSS, DCS in both polarities, separate TX and
+# RX tones, wide/narrow, scan skip, busy lockout, scramble, compand and
+# transmit disabled. Not checked: high power.
+MEM_FORMAT_V2 = """
+struct {
+  ul32 rx_freq;
+  ul32 tx_freq;
+  ul16 rxtone;
+  ul16 txtone;
+  u8 unknown1:1,
+    compand:1,
+    scramb:1,
+    scanadd:1,
+    power:1,
+    mode:1,
+    unknown2:1,
+    bclo:1;
+} memory[%(memnum)i];
+"""
+
+# An erased frequency in the V2 layout
+ERASED_FREQ = 0xFFFFFFFF
+
 CMD_ACK = b"\x06"
 CMD_ALT_ACK = b"\x53"
 CMD_STX = b"\x02"
@@ -121,23 +169,38 @@ VALID_CHARS = chirp_common.CHARSET_ALPHANUMERIC + \
 
 
 def _r2_enter_programming_mode(radio):
-    serial = radio.pipe
+    """Put the radio in programming mode with its own programming string.
 
-    magic = b"TYOGRAM"
+    The caller has to call _r2_exit_programming_mode() afterwards,
+    whether the clone succeeds or not.
+    """
+    serial = radio.pipe
+    magic = radio._magic
+
+    LOG.debug("Sending program mode string %s" % magic)
     exito = False
+    ack = b""
+    # Nothing can be pending that belongs to this conversation yet; drop
+    # leftovers (e.g. bytes buffered by the adapter while the port was
+    # closed) so they are not taken for a reply.
+    serial.reset_input_buffer()
     serial.write(CMD_STX)
     for i in range(0, 5):
         for j in range(0, len(magic)):
             serial.write(magic[j:j + 1])
-        ack = serial.read(1)
-        if ack == CMD_ACK:
+        reply = serial.read(1)
+        if reply == CMD_ACK:
             exito = True
             break
+        # Remember what the radio said, if anything
+        ack = reply or ack
 
     # check if we had EXITO
     if exito is False:
         if not ack:
             raise errors.RadioNoResponse()
+        LOG.error("Radio replied %s to the program mode string; expected "
+                  "an acknowledgement" % util.hexprint(ack))
         msg = "The radio did not accept program mode after five tries.\n"
         msg += "Check your interface cable and power cycle your radio."
         raise errors.RadioError(msg)
@@ -146,13 +209,11 @@ def _r2_enter_programming_mode(radio):
         serial.write(CMD_STX)
         ident = serial.read(8)
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Error communicating with radio")
 
     # No idea yet what the next 7 bytes stand for
     # as long as they start with ACK (or ALT_ACK on some devices) we are fine
     if not ident.startswith(CMD_ACK) and not ident.startswith(CMD_ALT_ACK):
-        _r2_exit_programming_mode(radio)
         LOG.debug(util.hexprint(ident))
         raise errors.RadioError("Radio returned unknown identification string")
 
@@ -160,11 +221,9 @@ def _r2_enter_programming_mode(radio):
         serial.write(CMD_ACK)
         ack = serial.read(1)
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Error communicating with radio")
 
     if ack != CMD_ACK:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Radio refused to enter programming mode")
 
     # the next 6 bytes represent the 6 digit password
@@ -173,19 +232,16 @@ def _r2_enter_programming_mode(radio):
         serial.write(CMD_ENQ)
         ack = serial.read(6)
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Error communicating with radio")
 
     # we will only read if no password is set
     if ack != b"\xFF\xFF\xFF\xFF\xFF\xFF":
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Radio is password protected")
     try:
         serial.write(CMD_ACK)
         ack = serial.read(1)
 
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Error communicating with radio 2")
 
     # The latest Retevis RT24 (and likely the RT24V and H777S) models no
@@ -195,7 +251,6 @@ def _r2_enter_programming_mode(radio):
     # The factory CPS continues with or without an ack so CHIRP will
     # behave the same way.
     if ack and ack != CMD_ACK:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Radio refused to enter programming mode 2")
 
 
@@ -208,34 +263,38 @@ def _r2_exit_programming_mode(radio):
 
 
 def _r2_read_block(radio, block_addr, block_size):
+    """Read @block_size bytes at @block_addr.
+
+    The radio answers with a header and radio._reply_size bytes of data,
+    of which the ones asked for are returned: the original revisions
+    answer a request of 8 bytes with 8 and acknowledge the ACK that is
+    sent after the block, the V2 revision answers with 13 and does
+    not.
+    """
     serial = radio.pipe
 
     cmd = struct.pack(">cHb", b'R', block_addr, block_size)
     expectedresponse = b"W" + cmd[1:]
-    LOG.debug("Reading block %04x..." % (block_addr))
+    radio.pipe.log('Reading block %04x' % block_addr)
 
     try:
         for j in range(0, len(cmd)):
             time.sleep(0.005)
             serial.write(cmd[j:j + 1])
 
-        response = serial.read(4 + block_size)
-        if response[:4] != expectedresponse:
-            _r2_exit_programming_mode(radio)
+        response = serial.read(4 + radio._reply_size)
+        if (len(response) < 4 + radio._reply_size or
+                response[:4] != expectedresponse):
             raise Exception("Error reading block %04x." % (block_addr))
 
-        block_data = response[4:]
+        block_data = response[4:4 + block_size]
 
         time.sleep(0.005)
         serial.write(CMD_ACK)
-        ack = serial.read(1)
+        if radio._read_ack and serial.read(1) != CMD_ACK:
+            raise Exception("No ACK reading block %04x." % (block_addr))
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Failed to read block at %04x" % block_addr)
-
-    if ack != CMD_ACK:
-        _r2_exit_programming_mode(radio)
-        raise Exception("No ACK reading block %04x." % (block_addr))
 
     return block_data
 
@@ -246,26 +305,26 @@ def _r2_write_block(radio, block_addr, block_size):
     cmd = struct.pack(">cHb", b'W', block_addr, block_size)
     data = radio.get_mmap()[block_addr:block_addr + block_size]
 
-    LOG.debug("Writing block %04x..." % (block_addr))
-    LOG.debug(util.hexprint(cmd + data))
+    radio.pipe.log('Writing block %04x' % block_addr)
 
     try:
         for j in range(0, len(cmd)):
             serial.write(cmd[j:j + 1])
+            if radio._write_delay:
+                time.sleep(radio._write_delay)
         for j in range(0, len(data)):
             serial.write(data[j:j + 1])
+            if radio._write_delay:
+                time.sleep(radio._write_delay)
         if serial.read(1) != CMD_ACK:
             raise Exception("No ACK")
     except:
-        _r2_exit_programming_mode(radio)
         raise errors.RadioError("Failed to send block "
                                 "%04x to radio" % block_addr)
 
 
-def do_download(radio):
-    LOG.debug("download")
-    _r2_enter_programming_mode(radio)
-
+def _r2_read_image(radio):
+    """Read the whole memory, block by block (no handshake)"""
     data = b""
 
     status = chirp_common.Status()
@@ -281,30 +340,48 @@ def do_download(radio):
         block = _r2_read_block(radio, addr, radio._block_size)
         data += block
 
-        LOG.debug("Address: %04x" % addr)
-        LOG.debug(util.hexprint(block))
+    return data
 
-    _r2_exit_programming_mode(radio)
+
+def _r2_write_image(radio):
+    """Write the upload ranges of the image, block by block (no handshake)"""
+    status = chirp_common.Status()
+    status.msg = "Uploading to radio"
+
+    status.cur = 0
+    status.max = sum(end - start for start, end, _size in radio._ranges)
+
+    for start_addr, end_addr, block_size in radio._ranges:
+        for addr in range(start_addr, end_addr, block_size):
+            status.cur += block_size
+            radio.status_fn(status)
+            _r2_write_block(radio, addr, block_size)
+
+
+def do_download(radio, ident=True):
+    """Download the memory of the radio.
+
+    @ident is False when the radio has been put in programming mode
+    already, by detect_from_serial().
+    """
+    LOG.debug("download")
+
+    try:
+        if ident:
+            _r2_enter_programming_mode(radio)
+        data = _r2_read_image(radio)
+    finally:
+        _r2_exit_programming_mode(radio)
 
     return memmap.MemoryMapBytes(data)
 
 
 def do_upload(radio):
-    status = chirp_common.Status()
-    status.msg = "Uploading to radio"
-
-    _r2_enter_programming_mode(radio)
-
-    status.cur = 0
-    status.max = radio._memsize
-
-    for start_addr, end_addr, block_size in radio._ranges:
-        for addr in range(start_addr, end_addr, block_size):
-            status.cur = addr + block_size
-            radio.status_fn(status)
-            _r2_write_block(radio, addr, block_size)
-
-    _r2_exit_programming_mode(radio)
+    try:
+        _r2_enter_programming_mode(radio)
+        _r2_write_image(radio)
+    finally:
+        _r2_exit_programming_mode(radio)
 
 
 @directory.register
@@ -314,6 +391,10 @@ class RadioddityR2(chirp_common.CloneModeRadio):
     MODEL = "R2"
     BAUD_RATE = 9600
 
+    # The programming string the radio answers
+    _magic = b"TYOGRAM"
+    _mem_format = MEM_FORMAT
+
     # definitions on how to read StartAddr EndAddr BlockZize
     _ranges = [
                (0x0000, 0x01F8, 0x08),
@@ -322,6 +403,12 @@ class RadioddityR2(chirp_common.CloneModeRadio):
     _memsize = 0x03F0
     # never read more than 8 bytes at once
     _block_size = 0x08
+    # The radio answers a read block with exactly the bytes asked for
+    # and acknowledges the ACK sent after it
+    _reply_size = _block_size
+    _read_ack = True
+    # No pause between the bytes of a written block
+    _write_delay = 0
     # frequency range is 400-470 MHz
     _range = [400000000, 470000000]
     # maximum 16 channels
@@ -331,6 +418,10 @@ class RadioddityR2(chirp_common.CloneModeRadio):
     }
 
     _frs16 = _pmr = False
+
+    # Whether sync_in() has to put the radio in programming mode itself;
+    # it does not where a detect_from_serial() run has just done that
+    _ident_before_download = True
 
     def get_features(self):
         rf = chirp_common.RadioFeatures()
@@ -370,13 +461,14 @@ class RadioddityR2(chirp_common.CloneModeRadio):
 
     def process_mmap(self):
         """Process the mem map into the mem object"""
-        self._memobj = bitwise.parse(MEM_FORMAT % self._mem_params, self._mmap)
+        self._memobj = bitwise.parse(self._mem_format % self._mem_params,
+                                     self._mmap)
         # to set the vars on the class to the correct ones
 
     def sync_in(self):
         """Download from radio"""
         try:
-            data = do_download(self)
+            data = do_download(self, ident=self._ident_before_download)
         except errors.RadioError:
             # Pass through any real errors we raise
             raise
@@ -405,10 +497,24 @@ class RadioddityR2(chirp_common.CloneModeRadio):
     def get_raw_memory(self, number):
         return repr(self._memobj.memory[number - 1])
 
+    def _get_freqs(self, _mem):
+        """The RX and TX frequencies of a channel in Hz, or None if
+        the channel is empty"""
+        freq = int(_mem.rx_freq) * 10
+
+        # We'll consider any blank (i.e. 0 MHz frequency) to be empty
+        if freq == 0:
+            return None
+
+        if _mem.rx_freq.get_raw() == b"\xFF\xFF\xFF\xFF":
+            return None
+
+        return freq, int(_mem.tx_freq) * 10
+
     def decode_tone(self, val):
         """Parse the tone data to decode from mem, it returns:
         Mode (''|DTCS|Tone), Value (None|###), Polarity (None,N,R)"""
-        if val.get_raw(asbytes=False) == "\xFF\xFF":
+        if val.get_raw() == b"\xFF\xFF":
             return '', None, None
 
         val = int(val)
@@ -439,6 +545,19 @@ class RadioddityR2(chirp_common.CloneModeRadio):
         else:
             raise Exception("Internal error: invalid mode `%s'" % mode)
 
+    def _get_tones(self, _mem, mem):
+        """Decode the tones of a channel into @mem"""
+        txtone = self.decode_tone(_mem.tx_tone)
+        rxtone = self.decode_tone(_mem.rx_tone)
+        chirp_common.split_tone_decode(mem, txtone, rxtone)
+
+    def _set_tones(self, mem, _mem):
+        """Store the tones of @mem in the channel"""
+        ((txmode, txtone, txpol), (rxmode, rxtone, rxpol)) = \
+            chirp_common.split_tone_encode(mem)
+        self.encode_tone(_mem.tx_tone, txmode, txtone, txpol)
+        self.encode_tone(_mem.rx_tone, rxmode, rxtone, rxpol)
+
     def get_memory(self, number):
         bitpos = (1 << ((number - 1) % 8))
         bytepos = ((number - 1) / 8)
@@ -451,19 +570,12 @@ class RadioddityR2(chirp_common.CloneModeRadio):
 
         mem.number = number
 
-        mem.freq = int(_mem.rx_freq) * 10
-
-        # We'll consider any blank (i.e. 0 MHz frequency) to be empty
-        if mem.freq == 0:
+        freqs = self._get_freqs(_mem)
+        if freqs is None:
             mem.empty = True
             return mem
+        mem.freq, txfreq = freqs
 
-        if _mem.rx_freq.get_raw(asbytes=False) == "\xFF\xFF\xFF\xFF":
-            mem.freq = 0
-            mem.empty = True
-            return mem
-
-        txfreq = int(_mem.tx_freq) * 10
         if txfreq == mem.freq:
             mem.duplex = ""
         elif txfreq == 0:
@@ -485,9 +597,7 @@ class RadioddityR2(chirp_common.CloneModeRadio):
         mem.mode = MODE_LIST[_mem.mode]
 
         # tone data
-        txtone = self.decode_tone(_mem.tx_tone)
-        rxtone = self.decode_tone(_mem.rx_tone)
-        chirp_common.split_tone_decode(mem, txtone, rxtone)
+        self._get_tones(_mem, mem)
 
         if not _mem.scanadd:
             mem.skip = "S"
@@ -541,6 +651,27 @@ class RadioddityR2(chirp_common.CloneModeRadio):
 
         return mem
 
+    def _set_freqs(self, _mem, mem):
+        """Write the frequencies of @mem, or erase the channel if it is
+        empty"""
+        _rsvd = _mem.reserved.get_raw()
+
+        if mem.empty:
+            _mem.set_raw(b"\xFF" * 13 + _rsvd)
+            return
+
+        _mem.rx_freq = mem.freq / 10
+
+        if mem.duplex == "off":
+            for i in range(0, 4):
+                _mem.tx_freq[i].set_raw(0xFF)
+        elif mem.duplex == "+":
+            _mem.tx_freq = (mem.freq + mem.offset) / 10
+        elif mem.duplex == "-":
+            _mem.tx_freq = (mem.freq - mem.offset) / 10
+        else:
+            _mem.tx_freq = mem.freq / 10
+
     def set_memory(self, mem):
         bitpos = (1 << ((mem.number - 1) % 8))
         bytepos = ((mem.number - 1) / 8)
@@ -550,23 +681,9 @@ class RadioddityR2(chirp_common.CloneModeRadio):
         # Get a low-level memory object mapped to the image
         _mem = self._memobj.memory[mem.number - 1]
 
-        _rsvd = _mem.reserved.get_raw(asbytes=False)
-
+        self._set_freqs(_mem, mem)
         if mem.empty:
-            _mem.set_raw("\xFF" * 13 + _rsvd)
             return
-
-        _mem.rx_freq = mem.freq / 10
-
-        if mem.duplex == "off":
-            for i in range(0, 4):
-                _mem.tx_freq[i].set_raw("\xFF")
-        elif mem.duplex == "+":
-            _mem.tx_freq = (mem.freq + mem.offset) / 10
-        elif mem.duplex == "-":
-            _mem.tx_freq = (mem.freq - mem.offset) / 10
-        else:
-            _mem.tx_freq = mem.freq / 10
 
         # power, default power is low
         if mem.power:
@@ -575,10 +692,7 @@ class RadioddityR2(chirp_common.CloneModeRadio):
             _mem.power = 0     # low
 
         # tone data
-        ((txmode, txtone, txpol), (rxmode, rxtone, rxpol)) = \
-            chirp_common.split_tone_encode(mem)
-        self.encode_tone(_mem.tx_tone, txmode, txtone, txpol)
-        self.encode_tone(_mem.rx_tone, rxmode, rxtone, rxpol)
+        self._set_tones(mem, _mem)
 
         _mem.scanadd = mem.skip != "S"
         _mem.mode = MODE_LIST.index(mem.mode)
@@ -675,6 +789,117 @@ class RetevisRT24(RadioddityR2):
     MODEL = "RT24"
 
     _pmr = False  # sold as PMR radio but supports full band TX/RX
+
+    # detect_from_serial() leaves the radio in programming mode for the
+    # download that follows
+    _ident_before_download = False
+
+    @classmethod
+    def detect_from_serial(cls, pipe):
+        """Work out which revision of the RT24 is on the port.
+
+        Each revision only answers its own programming string, so try
+        them in turn until the radio acknowledges one. The radio is left
+        in programming mode for the download that follows.
+        """
+        for rclass in cls.detected_models():
+            radio = rclass(pipe)
+            try:
+                _r2_enter_programming_mode(radio)
+            except errors.RadioNoResponse:
+                # Not the programming string of this revision
+                continue
+            except Exception:
+                _r2_exit_programming_mode(radio)
+                raise
+            LOG.debug("Detected %s", rclass.__name__)
+            return rclass
+        raise errors.RadioNoResponse()
+
+
+# The newer revision is sold as "RT24" as well, so it is a variant of the
+# RT24 rather than a model of its own: the MODEL stays, and the VARIANT says
+# which one. V2 is CHIRP's name for it; T999RAM is only the programming
+# string it answers.
+@directory.register
+@directory.detected_by(RetevisRT24)
+class RetevisRT24V2(RetevisRT24):
+    """Retevis RT24 (V2)"""
+    VENDOR = "Retevis"
+    MODEL = "RT24"
+    VARIANT = "V2"
+
+    _magic = b"T999RAM"
+    _mem_format = MEM_FORMAT_V2
+
+    # The standard tone encoding, as the Retevis software writes it: a
+    # CTCSS tone as BCD, a DCS code as its octal digits in binary, with
+    # 0x8000 marking DCS and 0x4000 a reversed code (DCS 026 normal is
+    # 16 80 where the original layout has 26 80, and 114.8 Hz is 48 11
+    # as there)
+    _tone_model = kenwood_tone.KenwoodToneModel(
+        dcs_base=0x8000, pol_mask=0x4000, tone_init=0xFFFF,
+        tone_flag=0x0000, dcs_enc_base=8, tone_enc_base=16)
+
+    # A read of 8 bytes is answered with 13, and the radio does not
+    # acknowledge the ACK sent after the block
+    _reply_size = 0x0D
+    _read_ack = False
+
+    # A record of 13 bytes is one write, with a pause between the bytes
+    # as there is between the bytes of a read command: the 16 channels
+    # are one record each. The settings at 0x00D0, the password at
+    # 0x00DD and everything above are left alone, and the firmware
+    # copies every write to the other three pages.
+    _ranges = [(0x0000, 0x00D0, 0x0D)]
+    _write_delay = 0.005
+
+    # The settings at 0x00D0 are neither shown nor written: the Retevis
+    # software knows what is in them, CHIRP does not yet
+
+    def get_features(self):
+        rf = super(RetevisRT24V2, self).get_features()
+        rf.has_settings = False
+        return rf
+
+    def get_settings(self):
+        return RadioSettings()
+
+    def _get_freqs(self, _mem):
+        rxfreq = int(_mem.rx_freq)
+
+        # 0xFFFFFFFF (or 0) is an erased channel
+        if rxfreq in (0, ERASED_FREQ):
+            return None
+
+        txfreq = int(_mem.tx_freq)
+        if txfreq in (0, ERASED_FREQ):
+            # An erased TX frequency means transmit is disabled
+            txfreq = 0
+
+        return rxfreq * 10, txfreq * 10
+
+    def _set_freqs(self, _mem, mem):
+        if mem.empty:
+            _mem.set_raw(b"\xFF" * 13)
+            return
+
+        _mem.rx_freq = mem.freq // 10
+
+        if mem.duplex == "off":
+            _mem.tx_freq = ERASED_FREQ
+        elif mem.duplex == "+":
+            _mem.tx_freq = (mem.freq + mem.offset) // 10
+        elif mem.duplex == "-":
+            _mem.tx_freq = (mem.freq - mem.offset) // 10
+        else:
+            _mem.tx_freq = mem.freq // 10
+
+    def _get_tones(self, _mem, mem):
+        self._tone_model.get_tone(_mem, mem)
+
+    def _set_tones(self, mem, _mem):
+        self._tone_model.set_tone(mem, _mem)
 
 
 @directory.register
