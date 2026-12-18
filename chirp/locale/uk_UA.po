@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 12:23-0800\n"
+"POT-Creation-Date: 2026-12-17 17:45-0800\n"
 "PO-Revision-Date: 2015-11-30 10:36+0200\n"
 "Last-Translator: Oleksandr Kravchuk <open.source@oleksandr-kravchuk.com>\n"
 "Language: uk_UA\n"
@@ -89,6 +89,10 @@ msgstr "(немає)"
 #, python-format
 msgid "...and %i more"
 msgstr "...та ще %i"
+
+#: ../drivers/uvk5.py:1789
+msgid "0 turns the time-out timer off."
+msgstr ""
 
 #: ../drivers/ft4.py:754
 msgid ""
@@ -1138,6 +1142,10 @@ msgstr "Про програму"
 msgid "About CHIRP"
 msgstr "Про CHIRP"
 
+#: ../drivers/uvk5.py:2060
+msgid "After PTT is released, keeps transmitting a tail tone for the selected time, so that a repeater that supports it can suppress the burst of noise at the end of the transmission. Off sends no tail tone."
+msgstr ""
+
 #: ../wxui/main.py:2086
 msgid "Agree"
 msgstr "Погоджуюсь"
@@ -1157,6 +1165,27 @@ msgstr "Усі файли"
 #: ../wxui/main.py:1493
 msgid "All supported formats"
 msgstr "Усі підтримувані формати"
+
+#: ../drivers/uvk5.py:1549
+msgid "Allows another radio to disable this radio by sending it the kill code over DTMF. The revive code enables it again."
+msgstr ""
+
+#: ../drivers/uvk5.py:1931
+msgid "Allows frequency (VFO) mode. When it is off, F+3 cannot switch the radio out of channel mode."
+msgstr ""
+
+#: ../drivers/uvk5.py:2155
+msgid "Allows receiving between 350 and 400 MHz."
+msgstr ""
+
+#: ../drivers/uvk5.py:2163
+msgid "Allows the voice scrambler that each memory selects with its Scrambler setting. When it is off, no channel is scrambled."
+msgstr ""
+
+#: ../drivers/uvk5.py:2102
+#, python-format
+msgid "Allows transmitting between %d and %d MHz while F-LOCK is Off."
+msgstr ""
 
 #: ../drivers/ft450d.py:1647
 msgid "Allows tuning away from a recalled memory or Home channel with the MAIN DIAL, as with a VFO. The stored channel does not change unless you write the new settings to it."
@@ -1222,6 +1251,10 @@ msgstr "Автоматично (з системи)"
 msgid "Automatically locks the keypad to prevent accidental changes."
 msgstr "Автоматично блокує клавіатуру, щоб запобігти випадковим змінам."
 
+#: ../drivers/uvk5.py:1979
+msgid "Automatically locks the keypad to prevent accidental changes. Hold the # key to unlock the keypad."
+msgstr ""
+
 #: ../wxui/developer.py:779
 msgid "Available modules"
 msgstr "Доступні модулі"
@@ -1272,9 +1305,17 @@ msgstr "Тема задачі:"
 msgid "Building Radio Browser"
 msgstr "Формування переліку радіостанцій"
 
+#: ../drivers/uvk5.py:1898
+msgid "CHAN_A or CHAN_B turns dual watch on and selects which channel transmits by default. Off turns it off."
+msgstr ""
+
 #: ../wxui/main.py:1779
 msgid "CHIRP must be restarted for the new selection to take effect"
 msgstr "Щоб зміни набули чинності, потрібно перезапустити CHIRP"
+
+#: ../drivers/uvk5.py:2177
+msgid "CHIRP records it when it downloads from the radio, and does not upload to a radio whose firmware this driver does not support."
+msgstr ""
 
 #: ../drivers/ft450d.py:1512
 msgid "CW beacon message 1, up to 40 characters, sent in CW mode by the PLAY1 function of a programmable button. The radio can send A to Z, 0 to 9, /, space and @."
@@ -1363,13 +1404,35 @@ msgstr "Вибирає дію, яку виконує довге натискан
 msgid "Chooses what a short press of side key %i does."
 msgstr "Вибирає дію, яку виконує коротке натискання бічної клавіші %i."
 
+#: ../drivers/uvk5.py:1369
+#, python-format
+msgid "Chooses what side key %d does when it is held down."
+msgstr ""
+
+#: ../drivers/uvk5.py:1367
+#, python-format
+msgid "Chooses what side key %d does when it is pressed briefly."
+msgstr ""
+
 #: ../drivers/ft450d.py:1595
 msgid "Chooses what the SQL/RF GAIN knob controls. RF-Gain sets the gain of the receiver's RF and IF stages, Squelch mutes the receiver while no signal is present. Scanning needs Squelch, because the scanner stops on signals strong enough to open the squelch."
 msgstr "Вибирає, чим керує ручка SQL/RF GAIN. RF-Gain встановлює підсилення РЧ- і ПЧ-каскадів приймача, Squelch вимикає звук приймача, поки немає сигналу. Для сканування потрібен Squelch, оскільки сканер зупиняється на сигналах, достатньо сильних, щоб відкрити шумозаглушення."
 
+#: ../drivers/uvk5.py:1995
+msgid "Chooses what the display shows while the radio starts: Full Screen fills the whole display, Welcome Info shows the two logo strings, and Voltage shows the battery voltage."
+msgstr ""
+
 #: ../drivers/baofeng_uv17Pro.py:858
 msgid "Chooses what the emergency alarm does. Local sounds the alarm on this radio only, Send Tone transmits a repeating alarm tone, and Send Code transmits the digits 119 followed by the ANI code."
 msgstr "Вибирає дію аварійної сигналізації. Local вмикає сигнал лише на цій радіостанції, Send Tone передає повторюваний сигнальний тон, а Send Code передає цифри 119 з наступним кодом ANI."
+
+#: ../drivers/uvk5.py:2030
+msgid "Chooses what the emergency alarm does. SITE sounds the alarm on this radio only, and TONE also transmits it to other radios. A side key set to Alarm on/off starts the alarm, and any key stops it."
+msgstr ""
+
+#: ../drivers/uvk5.py:1463
+msgid "Chooses what the radio does when it decodes a DTMF call to its ID. Ring sounds a ring tone on this radio, Reply answers the caller automatically, Both does both, and NULL does neither."
+msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:900
 msgid "Chooses where a CTCSS or DCS code found by scanning in Frequency (VFO) mode is saved: Both saves it as the receive and transmit code, RX only as the receive code, and TX only as the transmit code."
@@ -1378,6 +1441,10 @@ msgstr "Вибирає, куди зберігається код CTCSS або DC
 #: ../drivers/ft450d.py:988
 msgid "Chooses whether the contour filter boosts (Peak) or cuts (Null) the part of the passband it is set to."
 msgstr "Вибирає, чи контурний фільтр підсилює (Peak), чи послаблює (Null) ту частину смуги пропускання, на яку його налаштовано."
+
+#: ../drivers/uvk5.py:1849
+msgid "Chooses whether the display shows the frequency, the channel number or the name of each memory channel."
+msgstr ""
 
 #: ../drivers/ft450d.py:1618
 msgid "Chooses which knob sets the clarifier offset after CLAR is pressed: the MAIN DIAL or the DSP/SEL knob. The clarifier shifts the receive frequency without changing the transmit frequency."
@@ -1481,6 +1548,10 @@ msgstr ""
 "Під'єднайте інтерфейсний кабель до порту PC на\n"
 "задній панелі блока 'TX/RX', А НЕ до порту Com на головному блоці.\n"
 
+#: ../drivers/uvk5.py:1956
+msgid "Controls what scanning does after finding a signal. TO resumes after a preset time, CO resumes after the signal disappears, and SE stops scanning on the detected frequency or channel."
+msgstr ""
+
 #: ../drivers/baofeng_uv17Pro.py:848
 msgid "Controls what scanning does after finding a signal. Time resumes after a preset time, Carrier resumes after the signal disappears, and Search stops scanning on the detected frequency or channel."
 msgstr "Визначає, що робить сканування після знаходження сигналу. Time відновлює сканування через задану тривалість, Carrier відновлює його після зникнення сигналу, а Search зупиняє сканування на виявленій частоті або каналі."
@@ -1496,6 +1567,10 @@ msgstr "Визначає, коли цей канал надсилає вибра
 #: ../drivers/baofeng_uv17Pro.py:1024
 msgid "Controls whether the radio's front-panel RESET menu is available. This does not reset the radio by itself."
 msgstr "Визначає, чи доступне меню RESET на передній панелі радіостанції. Саме по собі це не скидає налаштування радіостанції."
+
+#: ../drivers/uvk5.py:928
+msgid "Controls whether this channel sends the DTMF up code when PTT is pressed, the down code when PTT is released, or both. Off sends neither."
+msgstr ""
 
 #: ../wxui/query_sources.py:433
 msgid "Convert to FM"
@@ -1544,7 +1619,7 @@ msgstr "Вирізати"
 msgid "Cut %i memories"
 msgstr "Вирізати пам'ять (%i)"
 
-#: ../drivers/baofeng_uv17Pro.py:800
+#: ../drivers/baofeng_uv17Pro.py:800 ../drivers/uvk5.py:1879
 msgid "Cuts standby power consumption by switching the receiver off and on in a repeating cycle once no signal has been received for a few seconds. It considerably extends battery life, at the cost of occasionally clipping the first moment of an incoming transmission."
 msgstr "Зменшує споживання енергії в режимі очікування, циклічно вимикаючи та вмикаючи приймач, коли кілька секунд не надходило сигналу. Значно подовжує час роботи від акумулятора, але іноді обрізає початок вхідної передачі."
 
@@ -1584,7 +1659,7 @@ msgstr "Код DTCS не є дійсним числом"
 msgid "DTCS code is not valid"
 msgstr "Код DTCS неприпустимий"
 
-#: ../drivers/uvk5.py:926
+#: ../drivers/uvk5.py:935
 msgid "DTMF decode"
 msgstr "Декодування DTMF"
 
@@ -1738,7 +1813,7 @@ msgstr "Завантаження даних про супутники..."
 msgid "Driver"
 msgstr "Драйвер"
 
-#: ../drivers/uvk5_cn.py:703 ../drivers/uvk5.py:1343
+#: ../drivers/uvk5_cn.py:703 ../drivers/uvk5.py:1361
 msgid "Driver information"
 msgstr "Інформація про драйвер"
 
@@ -1774,6 +1849,10 @@ msgstr "Дуплекс не є +, - або порожнім"
 #: ../drivers/uvk5_cn.py:719
 msgid "EEPROM size"
 msgstr "Розмір EEPROM"
+
+#: ../drivers/uvk5.py:1885
+msgid "Each ratio compares the time the receiver is on with the time it is off, so 1:4 saves the most power."
+msgstr ""
 
 #: ../wxui/memedit.py:2389
 #, python-format
@@ -1929,7 +2008,7 @@ msgstr "Експорт у CSV..."
 msgid "Extra"
 msgstr "Додатково"
 
-#: ../drivers/uvk5.py:1341
+#: ../drivers/uvk5.py:1359
 msgid "FM Radio"
 msgstr "Радіо FM"
 
@@ -2350,7 +2429,7 @@ msgstr "Крок частоти в кГц"
 
 #: ../drivers/ga510.py:1094 ../drivers/mml_jc8810.py:1383
 #: ../drivers/tdh8.py:2540 ../drivers/retevis_ha1g.py:1439
-#: ../drivers/uv5r.py:2254 ../drivers/baofeng_uv17Pro.py:1478
+#: ../drivers/uv5r.py:2256 ../drivers/baofeng_uv17Pro.py:1478
 msgid "Frequency in this range must not be AM mode"
 msgstr "Частота в цьому діапазоні не повинна бути в режимі AM"
 
@@ -2360,7 +2439,7 @@ msgstr "Частота в цьому діапазоні не підтримує�
 
 #: ../drivers/ga510.py:1087 ../drivers/radtel_rt900.py:1623
 #: ../drivers/mml_jc8810.py:1380 ../drivers/tdh8.py:2537
-#: ../drivers/retevis_ha1g.py:1435 ../drivers/uv5r.py:2250
+#: ../drivers/retevis_ha1g.py:1435 ../drivers/uv5r.py:2252
 #: ../drivers/baofeng_uv17Pro.py:1475
 msgid "Frequency in this range requires AM mode"
 msgstr "Частота в цьому діапазоні вимагає режиму AM"
@@ -2611,6 +2690,10 @@ msgstr "Неприпустимий тоновий режим `%s'"
 msgid "Invalid value: %r"
 msgstr "Неприпустиме значення: %r"
 
+#: ../drivers/uvk5.py:950
+msgid "Inverts the audio so only radios with scramble enabled on the same channel can understand it."
+msgstr ""
+
 #: ../wxui/developer.py:745
 #, python-format
 msgid "Issue %i is not in a valid state to load modules. It is highly recommended that you not attempt to manually load modules from this issue as it is likely to cause problems."
@@ -2619,6 +2702,15 @@ msgstr "Задача %i не перебуває в стані, придатно�
 #: ../wxui/developer.py:800
 msgid "Issue number:"
 msgstr "Номер задачі:"
+
+#: ../drivers/uvk5.py:2124
+msgid "It also needs 350EN to be on."
+msgstr ""
+
+#: ../drivers/uvk5.py:1370
+#, python-format
+msgid "Its factory setting is %s."
+msgstr ""
 
 #: ../wxui/main.py:307
 msgid "LIVE"
@@ -2681,6 +2773,7 @@ msgid "Limits disabled for modified firmware"
 msgstr "Обмеження вимкнено для модифікованої прошивки"
 
 #: ../drivers/ft450d.py:1275 ../drivers/baofeng_uv17Pro.py:682
+#: ../drivers/uvk5.py:1784
 msgid "Limits how long a single transmission may last. When the time runs out the radio stops transmitting until PTT is released, which prevents overheating and stops a stuck PTT from blocking the channel for everyone else."
 msgstr "Обмежує тривалість однієї передачі. Коли час спливає, радіостанція припиняє передавати, доки PTT не буде відпущено, що запобігає перегріву та не дає застряглому PTT блокувати канал для всіх інших."
 
@@ -2756,11 +2849,11 @@ msgstr "Вхід виконано"
 msgid "Login failed: Check your username and password"
 msgstr "Не вдалося увійти: перевірте ім'я користувача та пароль"
 
-#: ../drivers/uvk5.py:1845
+#: ../drivers/uvk5.py:2072
 msgid "Logo string 1 (12 characters)"
 msgstr "Рядок логотипу 1 (12 символів)"
 
-#: ../drivers/uvk5.py:1852
+#: ../drivers/uvk5.py:2080
 msgid "Logo string 2 (12 characters)"
 msgstr "Рядок логотипу 2 (12 символів)"
 
@@ -2769,6 +2862,10 @@ msgstr "Рядок логотипу 2 (12 символів)"
 msgid "Longitude"
 msgstr "Довгота"
 
+#: ../drivers/uvk5.py:2186
+msgid "Makes CHIRP accept frequencies outside the bands of the original firmware, from 18 to 1300 MHz. Turn it on only for a radio with modified firmware that covers them. CHIRP does not store this setting in the radio."
+msgstr ""
+
 #: ../drivers/ft450d.py:1448
 msgid "Makes the CW sidetone volume follow the AF GAIN knob, offset by the CW sidetone linked volume. When off, the sidetone plays at the CW sidetone fixed volume whatever the AF GAIN setting."
 msgstr "Робить гучність тону самоконтролю CW залежною від ручки AF GAIN із зсувом, заданим пов'язаною гучністю тону самоконтролю CW. Коли вимкнено, тон звучить із фіксованою гучністю тону самоконтролю CW незалежно від AF GAIN."
@@ -2776,6 +2873,14 @@ msgstr "Робить гучність тону самоконтролю CW за�
 #: ../drivers/ft450d.py:1557
 msgid "Makes the beep volume follow the AF GAIN knob, offset by the Linked beep volume. When off, the beep plays at the Fixed beep volume whatever the AF GAIN setting."
 msgstr "Робить гучність сигналу залежною від ручки AF GAIN із зсувом, заданим параметром Linked beep volume. Коли вимкнено, сигнал звучить із гучністю Fixed beep volume незалежно від AF GAIN."
+
+#: ../drivers/uvk5.py:1797
+msgid "Makes the radio scan the 10 NOAA weather channels automatically while it is in NOAA weather mode, which F+5 enters and leaves. The display shows NS while it is on."
+msgstr ""
+
+#: ../drivers/uvk5.py:1863
+msgid "Makes the radio transmit on one channel and receive on the other. CHAN_A transmits on channel A and receives on channel B, and CHAN_B does the opposite. Off transmits and receives on the same channel."
+msgstr ""
 
 #: ../wxui/memedit.py:2077
 #, python-format
@@ -2786,7 +2891,7 @@ msgstr "Ручне редагування пам'яті %i"
 msgid "Memories"
 msgstr "Пам'ять"
 
-#: ../drivers/uvk5.py:2164
+#: ../drivers/uvk5.py:2426
 msgid "Memories are read-only due to unsupported firmware version"
 msgstr "Пам'ять доступна лише для читання через непідтримувану версію прошивки"
 
@@ -2860,6 +2965,10 @@ msgstr "Модуль завантажено"
 #: ../wxui/main.py:2179
 msgid "Module loaded successfully"
 msgstr "Модуль успішно завантажено"
+
+#: ../drivers/uvk5.py:1371
+msgid "Monitor makes the radio ignore CTCSS and DCS so that you hear all activity on the channel, Flashlight on/off switches the light that the manual calls Jacklight, Power select switches the transmit power, Alarm on/off starts the emergency alarm, and Transmit 1750 Hz transmits a continuous 1750 Hz tone."
+msgstr ""
 
 #: ../wxui/common.py:884
 msgid "More Info"
@@ -2999,6 +3108,10 @@ msgid ""
 msgstr ""
 "Зсув/\n"
 "Частота передавання"
+
+#: ../drivers/uvk5.py:1960
+msgid "On this radio, TO resumes after 5 seconds."
+msgstr ""
 
 #: ../wxui/memquery.py:252
 #, python-format
@@ -3163,13 +3276,17 @@ msgstr "Вставлена пам'ять перезапише пам'ять %s"
 msgid "Pasted memory will overwrite memory %s"
 msgstr "Вставлена пам'ять перезапише пам'ять %s"
 
-#: ../drivers/baofeng_uv17Pro.py:697
+#: ../drivers/baofeng_uv17Pro.py:697 ../drivers/uvk5.py:1895
 msgid "Periodically checks both the A and B displayed frequencies. When either receives a signal, the radio stays on it until that signal disappears."
 msgstr "Періодично перевіряє обидві відображувані частоти, A і B. Коли на одній із них з'являється сигнал, радіостанція залишається на ній, доки сигнал не зникне."
 
 #: ../drivers/ft450d.py:1024
 msgid "Places the IF notch filter below the center of the passband, at the center or above it. The exact notch frequency is fine tuned on the radio with the DSP/SEL knob."
 msgstr "Розміщує режекторний фільтр ПЧ нижче середини смуги пропускання, посередині або вище. Точну частоту режекції налаштовують на радіостанції ручкою DSP/SEL."
+
+#: ../drivers/uvk5.py:1427
+msgid "Plays the DTMF tones through the speaker while the radio sends them, so that you hear what is being sent."
+msgstr ""
 
 #: ../wxui/main.py:2279
 msgid "Please be sure to quit CHIRP before installing the new version!"
@@ -3221,7 +3338,7 @@ msgstr "Префікси"
 msgid "Press enter to set this in memory"
 msgstr "Натисніть Enter, щоб зберегти це значення"
 
-#: ../drivers/baofeng_uv17Pro.py:1568
+#: ../drivers/baofeng_uv17Pro.py:1568 ../drivers/uvk5.py:912
 msgid "Prevents transmitting on a channel that is already in use. Pressing PTT on a busy channel sounds an alert tone instead of keying the transmitter."
 msgstr "Забороняє передавання на каналі, який уже зайнято. Натискання PTT на зайнятому каналі подає звуковий сигнал замість увімкнення передавача."
 
@@ -3312,6 +3429,10 @@ msgstr "Виконання запиту"
 msgid "Querying..."
 msgstr "Надсилання запиту..."
 
+#: ../drivers/uvk5.py:2048
+msgid "ROGER sends a beep, MDC sends an MDC data burst, and Off sends nothing."
+msgstr ""
+
 #: ../wxui/memedit.py:636
 msgid "RX DTCS"
 msgstr "DTCS приймання"
@@ -3371,6 +3492,10 @@ msgstr ""
 "RadioReference.com — найбільший у світі\n"
 "постачальник даних про радіокомунікації\n"
 "<small>Потрібен преміум-обліковий запис</small>"
+
+#: ../drivers/uvk5.py:2175
+msgid "Read-only firmware identification stored in the radio."
+msgstr ""
 
 #: ../wxui/memedit.py:156
 msgid "Receive DTCS code"
@@ -3489,6 +3614,10 @@ msgstr[2] "Відновити %i вкладок"
 msgid "Restore tabs on start"
 msgstr "Відновлювати вкладки під час запуску"
 
+#: ../drivers/uvk5.py:2112
+msgid "Restricts transmitting to the bands of a regional version of the radio. Off allows 136 to 174 MHz and 400 to 470 MHz, plus the bands that 200TX, 350TX and 500TX unlock. FCC allows 144 to 148 MHz and 420 to 450 MHz."
+msgstr ""
+
 #: ../wxui/query_sources.py:441
 msgid "Results from other areas"
 msgstr "Результати з інших регіонів"
@@ -3529,11 +3658,11 @@ msgstr "Збережені налаштування"
 msgid "Scan control (skip, include, priority, etc)"
 msgstr "Керування скануванням (пропуск, включення, пріоритет тощо)"
 
-#: ../drivers/uvk5.py:940
+#: ../drivers/uvk5.py:956
 msgid "Scanlists"
 msgstr "Списки сканування"
 
-#: ../drivers/ksun_m6.py:418 ../drivers/uvk5.py:936
+#: ../drivers/ksun_m6.py:418 ../drivers/uvk5.py:948
 msgid "Scrambler"
 msgstr "Скремблер"
 
@@ -3610,6 +3739,10 @@ msgstr "Вибирає символи, які передає функція CW-�
 msgid "Selects the data mode a DIG channel uses. RTTY is FSK radioteletype keyed by a terminal unit or RTTY software, while USER-L and USER-U carry audio based data modes such as packet on the lower or upper sideband. N/A is for channels that are not in DIG mode."
 msgstr "Вибирає режим даних, який використовує канал DIG. RTTY — це FSK-радіотелетайп, що маніпулюється термінальним пристроєм або RTTY-програмою, а USER-L і USER-U передають аудіо-орієнтовані режими даних, як-от пакетний, на нижній або верхній бічній смузі. N/A призначено для каналів, що не перебувають у режимі DIG."
 
+#: ../drivers/uvk5.py:2007
+msgid "Selects the language for spoken radio-operation prompts, or disables those prompts."
+msgstr ""
+
 #: ../drivers/baofeng_uv17Pro.py:722
 msgid "Selects the language of the menus and the spoken voice prompts."
 msgstr "Вибирає мову меню та голосових підказок."
@@ -3617,6 +3750,10 @@ msgstr "Вибирає мову меню та голосових підказо�
 #: ../drivers/ft450d.py:1792
 msgid "Selects the mark tone for RTTY: 2125 Hz for high tone operation or 1275 Hz for low tone operation."
 msgstr "Вибирає тон марк для RTTY: 2125 Гц для роботи на високому тоні або 1275 Гц для роботи на низькому тоні."
+
+#: ../drivers/uvk5.py:1757
+msgid "Selects the memory channel that F+9 jumps to, so that an important channel can be reached with one key press."
+msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:2686
 msgid "Selects the special DTMF digit interpreted as a group-call wildcard by the decoder. Off assigns no group-call digit."
@@ -3669,6 +3806,14 @@ msgstr "Вибирає, який із %i запрограмованих DTMF PTT
 msgid "Selects which of the eleven noise reduction algorithms is used. Each one is designed for a different kind of noise, so try them in turn to find the one that best suppresses the noise currently heard. Off also turns DSP Noise Reduction off."
 msgstr "Вибирає, який із одинадцяти алгоритмів шумозаглушення використовується. Кожен розрахований на інший вид шуму, тож пробуйте їх по черзі, щоб знайти той, що найкраще пригнічує шум, який ви зараз чуєте. Off також вимикає DSP Noise Reduction."
 
+#: ../drivers/uvk5.py:958
+msgid "Selects which of the two scan lists include this channel. Channel scanning steps through the channels of the scan list chosen with Default scanlist."
+msgstr ""
+
+#: ../drivers/uvk5.py:1692
+msgid "Selects which scan list channel scanning steps through. Add a channel to a list with its Scanlists setting."
+msgstr ""
+
 #: ../drivers/baofeng_uv17Pro.py:1233
 msgid "Selects wide or narrow FM for VFO A. Use Narrow where required by the channel plan to reduce interference to adjacent channels."
 msgstr "Вибирає широкосмугову або вузькосмугову FM для VFO A. Використовуйте Narrow там, де цього вимагає частотний план, щоб зменшити завади сусіднім каналам."
@@ -3681,7 +3826,7 @@ msgstr "Вибирає широкосмугову або вузькосмуго�
 msgid "Sending report..."
 msgstr "Надсилання звіту..."
 
-#: ../drivers/baofeng_uv17Pro.py:769
+#: ../drivers/baofeng_uv17Pro.py:769 ../drivers/uvk5.py:2046
 msgid "Sends a short tone at the end of each transmission so other stations can hear that you released PTT."
 msgstr "Надсилає короткий тон наприкінці кожної передачі, щоб інші станції чули, що ви відпустили PTT."
 
@@ -3713,13 +3858,21 @@ msgstr "Встановлює, на скільки змінюється част�
 msgid "Sets how long a button has to be held to activate its press and hold function. A shorter press activates the button's normal function."
 msgstr "Встановлює, як довго потрібно утримувати кнопку, щоб активувати її функцію натискання й утримання. Коротше натискання активує звичайну функцію кнопки."
 
-#: ../drivers/baofeng_uv17Pro.py:620
+#: ../drivers/baofeng_uv17Pro.py:620 ../drivers/uvk5.py:1524
 msgid "Sets how long each DTMF tone is transmitted. Increase this if the receiving system does not reliably decode the digits."
 msgstr "Встановлює тривалість передавання кожного DTMF-тону. Збільште її, якщо приймальна система ненадійно декодує цифри."
+
+#: ../drivers/uvk5.py:1512
+msgid "Sets how long the * and # DTMF tones are transmitted."
+msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:654
 msgid "Sets how long the DTMF decoder remains active after a valid code before returning to its normal state."
 msgstr "Встановлює, як довго DTMF-декодер залишається активним після дійсного коду, перш ніж повернутися до звичайного стану."
+
+#: ../drivers/uvk5.py:1501
+msgid "Sets how long the first DTMF tone of each code is transmitted."
+msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:882
 msgid "Sets how long the menu stays open without a key press before the radio leaves it."
@@ -3733,11 +3886,23 @@ msgstr "Встановлює, як довго передавач залишає�
 msgid "Sets how long the transmitter stays on after you stop speaking in VOX operation, in steps of 100 ms, so 5 means 500 ms. A longer delay keeps short pauses in your speech from switching the radio back to receive."
 msgstr "Встановлює, як довго передавач залишається ввімкненим після того, як ви перестали говорити в режимі VOX, кроками по 100 мс, тож 5 означає 500 мс. Довша затримка не дає коротким паузам у мовленні повертати радіостанцію на прийом."
 
+#: ../drivers/uvk5.py:1488
+msgid "Sets how many milliseconds the radio transmits before it sends the first DTMF tone, so that the receiving radio has time to unmute. The radio's menu offers 30 to 990 ms."
+msgstr ""
+
 #: ../drivers/baofeng_uv17Pro.py:741
 msgid "Sets how many seconds the display backlight remains on after a key press or radio activity."
 msgstr "Встановлює, скільки секунд підсвітка дисплея залишається ввімкненою після натискання клавіші або активності радіостанції."
 
-#: ../drivers/baofeng_uv17Pro.py:666
+#: ../drivers/uvk5.py:1912
+msgid "Sets how many seconds the display backlight stays on before it turns off by itself. Off keeps the backlight turned off."
+msgstr ""
+
+#: ../drivers/uvk5.py:1475
+msgid "Sets how many seconds the radio lets you talk with the caller after it decodes a DTMF call to its ID. After that time, a new DTMF call is needed. The factory setting is 5 seconds."
+msgstr ""
+
+#: ../drivers/baofeng_uv17Pro.py:666 ../drivers/uvk5.py:1768
 msgid "Sets how strong a received signal must be before the speaker unmutes. 0 leaves the squelch open so you hear noise all the time, higher values reject more weak signals and noise. Raise this value if the speaker keeps unmuting on interference, lower it if distant stations are being cut off."
 msgstr "Встановлює, наскільки сильним має бути прийнятий сигнал, щоб динамік відкрився. 0 залишає шумозаглушення відкритим, тож шум чути постійно; вищі значення відсікають більше слабких сигналів і шуму. Збільште значення, якщо динамік постійно відкривається від завад, і зменште, якщо віддалені станції обрізаються."
 
@@ -3745,15 +3910,50 @@ msgstr "Встановлює, наскільки сильним має бути 
 msgid "Sets how strongly the contour filter boosts or cuts. Low gives a gentle effect, High a stronger one."
 msgstr "Встановлює, наскільки сильно фільтр Contour підсилює або послаблює сигнал. Low дає м'який ефект, High — сильніший."
 
+#: ../drivers/uvk5.py:2069
+#, python-format
+msgid "Sets line %d of the welcome text that the radio shows at power-on when Power on display mode is Welcome Info."
+msgstr ""
+
+#: ../drivers/uvk5.py:1677
+#, python-format
+msgid "Sets priority channel 1 of scan list %d. With priority scanning on, the radio checks it before each regular channel it scans. 0 means no priority channel."
+msgstr ""
+
+#: ../drivers/uvk5.py:1681
+#, python-format
+msgid "Sets priority channel 2 of scan list %d. With priority scanning on, the radio checks it after priority channel 1, before each regular channel it scans. 0 means no priority channel."
+msgstr ""
+
+#: ../drivers/uvk5.py:1648
+msgid "Sets the 3-character DTMF ID of this contact, using 0-9, A-D, * and #. Leave it empty for an unused entry."
+msgstr ""
+
+#: ../drivers/uvk5.py:1622
+msgid "Sets the 5-character DTMF code that disables this radio when another radio sends it, if Permit remote kill is on."
+msgstr ""
+
+#: ../drivers/uvk5.py:1641
+msgid "Sets the 5-character DTMF code that enables this radio again after the kill code has disabled it."
+msgstr ""
+
 #: ../drivers/ft450d.py:1467
 msgid "Sets the CW sidetone volume, from 0 to 100, used when CW sidetone volume Linked is off."
 msgstr "Встановлює гучність власного тону CW від 0 до 100, яка використовується, коли параметр CW sidetone volume Linked вимкнено."
+
+#: ../drivers/uvk5.py:1586
+msgid "Sets the DTMF code that the radio sends when PTT is pressed, on channels whose PTTID setting sends the up code."
+msgstr ""
+
+#: ../drivers/uvk5.py:1603
+msgid "Sets the DTMF code that the radio sends when PTT is released, on channels whose PTTID setting sends the down code."
+msgstr ""
 
 #: ../drivers/ft450d.py:1768
 msgid "Sets the VOX sensitivity used in DIG mode, so that the audio from the data equipment switches the transmitter on without a PTT line. 0 turns VOX off in DIG mode."
 msgstr "Встановлює чутливість VOX у режимі DIG, щоб звук від апаратури передавання даних вмикав передавач без лінії PTT. 0 вимикає VOX у режимі DIG."
 
-#: ../drivers/baofeng_uv17Pro.py:1041
+#: ../drivers/baofeng_uv17Pro.py:1041 ../drivers/uvk5.py:1819
 msgid "Sets the VOX sensitivity. Too sensitive a setting keys the transmitter on the noise around the radio, too insensitive a setting fails to pick up your voice."
 msgstr "Встановлює чутливість VOX. Надто висока чутливість вмикає передавач від шуму навколо радіостанції, надто низька не вловлює ваш голос."
 
@@ -3782,6 +3982,14 @@ msgstr "Встановлює яскравість підсвічування д�
 msgid "Sets the call name for DTMF code %i, up to 10 characters long."
 msgstr "Встановлює назву виклику для DTMF-коду %i, до 10 символів."
 
+#: ../drivers/uvk5.py:1438
+msgid "Sets the character that separates the called ID from this radio's own ID in a DTMF call. With *, radio 100 calls radio 123 by sending 123*100."
+msgstr ""
+
+#: ../drivers/uvk5.py:1449
+msgid "Sets the character that stands for any digit in a called DTMF ID, so that one call reaches a group of radios. With #, sending 12# calls the radios with IDs 120 to 129, 1## calls IDs 100 to 199, and ### calls all radios."
+msgstr ""
+
 #: ../drivers/ft450d.py:1580
 msgid "Sets the contrast of the display, from 1 to 24. Changing it here has not been seen to have a visible effect on the radio."
 msgstr "Встановлює контрастність дисплея від 1 до 24. Зміна цього параметра тут, судячи з усього, не має помітного впливу на радіостанцію."
@@ -3789,6 +3997,10 @@ msgstr "Встановлює контрастність дисплея від 1 
 #: ../drivers/baofeng_uv17Pro.py:873
 msgid "Sets the current keypad-lock state."
 msgstr "Встановлює поточний стан блокування клавіатури."
+
+#: ../drivers/uvk5.py:1968
+msgid "Sets the current keypad-lock state. Hold the # key on the radio to lock or unlock the keypad."
+msgstr ""
 
 #: ../drivers/baofeng_uv17Pro.py:1017
 msgid "Sets the delay before repeater squelch-tail elimination is applied. Match this timing to the repeater; use 0 ms when the feature is not required."
@@ -3810,6 +4022,10 @@ msgstr "Встановлює різницю в МГц між частотами 
 msgid "Sets the dot to dash ratio of the built-in electronic keyer. At 1:3.0, the standard weighting, a dash lasts three times as long as a dot."
 msgstr "Встановлює співвідношення тривалості крапки й тире вбудованого електронного ключа. За 1:3.0, стандартного співвідношення, тире триває втричі довше за крапку."
 
+#: ../drivers/uvk5.py:2086
+msgid "Sets the frequency of this broadcast FM radio preset, in MHz from 76 to 108. Leave it empty to clear the preset."
+msgstr ""
+
 #: ../drivers/ft450d.py:1784
 msgid "Sets the frequency shift between the mark and space tones in FSK RTTY. Most amateur RTTY uses 170 Hz."
 msgstr "Встановлює зсув частоти між тонами mark і space в FSK RTTY. Більшість аматорських передач RTTY використовує 170 Гц."
@@ -3817,6 +4033,14 @@ msgstr "Встановлює зсув частоти між тонами mark і
 #: ../drivers/ft450d.py:1830
 msgid "Sets the microphone gain for SSB, AM and FM. Use Low with a microphone that has a high output, Normal with the supplied hand microphone and High with a microphone that has a low output. The speech processor is off at Low and on at the other settings."
 msgstr "Встановлює підсилення мікрофона для SSB, AM і FM. Використовуйте Low із мікрофоном, що має високий вихідний рівень, Normal — із ручним мікрофоном із комплекту, а High — із мікрофоном, що має низький вихідний рівень. Мовний процесор вимкнено за Low і ввімкнено за інших значень."
+
+#: ../drivers/uvk5.py:1834
+msgid "Sets the microphone sensitivity, from 0 to 4. Raise it if other stations hear you too quietly, lower it if your audio sounds distorted."
+msgstr ""
+
+#: ../drivers/uvk5.py:1645
+msgid "Sets the name of this entry in the DTMF contact list. The radio's D-LIST menu shows the list, so that you can pick a contact and call it directly."
+msgstr ""
 
 #: ../drivers/ft450d.py:1346
 msgid "Sets the offset Quick Split applies. Holding SPLIT/STEP for a second sets the transmit VFO to the receive frequency plus this offset, in the same mode as the receive VFO, and turns split operation on."
@@ -3850,7 +4074,7 @@ msgstr "Встановлює швидкість передавання вбуд�
 msgid "Sets the sidetone volume relative to the receive audio level set by AF GAIN, when CW sidetone volume Linked is on. 0 makes the sidetone as loud as the received audio, negative values make it quieter and positive values louder."
 msgstr "Встановлює гучність власного тону відносно рівня звуку приймання, заданого AF GAIN, коли параметр CW sidetone volume Linked увімкнено. 0 робить власний тон таким самим гучним, як прийманий звук, від'ємні значення роблять його тихішим, а додатні — гучнішим."
 
-#: ../drivers/baofeng_uv17Pro.py:632
+#: ../drivers/baofeng_uv17Pro.py:632 ../drivers/uvk5.py:1539
 msgid "Sets the silent gap between transmitted DTMF tones. Increase this if the receiving system cannot separate adjacent digits."
 msgstr "Встановлює тихий проміжок між переданими DTMF-тонами. Збільште його, якщо приймальна система не розрізняє сусідні цифри."
 
@@ -3866,6 +4090,10 @@ msgstr "Встановлює потужність передавання у ва
 msgid "Sets the width of the DSP IF filter. A narrower filter rejects interference close to the signal, a wider one sounds more natural when the band is quiet. The widths depend on the mode: 1.8, 2.4 or 3.0 kHz for SSB, 300 Hz, 500 Hz or 2.4 kHz for CW, 300 Hz, 2.4 or 3.0 kHz for DIG, 3.0, 6.0 or 9.0 kHz for AM, and 2.5 or 5.0 kHz for FM. A width the mode does not offer is replaced with the closest one it does."
 msgstr "Встановлює ширину фільтра DSP IF. Вужчий фільтр відсікає завади поруч із сигналом, ширший звучить природніше, коли в діапазоні тихо. Доступні значення залежать від режиму: 1,8, 2,4 або 3,0 кГц для SSB, 300 Гц, 500 Гц або 2,4 кГц для CW, 300 Гц, 2,4 або 3,0 кГц для DIG, 3,0, 6,0 або 9,0 кГц для AM та 2,5 або 5,0 кГц для FM. Ширина, якої немає в режимі, замінюється найближчою з доступних."
 
+#: ../drivers/uvk5.py:1568
+msgid "Sets this radio's own 3-character DTMF ID. The radio sends it with its DTMF calls, and other radios call this radio with it. The radio's menu calls it ANI-ID."
+msgstr ""
+
 #: ../drivers/ft450d.py:1320
 msgid "Sets when the scan resumes after it has paused on a signal. 1 to 10 resumes after that many seconds, 0 selects BUSY, which waits until the signal has gone. In SSB, CW and SSB based data modes the scanner instead steps slowly across a signal, giving you time to stop it."
 msgstr "Встановлює, коли сканування відновлюється після паузи на сигналі. Значення від 1 до 10 відновлює сканування через стільки секунд, 0 вибирає BUSY, що чекає, доки сигнал зникне. У режимах SSB, CW та цифрових режимах на основі SSB сканер натомість повільно проходить через сигнал, даючи вам час його зупинити."
@@ -3874,7 +4102,7 @@ msgstr "Встановлює, коли сканування відновлюєт
 msgid "Settings"
 msgstr "Налаштування"
 
-#: ../drivers/uvk5.py:2168
+#: ../drivers/uvk5.py:2430
 msgid "Settings are read-only due to unsupported firmware version"
 msgstr "Налаштування доступні лише для читання через непідтримувану версію прошивки"
 
@@ -3914,6 +4142,10 @@ msgstr "Показати розташування резервної копії 
 #: ../drivers/ft450d.py:1255
 msgid "Shows all 62 items of the radio's Menu Mode. When off, the menu on the radio offers only the 16 most often used items."
 msgstr "Показує всі 62 пункти режиму меню радіостанції. Коли вимкнено, меню радіостанції пропонує лише 16 найчастіше використовуваних пунктів."
+
+#: ../drivers/uvk5.py:2132
+msgid "Shows whether the radio has been disabled with the DTMF kill code. A disabled radio ignores its keys and stays silent until it receives the revive code."
+msgstr ""
 
 #: ../wxui/memedit.py:711
 msgid "Skip"
@@ -3973,7 +4205,7 @@ msgstr "Впорядкувати пам'ять"
 msgid "Sorting"
 msgstr "Впорядкування"
 
-#: ../drivers/baofeng_uv17Pro.py:762
+#: ../drivers/baofeng_uv17Pro.py:762 ../drivers/uvk5.py:1941
 msgid "Sounds a short confirmation tone as you operate the radio. Turn it off when the radio has to be used discreetly."
 msgstr "Подає короткий підтверджувальний звук під час роботи з радіостанцією. Вимкніть його, якщо радіостанцією потрібно користуватися непомітно."
 
@@ -3997,6 +4229,10 @@ msgstr "Успішно"
 msgid "Successfully sent bug report:"
 msgstr "Звіт про помилку успішно надіслано:"
 
+#: ../drivers/uvk5.py:1923
+msgid "Suppresses the short burst of noise heard at the end of a received transmission. It only works when the transmitting radio supports it."
+msgstr ""
+
 #: ../drivers/ft450d.py:1493
 msgid "Swaps the dot and dash sides of a keyer paddle without rewiring it, for example for a left-handed operator. Normal sends dots from the plug tip and dashes from the ring, Reverse the other way round."
 msgstr "Міняє місцями боки крапки й тире на ключі-маніпуляторі без перепаювання, наприклад для лівші. Normal передає крапки від кінчика штекера, а тире — від кільця, Reverse — навпаки."
@@ -4008,6 +4244,10 @@ msgstr "Міняє місцями тони mark і space у переданому
 #: ../drivers/ft450d.py:1800
 msgid "Swaps the mark and space tones when receiving RTTY. Try Reverse if a station with a good signal cannot be decoded."
 msgstr "Міняє місцями тони mark і space під час приймання RTTY. Спробуйте Reverse, якщо станцію з хорошим сигналом не вдається декодувати."
+
+#: ../drivers/uvk5.py:920
+msgid "Swaps the receive and transmit frequencies of this channel, for example to listen on the input frequency of a repeater. F+8 switches it on the radio."
+msgstr ""
 
 #: ../wxui/memedit.py:362
 msgid "TX Frequency"
@@ -4090,9 +4330,17 @@ msgstr "Автор цього модуля не є визнаним розроб
 msgid "The debug log file is not available when CHIRP is run interactively from the command-line. Thus, this tool will not upload what you expect. It is recommended that you quit now and run CHIRP non-interactively (or with stdin redirected to /dev/null)"
 msgstr "Файл журналу налагодження недоступний, коли CHIRP запущено інтерактивно з командного рядка. Тому цей інструмент не надішле того, що ви очікуєте. Рекомендується вийти зараз і запустити CHIRP неінтерактивно (або з перенаправленням stdin на /dev/null)"
 
+#: ../drivers/uvk5.py:1527
+msgid "The first tone and the * and # tones have their own settings."
+msgstr ""
+
 #: ../wxui/bugreport.py:550
 msgid "The following information will be submitted:"
 msgstr "Буде надіслано таку інформацію:"
+
+#: ../drivers/uvk5.py:1981
+msgid "The keypad locks about 15 seconds after the last key press."
+msgstr ""
 
 #: ../wxui/memedit.py:1407
 msgid "The memory editor requires a reload in order to change the workflow. That will happen now. Any other open tabs will be updated the next time they are loaded."
@@ -4108,10 +4356,34 @@ msgstr "Для імені потрібно більше байт, ніж вмі�
 msgid "The profile %(profile)s suggests %(default)i bytes; this is only a guess and the radio is the authority. A loaded image sets this automatically, and anything at or above 0x%(limit)x is refused because that is the multi-bootloader region."
 msgstr "Профіль %(profile)s вказує на %(default)i байт; це лише припущення, а остаточне слово за радіостанцією. Завантажений образ встановлює це автоматично, а все, що починається з 0x%(limit)x і вище, відхиляється, бо це область мультизавантажувача."
 
+#: ../drivers/uvk5.py:1823
+msgid "The radio's VOX menu sets this level and VOX enabled together: OFF turns VOX off, and 1 to 10 turn it on at that level."
+msgstr ""
+
+#: ../drivers/uvk5.py:2009
+msgid "The radio's menu calls this setting VOICE."
+msgstr ""
+
 #: ../wxui/main.py:1611
 #, python-format
 msgid "The recommended procedure for importing memories is to open the source file and copy/paste memories from it into your target image. If you continue with this import function, CHIRP will replace all memories in your currently-open file with those in %(file)s. Would you like to open this file to copy/paste memories across, or proceed with the import?"
 msgstr "Рекомендований спосіб імпорту пам'яті — відкрити вихідний файл і скопіювати потрібну пам'ять із нього до цільового образу. Якщо ви продовжите цю функцію імпорту, CHIRP замінить усю пам'ять у поточно відкритому файлі на пам'ять із %(file)s. Бажаєте відкрити цей файл, щоб скопіювати пам'ять вручну, чи продовжити імпорт?"
+
+#: ../drivers/uvk5.py:1970
+msgid "The side keys still work while the keypad is locked."
+msgstr ""
+
+#: ../drivers/uvk5.py:2018
+msgid "The user manual does not describe this setting, and the radio does not appear to use it. The voice prompt language is set with the Voice prompt setting."
+msgstr ""
+
+#: ../drivers/uvk5.py:1419
+msgid "The user manual does not describe this setting."
+msgstr ""
+
+#: ../drivers/uvk5.py:1552
+msgid "The user manual lists remote kill and revive among the radio's features but does not describe them."
+msgstr ""
 
 #: ../wxui/printing.py:244
 msgid "There was a problem preparing the preview."
@@ -4142,7 +4414,7 @@ msgstr "Цей драйвер перебуває в розробці й має �
 msgid "This image is missing firmware information. It may have been generated with an old or modified version of CHIRP. It is advised that you download a fresh image from your radio and use that going forward for the best safety and compatibility."
 msgstr "У цьому образі відсутня інформація про прошивку. Його могло бути створено старою або зміненою версією CHIRP. Радимо завантажити свіжий образ із радіостанції та надалі використовувати його для кращої безпеки й сумісності."
 
-#: ../drivers/uvk5.py:2172
+#: ../drivers/uvk5.py:2434
 msgid "This image is read-only due to being from a radio with unsupported firmware"
 msgstr "Цей образ доступний лише для читання, оскільки він походить із радіостанції з непідтримуваною прошивкою"
 
@@ -4236,7 +4508,11 @@ msgstr ""
 "це може тривати кілька секунд; якщо не спрацює, спробуйте ще кілька разів.\n"
 "Якщо увійти не вдається, перевірте радіостанцію та кабель.\n"
 
-#: ../drivers/uvk5_cn.py:739 ../drivers/uvk5.py:1930
+#: ../drivers/uvk5.py:952
+msgid "This radio offers 10 scrambling types, and the other radio has to use the same one."
+msgstr ""
+
+#: ../drivers/uvk5_cn.py:739 ../drivers/uvk5.py:2192
 msgid "This should only be enabled if you are using modified firmware that supports wider frequency coverage. Enabling this will cause CHIRP not to enforce OEM restrictions and may lead to undefined or unregulated behavior. Use at your own risk!"
 msgstr "Це слід вмикати лише тоді, коли ви використовуєте модифіковану прошивку з підтримкою ширшого діапазону частот. Увімкнення цього параметра призведе до того, що CHIRP не дотримуватиметься обмежень виробника, що може спричинити непередбачувану або нерегульовану поведінку. Використовуйте на власний ризик!"
 
@@ -4356,6 +4632,15 @@ msgstr "Неприпустимий крок настройки"
 msgid "Turns on Bluetooth so that the radio can be programmed wirelessly from a phone app."
 msgstr "Вмикає Bluetooth, щоб радіостанцію можна було програмувати бездротово із застосунку на телефоні."
 
+#: ../drivers/uvk5.py:937
+msgid "Turns on DTMF decoding on this channel, so that the radio recognizes DTMF calls to its own ID and the kill and revive codes."
+msgstr ""
+
+#: ../drivers/uvk5.py:1672
+#, python-format
+msgid "Turns on priority scanning for scan list %d. It applies while that list is the Default scanlist. The radio then checks the priority channels more often than the other channels, and switches to priority channel 1 when it finds activity there."
+msgstr ""
+
 #: ../drivers/ft450d.py:1338
 msgid "Turns on split frequency operation: the radio receives on VFO-A and transmits on VFO-B, or the other way round. The two VFOs may use different modes and even different bands."
 msgstr "Вмикає роботу з рознесеними частотами: радіостанція приймає на VFO-A і передає на VFO-B або навпаки. Два VFO можуть використовувати різні режими і навіть різні діапазони."
@@ -4472,7 +4757,7 @@ msgstr "Сполучені Штати"
 msgid "Unknown Category"
 msgstr "Невідома категорія"
 
-#: ../directory.py:229
+#: ../directory.py:256
 msgid "Unknown file format"
 msgstr "Невідомий формат файлу"
 
@@ -4510,7 +4795,7 @@ msgstr "Записати"
 msgid "Upload instructions"
 msgstr "Інструкції із запису"
 
-#: ../drivers/uvk5.py:2160
+#: ../drivers/uvk5.py:2422
 msgid "Upload is disabled due to unsupported firmware version"
 msgstr "Запис вимкнено через непідтримувану версію прошивки"
 
@@ -4621,7 +4906,7 @@ msgstr "Виробник"
 msgid "View"
 msgstr "Вигляд"
 
-#: ../drivers/baofeng_uv17Pro.py:1031
+#: ../drivers/baofeng_uv17Pro.py:1031 ../drivers/uvk5.py:1808
 msgid "Voice operated transmit. The radio starts transmitting when you speak towards the microphone, so hands-free conversation is possible without pressing PTT."
 msgstr "Передавання за голосом. Радіостанція починає передавати, коли ви говорите в мікрофон, тож розмова можлива без рук і без натискання PTT."
 
