@@ -19,7 +19,7 @@ import logging
 
 from chirp import chirp_common, directory, kenwood_tone, memmap
 from chirp import bitwise, errors, util
-from chirp.settings import RadioSetting, RadioSettingGroup, \
+from chirp.settings import MemSetting, RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
     RadioSettingValueBoolean, RadioSettings
 
@@ -105,6 +105,13 @@ struct {
 #   +0DD 0xFF padding; the Retevis software keeps a password at +0DD,
 #        which CHIRP never writes
 #
+# The settings are laid out as the Retevis software (RT24.exe,
+# DataControlConvert.ControlToDataNew) reads and writes them, fields
+# declared most significant bit first. What the software does not write
+# (unknown1 of the first byte, unknown2, the low bits of unknown3 and
+# unknown4) differs between radios and changes by itself on one radio.
+# CHIRP leaves it as the image has it.
+#
 # Frequencies are little endian binary in units of 10 Hz instead of BCD,
 # and the tones are as the tone model of the class encodes them (see
 # RetevisRT24V2._tone_model). The flags byte is as in the original
@@ -130,6 +137,29 @@ struct {
     unknown2:1,
     bclo:1;
 } memory[%(memnum)i];
+struct {
+  u8 rogerbeep:1,
+     scanmode:1,
+     codec:1,
+     unknown1:1,
+     lowbattery:1,
+     voice:1,
+     save:1,
+     beep:1;
+  u8 squelch;
+  u8 timeout;
+  u8 voxgain;
+  u8 voxdelay;
+  u8 unknown2;
+  u8 voxswitch:1,
+     unknown3:7;
+  u8 sidekey1short;
+  u8 sidekey2short;
+  u8 sidekey1long;
+  u8 sidekey2long;
+  u8 unknown4[2];
+} settings;
+
 """
 
 # An erased frequency in the V2 layout
@@ -145,6 +175,11 @@ POWER_LEVELS = [chirp_common.PowerLevel("Low",  watts=0.50),
 TIMEOUT_LIST = ["Off"] + ["%s seconds" % x for x in range(30, 330, 30)]
 SCANMODE_LIST = ["Carrier", "Timer"]
 VOICE_LIST = ["Off", "Chinese", "English"]
+# Options of the newer RT24 revision, which differ for these
+VOICE_LIST_V2 = ["Off", "English"]
+VOX_LIST_V2 = ["Off"] + ["%s" % x for x in range(1, 10)]
+SIDEKEY_LIST = ["OFF", "Monitor Momentary", "Scan", "Channel Lock", "Vox",
+                "Battery Announcement", "Emergency alarm", "RogerBeep"]
 VOX_LIST = ["Off"] + ["%s" % x for x in range(1, 9)]
 VOXDELAY_LIST = ["0.5", "1.0", "1.5", "2.0", "2.5", "3.0"]
 MODE_LIST = ["FM", "NFM"]
@@ -848,22 +883,11 @@ class RetevisRT24V2(RetevisRT24):
 
     # A record of 13 bytes is one write, with a pause between the bytes
     # as there is between the bytes of a read command: the 16 channels
-    # are one record each. The settings at 0x00D0, the password at
-    # 0x00DD and everything above are left alone, and the firmware
-    # copies every write to the other three pages.
-    _ranges = [(0x0000, 0x00D0, 0x0D)]
+    # and the settings are one record each. The password at 0x00DD and
+    # everything the Retevis software never writes are left alone, and
+    # the firmware copies every write to the other three pages.
+    _ranges = [(0x0000, 0x00DD, 0x0D)]
     _write_delay = 0.005
-
-    # The settings at 0x00D0 are neither shown nor written: the Retevis
-    # software knows what is in them, CHIRP does not yet
-
-    def get_features(self):
-        rf = super(RetevisRT24V2, self).get_features()
-        rf.has_settings = False
-        return rf
-
-    def get_settings(self):
-        return RadioSettings()
 
     def _get_freqs(self, _mem):
         rxfreq = int(_mem.rx_freq)
@@ -900,6 +924,80 @@ class RetevisRT24V2(RetevisRT24):
 
     def _set_tones(self, mem, _mem):
         self._tone_model.set_tone(mem, _mem)
+
+    def get_settings(self):
+        s = self._memobj.settings
+        basic = RadioSettingGroup("basic", "Basic Settings")
+        vox = RadioSettingGroup("vox", "VOX")
+        keys = RadioSettingGroup("keys", "Side Keys")
+        top = RadioSettings(basic, vox, keys)
+
+        def add(group, name, label, value, doc):
+            rs = MemSetting("settings.%s" % name, label, value)
+            rs.set_doc(doc)
+            group.append(rs)
+
+        add(basic, "squelch", "Squelch Level",
+            RadioSettingValueInteger(0, 9, int(s.squelch)),
+            "0 is open, 9 is the tightest")
+        add(basic, "timeout", "Timeout Timer",
+            RadioSettingValueList(TIMEOUT_LIST,
+                                  current_index=int(s.timeout)),
+            "Transmitting stops after this long")
+        add(basic, "scanmode", "Scan Mode",
+            RadioSettingValueList(SCANMODE_LIST,
+                                  current_index=int(s.scanmode)),
+            "Carrier: stop scanning while the channel is busy. "
+            "Timer: stop for a fixed time either way")
+        add(basic, "voice", "Voice Prompts",
+            RadioSettingValueList(VOICE_LIST_V2,
+                                  current_index=int(s.voice)),
+            "Spoken announcements")
+        add(basic, "save", "Battery Save",
+            RadioSettingValueBoolean(bool(s.save)),
+            "Use less power while nothing is received")
+        add(basic, "beep", "Beep Tone",
+            RadioSettingValueBoolean(bool(s.beep)),
+            "Beeps from the keypad")
+        add(basic, "lowbattery", "Low Battery Alarm",
+            RadioSettingValueBoolean(bool(s.lowbattery)),
+            "Warn when the battery runs low")
+        add(basic, "rogerbeep", "Roger Beep",
+            RadioSettingValueBoolean(bool(s.rogerbeep)),
+            "A tone sent at the end of each transmission")
+        add(basic, "codec", "Codec Switch",
+            RadioSettingValueBoolean(bool(s.codec)),
+            "This is how the Retevis software names it; what it "
+            "switches is not known")
+
+        add(vox, "voxswitch", "VOX",
+            RadioSettingValueBoolean(bool(s.voxswitch)),
+            "Transmit without pressing PTT when the radio hears you")
+        add(vox, "voxgain", "VOX Level",
+            RadioSettingValueList(VOX_LIST_V2,
+                                  current_index=int(s.voxgain)),
+            "How loud it has to hear you; 1 is the most sensitive")
+        add(vox, "voxdelay", "VOX Delay Time",
+            RadioSettingValueList(VOXDELAY_LIST,
+                                  current_index=int(s.voxdelay)),
+            "How long it keeps transmitting after you stop talking")
+
+        for name, label in (("sidekey1short", "Side Key 1, Short Press"),
+                            ("sidekey1long", "Side Key 1, Long Press"),
+                            ("sidekey2short", "Side Key 2, Short Press"),
+                            ("sidekey2long", "Side Key 2, Long Press")):
+            add(keys, name, label,
+                RadioSettingValueList(SIDEKEY_LIST,
+                                      current_index=int(getattr(s, name))),
+                "The factory settings suggest that side key 1 is the "
+                "side button (battery announcement when pressed, VOX "
+                "when held) and side key 2 the SOS button")
+        return top
+
+    def set_settings(self, settings):
+        others = settings.apply_to(self._memobj)
+        if others:
+            LOG.error('Did not apply %s' % others)
 
 
 @directory.register

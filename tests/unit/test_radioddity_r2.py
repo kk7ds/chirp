@@ -26,7 +26,8 @@ import os
 import tempfile
 from unittest import mock
 
-from chirp import chirp_common, directory, errors, kenwood_tone, memmap
+from chirp import chirp_common, directory, errors, kenwood_tone, memmap, \
+    settings
 from chirp.drivers import radioddity_r2
 from tests.unit import base
 
@@ -578,8 +579,8 @@ class TestDownload(NoSleep):
 
 class TestUpload(NoSleep):
     V1_BLOCKS = list(range(0, MEMSIZE, 8))
-    # Channel 1 to 16, a record each
-    V2_RECORDS = [13 * n for n in range(16)]
+    # Channel 1 to 16 and the settings, a record each
+    V2_RECORDS = [13 * n for n in range(17)]
 
     def test_original_revision(self):
         serial = tyogram_radio()
@@ -591,9 +592,9 @@ class TestUpload(NoSleep):
         self.assertEqual(1, serial.exited)
 
     def test_v2_revision_writes_every_record(self):
-        # The whole of the channel area is written every time, one
-        # 13-byte record each; the firmware copies it to the other three
-        # pages
+        # The whole of the channel and settings area is written every
+        # time, one 13-byte record each; the firmware copies it to the
+        # other three pages
         image = image_data(V2_IMAGE)
         serial = t999ram_radio(b"\x00" * MEMSIZE)
         radio = _radio(serial, radioddity_r2.RetevisRT24V2)
@@ -601,11 +602,11 @@ class TestUpload(NoSleep):
         radioddity_r2.do_upload(radio)
         self.assertEqual(self.V2_RECORDS, serial.blocks_written)
         for page in (0, PAGE, 2 * PAGE, 3 * PAGE):
-            self.assertEqual(image[:SETTINGS_ADDR], bytes(serial.memory[
-                page:page + SETTINGS_ADDR]), 'page at %03x' % page)
-        # Nothing from the settings record on is written
-        self.assertEqual(b"\x00" * (PAGE - SETTINGS_ADDR),
-                         serial.memory[SETTINGS_ADDR:PAGE])
+            self.assertEqual(image[:0xDD], bytes(serial.memory[
+                page:page + 0xDD]), 'page at %03x' % page)
+        # Nothing beyond the settings record is written
+        self.assertEqual(b"\x00" * (PAGE - 0xDD),
+                         serial.memory[0xDD:PAGE])
         self.assertEqual(1, serial.exited)
 
     def test_nothing_is_read_before_writing(self):
@@ -636,6 +637,16 @@ class TestUpload(NoSleep):
         self.assertEqual([], serial.blocks_written)
         self.assertEqual(b"\xFF" * MEMSIZE, serial.image)
         self.assertEqual(radioddity_r2.CMD_ACK, serial.last_byte)
+
+    def test_the_password_block_is_never_written(self):
+        image = bytearray(image_data(V2_IMAGE))
+        image[0xDD:0xE3] = b"\x01\x02\x03\x04\x05\x06"
+        serial = t999ram_radio(b"\x00" * MEMSIZE)
+        radio = _radio(serial, radioddity_r2.RetevisRT24V2)
+        radio._mmap = memmap.MemoryMapBytes(bytes(image))
+        radioddity_r2.do_upload(radio)
+        self.assertEqual(b"\x00" * (PAGE - 0xDD),
+                         serial.memory[0xDD:PAGE])
 
     def test_every_write_must_be_acknowledged(self):
         serial = t999ram_radio(b"\x00" * MEMSIZE, write_ack=False)
@@ -826,6 +837,7 @@ class TestRetevisRT24V2(base.BaseTest):
         radio._mmap = memmap.MemoryMapBytes(image_data(V2_IMAGE))
         radio.process_mmap()
         self.assertEqual(16, len(radio._memobj.memory))
+        self.assertEqual(13 * 16, radio._memobj.settings._offset)
 
 
 class TestV2Image(base.RadioTest):
@@ -1009,13 +1021,232 @@ class TestV2Image(base.RadioTest):
         before = bytes(self.radio.get_mmap().get_packed())
         for number in range(1, 17):
             self.radio.get_memory(number)
+        for setting in self.radio.get_settings().walk():
+            str(setting.value)
         self.assertEqual(before, bytes(self.radio.get_mmap().get_packed()))
 
     def test_features(self):
         rf = self.radio.get_features()
-        # Not until the settings are decoded
-        self.assertFalse(rf.has_settings)
+        self.assertTrue(rf.has_settings)
         self.assertEqual((1, 16), rf.memory_bounds)
         self.assertEqual([radioddity_r2.POWER_LEVELS[0],
                           radioddity_r2.POWER_LEVELS[1]],
                          rf.valid_power_levels)
+
+
+# The settings record (13 bytes at 0x00D0) as the Retevis software
+# writes it, and as a real radio returned it. They differ only in the
+# bytes and bits that hold no setting.
+VENDOR_TEMPLATE_SETTINGS = bytes.fromhex('1F05060500F87F05060406FFFF')
+LIVE_SETTINGS = bytes.fromhex('1F05060500007F05060406C80E')
+
+FACTORY_SETTINGS = {
+    "Squelch Level": "5",
+    "Timeout Timer": "180 seconds",
+    "Scan Mode": "Carrier",
+    "Voice Prompts": "English",
+    "Battery Save": "True",
+    "Beep Tone": "True",
+    "Low Battery Alarm": "True",
+    "Roger Beep": "False",
+    "Codec Switch": "False",
+    "VOX": "False",
+    "VOX Level": "5",
+    "VOX Delay Time": "0.5",
+    "Side Key 1, Short Press": "Battery Announcement",
+    "Side Key 1, Long Press": "Vox",
+    "Side Key 2, Short Press": "Emergency alarm",
+    "Side Key 2, Long Press": "Emergency alarm",
+}
+
+# The bits of the record that hold no setting: bit 0x10 of the first
+# byte, the whole of byte 5, the low seven bits of byte 6, and bytes 11
+# and 12
+UNKNOWN_MASK = bytes([0x10, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F,
+                      0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF])
+
+
+def unknown_bits(record):
+    """The part of a settings record that holds no setting"""
+    return bytes(b & m for b, m in zip(record, UNKNOWN_MASK))
+
+
+def known_bits(record):
+    """The part of a settings record that holds a setting"""
+    return bytes(b & ~m & 0xFF for b, m in zip(record, UNKNOWN_MASK))
+
+
+def with_record(image, record):
+    """@image with @record as its settings record"""
+    data = bytearray(image)
+    data[SETTINGS_ADDR:SETTINGS_ADDR + SETTINGS_LEN] = record
+    return bytes(data)
+
+
+def settings_of(radio):
+    return {s.get_shortname(): str(s.value)
+            for s in radio.get_settings().walk()}
+
+
+def by_name(tree, name):
+    for setting in tree.walk():
+        if setting.get_shortname() == name:
+            return setting
+    raise KeyError(name)
+
+
+def other_options(setting):
+    """Valid values of @setting other than the current one"""
+    value = setting.value
+    if hasattr(value, 'get_options'):
+        return [o for o in value.get_options() if o != str(value)]
+    if isinstance(value, settings.RadioSettingValueInteger):
+        return [v for v in range(value._min, value._max + 1)
+                if v != int(value)]
+    return [not bool(value)]
+
+
+def change(radio, **changes):
+    """Set each named setting on @radio and return its settings tree"""
+    tree = radio.get_settings()
+    for name, value in changes.items():
+        by_name(tree, name).value = value
+    radio.set_settings(tree)
+    return tree
+
+
+class TestV2Settings(base.RadioTest):
+    """The settings of the V2 revision"""
+
+    VENDOR_MODEL = 'Retevis_RT24_V2'
+
+    def record(self):
+        return bytes(self.radio.get_mmap().get_packed()[
+            SETTINGS_ADDR:SETTINGS_ADDR + SETTINGS_LEN])
+
+    def with_record(self, record):
+        self.radio._mmap = memmap.MemoryMapBytes(with_record(
+            self.radio.get_mmap().get_packed(), record))
+        self.radio.process_mmap()
+
+    def test_both_test_vectors_decode_to_the_factory_settings(self):
+        for record in (VENDOR_TEMPLATE_SETTINGS, LIVE_SETTINGS):
+            self.with_record(record)
+            self.assertEqual(FACTORY_SETTINGS, settings_of(self.radio))
+
+    def test_image_decodes_to_the_factory_settings(self):
+        self.assertEqual(FACTORY_SETTINGS, settings_of(self.radio))
+        # The image was read from a real radio at another time: its
+        # record is the same in every setting, and differs in the bytes
+        # that hold none, as between the two vectors
+        self.assertEqual(known_bits(LIVE_SETTINGS), known_bits(self.record()))
+        self.assertNotEqual(unknown_bits(LIVE_SETTINGS),
+                            unknown_bits(self.record()))
+
+    def test_writing_the_settings_back_reproduces_the_vectors(self):
+        for record in (VENDOR_TEMPLATE_SETTINGS, LIVE_SETTINGS):
+            self.with_record(record)
+            self.radio.set_settings(self.radio.get_settings())
+            self.assertEqual(record, self.record())
+
+    def test_vox_switch_is_the_top_bit_of_its_byte(self):
+        self.with_record(LIVE_SETTINGS)
+        change(self.radio, **{"VOX": True})
+        self.assertEqual(0x80 | (LIVE_SETTINGS[6] & 0x7F),
+                         self.record()[6])
+        self.assertEqual("True", settings_of(self.radio)["VOX"])
+
+    def test_every_setting_can_be_set_and_read_back(self):
+        for name in FACTORY_SETTINGS:
+            for option in other_options(by_name(self.radio.get_settings(),
+                                                name)):
+                self.with_record(LIVE_SETTINGS)
+                change(self.radio, **{name: option})
+                self.assertEqual(
+                    str(option), settings_of(self.radio)[name],
+                    '%s = %r' % (name, option))
+                # ... and it is the only setting that moved
+                others = dict(settings_of(self.radio))
+                del others[name]
+                self.assertEqual(
+                    {k: v for k, v in FACTORY_SETTINGS.items() if k != name},
+                    others, '%s = %r moved another setting' % (name, option))
+
+    def test_no_setting_ever_touches_the_unknown_bits(self):
+        # The vendor template and the radio differ only there
+        self.assertNotEqual(unknown_bits(VENDOR_TEMPLATE_SETTINGS),
+                            unknown_bits(LIVE_SETTINGS))
+        self.with_record(LIVE_SETTINGS)
+        changes = {name: other_options(by_name(self.radio.get_settings(),
+                                               name))[0]
+                   for name in FACTORY_SETTINGS}
+        change(self.radio, **changes)
+        self.assertEqual(unknown_bits(LIVE_SETTINGS),
+                         unknown_bits(self.record()))
+
+    def test_every_setting_is_described(self):
+        for setting in self.radio.get_settings().walk():
+            self.assertTrue(setting.__doc__, setting.get_shortname())
+
+    def test_settings_are_applied_to_the_memory_directly(self):
+        for setting in self.radio.get_settings().walk():
+            self.assertIsInstance(setting, settings.MemSetting)
+        tree = self.radio.get_settings()
+        by_name(tree, "Beep Tone").value = False
+        self.assertEqual([], tree.apply_to(self.radio._memobj))
+        self.assertEqual(0x1E, self.record()[0])
+
+    def test_lists(self):
+        tree = self.radio.get_settings()
+
+        def options(name):
+            return by_name(tree, name).value.get_options()
+
+        self.assertEqual(radioddity_r2.VOX_LIST_V2,
+                         options("VOX Level"))
+        self.assertEqual(radioddity_r2.SIDEKEY_LIST,
+                         options("Side Key 1, Short Press"))
+        self.assertEqual(radioddity_r2.VOICE_LIST_V2,
+                         options("Voice Prompts"))
+        self.assertEqual(radioddity_r2.TIMEOUT_LIST,
+                         options("Timeout Timer"))
+        self.assertEqual(radioddity_r2.VOXDELAY_LIST,
+                         options("VOX Delay Time"))
+        self.assertEqual(radioddity_r2.SCANMODE_LIST, options("Scan Mode"))
+
+
+class TestV2SettingsUpload(NoSleep):
+    """The settings record on upload: one more record of the image"""
+
+    def upload(self, image, radio_image=None):
+        serial = t999ram_radio(radio_image if radio_image is not None
+                               else b"\x00" * MEMSIZE)
+        radio = _radio(serial, radioddity_r2.RetevisRT24V2)
+        radio._mmap = memmap.MemoryMapBytes(bytes(image))
+        radio.sync_out()
+        return serial
+
+    def test_a_changed_setting_is_written_on_every_page(self):
+        image = with_record(image_data(V2_IMAGE), LIVE_SETTINGS)
+        changed = bytearray(image)
+        changed[SETTINGS_ADDR] &= ~0x01          # beep off
+        serial = self.upload(changed, image)
+        # The whole image is written, settings included
+        self.assertEqual([13 * n for n in range(17)], serial.blocks_written)
+        written = bytes(changed[SETTINGS_ADDR:SETTINGS_ADDR + SETTINGS_LEN])
+        for page in (0, PAGE, 2 * PAGE, 3 * PAGE):
+            addr = page + SETTINGS_ADDR
+            self.assertEqual(written,
+                             bytes(serial.memory[addr:addr + SETTINGS_LEN]),
+                             'page at %03x' % page)
+
+    def test_the_record_is_written_as_the_image_has_it(self):
+        # An image from another radio, with other unknown bytes: they
+        # are written like any other byte of the image
+        serial = self.upload(
+            with_record(image_data(V2_IMAGE), VENDOR_TEMPLATE_SETTINGS),
+            image_data(V2_IMAGE))
+        self.assertEqual(VENDOR_TEMPLATE_SETTINGS,
+                         bytes(serial.memory[SETTINGS_ADDR:
+                                             SETTINGS_ADDR +
+                                             SETTINGS_LEN]))
