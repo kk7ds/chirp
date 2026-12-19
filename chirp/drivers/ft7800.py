@@ -1207,8 +1207,7 @@ class FT8800RadioRight(FT8800Radio):
 
 
 MEM_FORMAT_8900 = """
-#seekto 0x0708;
-struct {
+struct mem_struct {
   u8 used:1,
      skip:2,
      sub_used:1,
@@ -1226,7 +1225,21 @@ struct {
   u8 namevalid:1,
      dtcs:7;
   u8 name[6];
-} memory[799];
+};
+
+// HOME names share their upper bits with the offset and unknown flags.
+// The second view lets us set the six characters independently.
+#seekto 0x0208;
+union {
+  struct mem_struct channel;
+  struct {
+    u8 prefix[10];
+    struct { u8 upper:2, character:6; } name[6];
+  } label;
+} home[7];
+
+#seekto 0x0708;
+struct mem_struct memory[799];
 
 #seekto 0x51C8;
 struct {
@@ -1253,6 +1266,8 @@ class FT8900Radio(FTx800Radio):
     MODES = ["FM", "NFM", "AM"]
     TMODES = ["", "Tone", "TSQL", "DTCS"]
     STEPS = STEPS
+    HOME = ("HOME 29", "HOME 50", "HOME 144",
+            "HOME 350", "HOME 430", "HOME 850")
 
     @classmethod
     def get_prompts(cls):
@@ -1292,6 +1307,7 @@ class FT8900Radio(FTx800Radio):
                           (320000000, 480000000),
                           (700000000, 985000000)]
         rf.memory_bounds = (1, 799)
+        rf.valid_special_chans = list(self.HOME)
         rf.has_tuning_step = False
 
         return rf
@@ -1343,7 +1359,123 @@ class FT8900Radio(FTx800Radio):
     def _set_mem_skip(self, mem, _mem):
         _mem.skip = SKIPS.index(mem.skip)
 
+    def _home_slot(self, number):
+        if isinstance(number, str) and number in self.HOME:
+            number = 1001 + self.HOME.index(number)
+        if not isinstance(number, int) or not 1001 <= number <= 1006:
+            raise errors.InvalidMemoryLocation(number)
+        # 0x0238 between the two groups of three is not a HOME channel.
+        row = (0, 1, 2, 4, 5, 6)[number - 1001]
+        return number, self._memobj.home[row]
+
+    def get_raw_memory(self, number):
+        if isinstance(number, int) and 1 <= number <= 799:
+            return super().get_raw_memory(number)
+        return repr(self._home_slot(number)[1].channel)
+
+    def get_memory(self, number):
+        if isinstance(number, int) and 1 <= number <= 799:
+            return super().get_memory(number)
+
+        number, home = self._home_slot(number)
+        # HOME records exist even when the ordinary used bit is clear.
+        _mem = home.channel
+        mem = chirp_common.Memory(number)
+        mem.extd_number = self.HOME[number - 1001]
+        try:
+            self._get_mem_mode(mem, _mem)
+            mem.duplex = DUPLEX[_mem.duplex]
+            mem.rtone = chirp_common.TONES[_mem.tone]
+            mem.dtcs = chirp_common.DTCS_CODES[_mem.dtcs]
+        except IndexError:
+            raise errors.RadioError("Unsupported %s record" % mem.extd_number)
+        # The leading nibble holds the two fractional frequency flags.
+        fields = [_mem.freq]
+        if mem.duplex == "split":
+            fields.append(_mem.split)
+        for field in fields:
+            digits = field.get_raw().hex()
+            if digits[0] not in "048c" or not digits[1:].isdigit():
+                raise errors.RadioError("Invalid BCD in %s" % mem.extd_number)
+        mem.tmode = self.TMODES[_mem.tmode]
+        mem.freq = get_freq(int(_mem.freq) * 10000)
+        mem.offset = self._get_mem_offset(mem, _mem)
+        mem.name = self._get_mem_name(mem, _mem)
+        mem.extra = RadioSettingGroup("extra", "Extra")
+        mem.extra.append(RadioSetting("nameused", "Display name",
+                                      RadioSettingValueBoolean(_mem.nameused)))
+        mem.immutable = ["number", "extd_number", "empty", "skip", "power",
+                         "tuning_step"]
+        if mem.mode == "AM":
+            mem.immutable.append("mode")
+        return mem
+
+    def validate_memory(self, mem):
+        if not mem.extd_number and 1 <= mem.number <= 799:
+            return super().validate_memory(mem)
+
+        error = chirp_common.ValidationError
+        if mem.empty:
+            return [error("HOME channels cannot be deleted")]
+        if (mem.extd_number not in self.HOME or
+                mem.number != 1001 + self.HOME.index(mem.extd_number)):
+            return [error("Invalid HOME channel")]
+
+        msgs = super().validate_memory(mem)
+        # The 350 and 430 MHz slots share the driver's UHF receive range.
+        band = (0, 1, 2, 3, 3, 4)[mem.number - 1001]
+        low, high = self.get_features().valid_bands[band]
+        freqs = [mem.freq]
+        if mem.duplex == "split":
+            freqs.append(mem.offset)
+        elif not 0 <= mem.offset <= 12750000 or mem.offset % 50000:
+            msgs.append(error("HOME offsets use 50 kHz steps up to 12.75 MHz"))
+        elif mem.duplex in ("-", "+"):
+            freqs.append(mem.freq + (mem.offset if mem.duplex == "+"
+                                     else -mem.offset))
+        for freq in freqs:
+            if not low <= freq < high:
+                msgs.append(error("Outside %s band" % mem.extd_number))
+            elif not (chirp_common.is_5_0(freq) or chirp_common.is_12_5(freq)):
+                msgs.append(error("HOME requires a 5 or 12.5 kHz grid"))
+        if len(mem.name) > 6 or any(c not in CHARSET[:64] for c in mem.name):
+            msgs.append(error("Invalid six-character HOME name"))
+        if (mem.mode not in ("FM", "NFM") and
+                mem.mode != self.get_memory(mem.number).mode):
+            msgs.append(error("HOME mode must be FM or NFM"))
+        return msgs
+
+    def _set_home(self, mem):
+        for msg in self.validate_memory(mem):
+            if isinstance(msg, chirp_common.ValidationError):
+                raise errors.RadioError(str(msg))
+        existing = self.get_memory(mem.number)
+        self.check_set_memory_immutable_policy(existing, mem)
+        _, home = self._home_slot(mem.number)
+        _mem = home.channel
+        display = _mem.nameused
+        if "nameused" in mem.extra:
+            display = mem.extra["nameused"].value
+
+        # The ordinary writer sets used, skip and sub_used and clears
+        # fields which have no established meaning on HOME.
+        set_freq(mem.freq, _mem, "freq")
+        self._set_mem_mode(mem, _mem)
+        _mem.tmode = self.TMODES.index(mem.tmode)
+        _mem.tone = chirp_common.TONES.index(mem.rtone)
+        _mem.dtcs = chirp_common.DTCS_CODES.index(mem.dtcs)
+        _mem.duplex = DUPLEX.index(mem.duplex)
+        self._set_mem_offset(mem, _mem)
+        _mem.namevalid = bool(mem.name.rstrip())
+        if _mem.namevalid:
+            for field, char in zip(home.label.name, mem.name.ljust(6)):
+                field.character = CHARSET.index(char)
+        _mem.nameused = bool(_mem.namevalid and display)
+
     def set_memory(self, mem):
+        if mem.extd_number or not 1 <= mem.number <= 799:
+            return self._set_home(mem)
+
         FT8800Radio.set_memory(self, mem)
 
         # The 8900 has a bit flag that tells the radio whether or not
