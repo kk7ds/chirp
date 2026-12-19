@@ -63,6 +63,23 @@ class TestFT8900Home(base.RadioTest):
         self.assertEqual(self.data, self.radio.get_mmap().get_packed())
         self.assertEqual(146525000, self.radio.get_memory(mem.number).offset)
 
+    def test_home_split_to_simplex(self):
+        mem = self.radio.get_memory("HOME 144")
+        self.assertEqual(600000, mem.offset)
+        mem.freq = 145525000
+        mem.duplex, mem.offset = "split", 146525000
+        self.radio.set_memory(mem)
+
+        # The editor changes only duplex when selecting simplex.
+        mem = self.radio.get_memory("HOME 144")
+        self.assertEqual(146525000, mem.offset)
+        mem.duplex = ""
+        self.radio.set_memory(mem)
+        self.data[0x229:0x22C] = bytes.fromhex("81 45 52")
+        self.assertEqual(self.data, self.radio.get_mmap().get_packed())
+        saved = self.radio.get_memory("HOME 144")
+        self.assertEqual(("", 600000), (saved.duplex, saved.offset))
+
     def test_home_names(self):
         # FTB8900 name and display are independent operations.
         for name, pos, digit in (("HOME 350", 0x248, 3),
@@ -109,7 +126,7 @@ class TestFT8900Home(base.RadioTest):
         mem.tmode, mem.rtone, mem.dtcs = "DTCS", 71.9, 31
         self.radio.set_memory(mem)
         self.data[0x258:0x268] = bytes.fromhex(
-            "9b 04 30 00 5f 81 46 52 c2 83 8a 4b 0c 8d 0e 0f")
+            "9b 04 30 00 5f 00 00 00 c2 83 8a 4b 0c 8d 0e 0f")
         self.assertEqual(self.data, self.radio.get_mmap().get_packed())
         saved = self.radio.get_memory("HOME 430")
         self.assertEqual(("ABCDEF", 1600000), (saved.name, saved.offset))
@@ -118,6 +135,7 @@ class TestFT8900Home(base.RadioTest):
         for field, value in (("freq", 430000000), ("mode", "AM"),
                              ("offset", 12500), ("name", "TOOLONG")):
             mem = self.radio.get_memory("HOME 144")
+            mem.duplex = "+"
             setattr(mem, field, value)
             self.assertTrue(any(isinstance(m, chirp_common.ValidationError)
                                 for m in self.radio.validate_memory(mem)))

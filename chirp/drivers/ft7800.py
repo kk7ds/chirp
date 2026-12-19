@@ -1428,9 +1428,10 @@ class FT8900Radio(FTx800Radio):
         freqs = [mem.freq]
         if mem.duplex == "split":
             freqs.append(mem.offset)
-        elif not 0 <= mem.offset <= 12750000 or mem.offset % 50000:
-            msgs.append(error("HOME offsets use 50 kHz steps up to 12.75 MHz"))
         elif mem.duplex in ("-", "+"):
+            if not 0 <= mem.offset <= 12750000 or mem.offset % 50000:
+                msgs.append(error("HOME offsets use 50 kHz steps "
+                                  "up to 12.75 MHz"))
             freqs.append(mem.freq + (mem.offset if mem.duplex == "+"
                                      else -mem.offset))
         for freq in freqs:
@@ -1465,7 +1466,12 @@ class FT8900Radio(FTx800Radio):
         _mem.tone = chirp_common.TONES.index(mem.rtone)
         _mem.dtcs = chirp_common.DTCS_CODES.index(mem.dtcs)
         _mem.duplex = DUPLEX.index(mem.duplex)
-        self._set_mem_offset(mem, _mem)
+        # Clear inactive split TX as for ordinary memories. On simplex
+        # mem.offset may still be an absolute TX, not a packed shift.
+        if mem.duplex != "split":
+            _mem.split = 0
+        if mem.duplex:
+            self._set_mem_offset(mem, _mem)
         _mem.namevalid = bool(mem.name.rstrip())
         if _mem.namevalid:
             for field, char in zip(home.label.name, mem.name.ljust(6)):
