@@ -3496,8 +3496,7 @@ msgstr ""
 
 #: ../drivers/uvk5.py:2175
 msgid "Read-only firmware identification stored in the radio."
-msgstr ""
-"Identification du micrologiciel enregistrée dans la radio, en lecture seule."
+msgstr "Identification du micrologiciel enregistrée dans la radio, en lecture seule."
 
 #: ../wxui/memedit.py:156
 msgid "Receive DTCS code"
@@ -4267,19 +4266,12 @@ msgstr "Le réseau mondial DMR-MARC"
 #: ../drivers/uvk5_cn.py:568
 #, python-format
 msgid "The EEPROM size is set to 0x%(size)x bytes, but this driver only reads below 0x%(limit)x; 0x%(limit)x and above is the multi-bootloader on these firmwares. Correct the \"EEPROM size\" setting."
-msgstr ""
-"La taille de l'EEPROM est réglée sur 0x%(size)x octets, mais ce pilote ne lit "
-"qu'en dessous de 0x%(limit)x ; sur ces micrologiciels, le multi-bootloader se "
-"trouve à partir de 0x%(limit)x. Corrigez le paramètre « Taille de l'EEPROM »."
+msgstr "La taille de l'EEPROM est réglée sur 0x%(size)x octets, mais ce pilote ne lit qu'en dessous de 0x%(limit)x ; sur ces micrologiciels, le multi-bootloader se trouve à partir de 0x%(limit)x. Corrigez le paramètre « Taille de l'EEPROM »."
 
 #: ../drivers/uvk5_cn.py:577
 #, python-format
 msgid "The EEPROM size is set to 0x%(size)x bytes, but this driver only writes below 0x%(limit)x; 0x%(limit)x and above is the multi-bootloader on these firmwares. Correct the \"EEPROM size\" setting."
-msgstr ""
-"La taille de l'EEPROM est réglée sur 0x%(size)x octets, mais ce pilote "
-"n'écrit qu'en dessous de 0x%(limit)x ; sur ces micrologiciels, le "
-"multi-bootloader se trouve à partir de 0x%(limit)x. Corrigez le paramètre « "
-"Taille de l'EEPROM »."
+msgstr "La taille de l'EEPROM est réglée sur 0x%(size)x octets, mais ce pilote n'écrit qu'en dessous de 0x%(limit)x ; sur ces micrologiciels, le multi-bootloader se trouve à partir de 0x%(limit)x. Corrigez le paramètre « Taille de l'EEPROM »."
 
 #: ../drivers/ft450d.py:422
 msgid ""
@@ -4333,8 +4325,7 @@ msgstr "Le journal de débogage n'est pas disponible lorsque CHIRP est exécuté
 
 #: ../drivers/uvk5.py:1527
 msgid "The first tone and the * and # tones have their own settings."
-msgstr ""
-"La première tonalité et les tonalités * et # ont leurs propres paramètres."
+msgstr "La première tonalité et les tonalités * et # ont leurs propres paramètres."
 
 #: ../wxui/bugreport.py:550
 msgid "The following information will be submitted:"
@@ -4342,9 +4333,7 @@ msgstr "Les informations suivantes seront soumises:"
 
 #: ../drivers/uvk5.py:1981
 msgid "The keypad locks about 15 seconds after the last key press."
-msgstr ""
-"Le clavier se verrouille environ 15 secondes après le dernier appui sur une "
-"touche."
+msgstr "Le clavier se verrouille environ 15 secondes après le dernier appui sur une touche."
 
 #: ../wxui/memedit.py:1407
 msgid "The memory editor requires a reload in order to change the workflow. That will happen now. Any other open tabs will be updated the next time they are loaded."
@@ -4375,16 +4364,11 @@ msgstr "La procedure préconisée d'importation des mémoires consiste à ouvrir
 
 #: ../drivers/uvk5.py:1970
 msgid "The side keys still work while the keypad is locked."
-msgstr ""
-"Les touches latérales fonctionnent toujours lorsque le clavier est "
-"verrouillé."
+msgstr "Les touches latérales fonctionnent toujours lorsque le clavier est verrouillé."
 
 #: ../drivers/uvk5.py:2018
 msgid "The user manual does not describe this setting, and the radio does not appear to use it. The voice prompt language is set with the Voice prompt setting."
-msgstr ""
-"Le manuel d'utilisation ne décrit pas ce paramètre et la radio ne semble pas "
-"l'utiliser. La langue des annonces vocales se règle avec le paramètre Voice "
-"prompt."
+msgstr "Le manuel d'utilisation ne décrit pas ce paramètre et la radio ne semble pas l'utiliser. La langue des annonces vocales se règle avec le paramètre Voice prompt."
 
 #: ../drivers/uvk5.py:1419
 msgid "The user manual does not describe this setting."
@@ -4392,9 +4376,7 @@ msgstr "Le manuel d'utilisation ne décrit pas ce paramètre."
 
 #: ../drivers/uvk5.py:1552
 msgid "The user manual lists remote kill and revive among the radio's features but does not describe them."
-msgstr ""
-"Le manuel d'utilisation mentionne la désactivation et la réactivation à "
-"distance parmi les fonctions de la radio, mais ne les décrit pas."
+msgstr "Le manuel d'utilisation mentionne la désactivation et la réactivation à distance parmi les fonctions de la radio, mais ne les décrit pas."
 
 #: ../wxui/printing.py:244
 msgid "There was a problem preparing the preview."
@@ -4414,11 +4396,7 @@ msgstr "Ce pilote a été testé avec la v3 de l'ID-5100. Si votre radio n'est p
 
 #: ../drivers/tyt_uvl15w.py:574
 msgid "This driver is built from TYT's published protocol and memory layout and has not yet been tested widely. Save a copy of a fresh download from your radio before uploading. The radio restarts at the end of every download and upload."
-msgstr ""
-"Ce pilote est basé sur le protocole et l'organisation de la mémoire publiés "
-"par TYT et n'a pas encore été largement testé. Enregistrez une copie d'un "
-"téléchargement récent de votre radio avant d'y envoyer des données. La radio "
-"redémarre à la fin de chaque téléchargement et de chaque envoi."
+msgstr "Ce pilote est basé sur le protocole et l'organisation de la mémoire publiés par TYT et n'a pas encore été largement testé. Enregistrez une copie d'un téléchargement récent de votre radio avant d'y envoyer des données. La radio redémarre à la fin de chaque téléchargement et de chaque envoi."
 
 #: ../drivers/radtel_rt490.py:1356 ../drivers/radtel_rt490.py:1358
 #: ../drivers/radtel_rt490.py:1360
@@ -4431,9 +4409,7 @@ msgstr "Cette image ne contient pas d'information sur le firmware. Elle a peut-�
 
 #: ../drivers/uvk5.py:2434
 msgid "This image is read-only due to being from a radio with unsupported firmware"
-msgstr ""
-"Cette image est en lecture seule, car elle provient d'une radio dont le "
-"micrologiciel n'est pas pris en charge"
+msgstr "Cette image est en lecture seule, car elle provient d'une radio dont le micrologiciel n'est pas pris en charge"
 
 #: ../wxui/main.py:1850
 msgid "This is a live-mode radio, which means changes are sent to the radio in real-time as you make them. Upload is not necessary!"
@@ -4520,9 +4496,7 @@ msgstr ""
 
 #: ../drivers/uvk5.py:952
 msgid "This radio offers 10 scrambling types, and the other radio has to use the same one."
-msgstr ""
-"Cette radio propose 10 types de brouillage et l'autre radio doit utiliser le "
-"même."
+msgstr "Cette radio propose 10 types de brouillage et l'autre radio doit utiliser le même."
 
 #: ../drivers/uvk5_cn.py:739 ../drivers/uvk5.py:2192
 msgid "This should only be enabled if you are using modified firmware that supports wider frequency coverage. Enabling this will cause CHIRP not to enforce OEM restrictions and may lead to undefined or unregulated behavior. Use at your own risk!"
@@ -4534,9 +4508,9 @@ msgid ""
 "satellites, mirrored from the JE9PEL database via GitHub.\n"
 "It is a stable, simplified list of popular frequencies."
 msgstr ""
-"Cette source fournit une liste sélectionnée de satellites "
-"radioamateurs\nactifs, copiée de la base de données JE9PEL via GitHub.\nC'est "
-"une liste stable et simplifiée de fréquences populaires."
+"Cette source fournit une liste sélectionnée de satellites radioamateurs\n"
+"actifs, copiée de la base de données JE9PEL via GitHub.\n"
+"C'est une liste stable et simplifiée de fréquences populaires."
 
 #: ../wxui/bugreport.py:198
 msgid "This tool will upload details about your system to an existing issue on the CHIRP tracker. It requires your username and password for chirpmyradio.com in order to work. Information about your system, including your debug log, config file, and any open image files will be uploaded. An attempt will be made to redact any personal information before it leaves your system."
@@ -4583,9 +4557,7 @@ msgstr "Puissance de transmission"
 #: ../drivers/tmd710.py:768
 #, python-format
 msgid "Transmit frequency %s cannot be reached with this radio's tuning steps"
-msgstr ""
-"La fréquence d'émission %s ne peut pas être atteinte avec les pas de réglage "
-"de cette radio"
+msgstr "La fréquence d'émission %s ne peut pas être atteinte avec les pas de réglage de cette radio"
 
 #: ../drivers/tmd710.py:757
 #, python-format
@@ -4595,14 +4567,11 @@ msgstr "La fréquence d'émission %s est hors de la plage de cette radio"
 #: ../drivers/tmd710.py:762
 #, python-format
 msgid "Transmit frequency %s is outside the transmit range of this radio"
-msgstr ""
-"La fréquence d'émission %s est hors de la plage d'émission de cette radio"
+msgstr "La fréquence d'émission %s est hors de la plage d'émission de cette radio"
 
 #: ../drivers/tyt_uvl15w.py:966
 msgid "Transmit frequency is outside the radio's transmit bands and may be refused by the radio"
-msgstr ""
-"La fréquence d'émission est hors des bandes d'émission de la radio et peut "
-"être refusée par celle-ci"
+msgstr "La fréquence d'émission est hors des bandes d'émission de la radio et peut être refusée par celle-ci"
 
 #: ../wxui/memedit.py:160
 msgid "Transmit shift, split mode, or transmit inhibit"
@@ -4839,9 +4808,7 @@ msgstr "Utilisez 3 chiffres au maximum."
 
 #: ../drivers/kguv980p.py:1727
 msgid "Use at your own risk - may cause hardware damage and/or violate your license parameters"
-msgstr ""
-"À utiliser à vos risques et périls - peut endommager le matériel et/ou "
-"enfreindre les conditions de votre licence"
+msgstr "À utiliser à vos risques et périls - peut endommager le matériel et/ou enfreindre les conditions de votre licence"
 
 #: ../wxui/main.py:943
 msgid "Use fixed-width font"
@@ -4953,9 +4920,7 @@ msgstr "Bienvenue"
 
 #: ../drivers/baofeng_uv17Pro.py:750
 msgid "When it is off, the keypad can still be locked by hand."
-msgstr ""
-"Lorsque ce paramètre est désactivé, le clavier peut toujours être verrouillé "
-"manuellement."
+msgstr "Lorsque ce paramètre est désactivé, le clavier peut toujours être verrouillé manuellement."
 
 #: ../drivers/ft450d.py:1839
 msgid "When on, holding the microphone UP or DWN key for about a second starts a scan that continues after the key is released. When off, the radio only scans while the key is held down."
