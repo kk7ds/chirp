@@ -153,8 +153,8 @@ struct {
 
 #seekto 0x0C00;
 struct {
-  char name[10];
-  u8 pad[6];
+  char name[%(name_length)i];
+  u8 pad[%(name_pad)i];
 } names[128];
 
 """
@@ -367,6 +367,7 @@ class RadioddityGA510Radio(chirp_common.CloneModeRadio):
 
     _mem_format = MODEL_GA510_FORMAT
     _magic = (b'PROGROMBFHU')
+    _name_length = 10
 
     _gmrs = False
 
@@ -423,8 +424,11 @@ class RadioddityGA510Radio(chirp_common.CloneModeRadio):
             reset(self)
 
     def process_mmap(self):
-        self._memobj = bitwise.parse(BASE_FORMAT + self._mem_format,
-                                     self._mmap)
+        fmt = BASE_FORMAT % {
+            'name_length': self._name_length,
+            'name_pad': 16 - self._name_length,
+        }
+        self._memobj = bitwise.parse(fmt + self._mem_format, self._mmap)
 
     def get_features(self):
         rf = chirp_common.RadioFeatures()
@@ -447,7 +451,7 @@ class RadioddityGA510Radio(chirp_common.CloneModeRadio):
         rf.valid_dtcs_codes = DTCS_CODES
         rf.valid_duplexes = ['', '-', '+', 'split', 'off']
         rf.valid_power_levels = self.POWER_LEVELS
-        rf.valid_name_length = 10
+        rf.valid_name_length = self._name_length
         rf.valid_characters = ('ABCDEFGHIJKLMNOPQRSTUVWXYZ'
                                'abcdefghijklmnopqrstuvwxyz'
                                '0123456789'
@@ -593,7 +597,7 @@ class RadioddityGA510Radio(chirp_common.CloneModeRadio):
             LOG.debug('Initializing new memory %i' % mem.number)
             _mem.set_raw(b'\x00' * 16)
 
-        _nam.name = mem.name.ljust(10)
+        _nam.name = mem.name[:self._name_length].ljust(self._name_length)
 
         if isinstance(self, Senhaix8800Radio):
             _mem.allow_tx = True
@@ -1100,6 +1104,7 @@ class RadioddityGS5BRadio(Senhaix8800Radio):
     """Radioddity GS-5B"""
     VENDOR = "Radioddity"
     MODEL = "GS-5B"
+    _name_length = 15
 
 
 # NOTE: This was added as Signus originally in 18295675
