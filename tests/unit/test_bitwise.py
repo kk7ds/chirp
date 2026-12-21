@@ -598,3 +598,9 @@ class TestPath(BaseTest):
         obj.structure[1].child.childitem = 456
         self.assertEqual(123, obj.get_path('.structure[0].bar[1]'))
         self.assertEqual(456, obj.get_path('structure[1].child.childitem'))
+
+    def test_contains(self):
+        obj = bitwise.parse('u8 foo; u8 bar;', b'\x01\x02')
+        self.assertIn('foo', obj)
+        self.assertIn('bar', obj)
+        self.assertNotIn('baz', obj)
