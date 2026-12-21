@@ -1466,10 +1466,11 @@ class FT8900Radio(FTx800Radio):
         _mem.tone = chirp_common.TONES.index(mem.rtone)
         _mem.dtcs = chirp_common.DTCS_CODES.index(mem.dtcs)
         _mem.duplex = DUPLEX.index(mem.duplex)
-        # Clear inactive split TX as for ordinary memories. On simplex
-        # mem.offset may still be an absolute TX, not a packed shift.
-        if mem.duplex != "split":
+        # Non-split HOME records can contain other data in the TX field.
+        # Only clear a known split frequency when leaving split mode.
+        if existing.duplex == "split" and mem.duplex != "split":
             _mem.split = 0
+        # On simplex mem.offset may still be the old absolute TX frequency.
         if mem.duplex:
             self._set_mem_offset(mem, _mem)
         _mem.namevalid = bool(mem.name.rstrip())

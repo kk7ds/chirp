@@ -80,6 +80,36 @@ class TestFT8900Home(base.RadioTest):
         saved = self.radio.get_memory("HOME 144")
         self.assertEqual(("", 600000), (saved.duplex, saved.offset))
 
+    def test_home_split_to_repeater(self):
+        for duplex in ("+", "-"):
+            mem = self.radio.get_memory("HOME 144")
+            mem.freq = 145525000
+            mem.duplex, mem.offset = "split", 146525000
+            self.radio.set_memory(mem)
+            mem = self.radio.get_memory("HOME 144")
+            mem.duplex, mem.offset = duplex, 600000
+            self.radio.set_memory(mem)
+            self.assertEqual(bytes(3), self.radio.get_mmap()[0x22D:0x230])
+            saved = self.radio.get_memory("HOME 144")
+            self.assertEqual((duplex, 600000), (saved.duplex, saved.offset))
+
+    def test_home_simplex_tone_edit(self):
+        # Nonzero bytes in the split field of simplex HOME records (#12489).
+        for band, pos, raw in (("29", 0x208, "000010"),
+                               ("50", 0x218, "000100"),
+                               ("144", 0x228, "000060"),
+                               ("430", 0x258, "000500"),
+                               ("850", 0x268, "002500")):
+            self.data[pos + 5:pos + 8] = bytes.fromhex(raw)
+            self.radio.get_mmap()[pos + 5] = bytes.fromhex(raw)
+            mem = self.radio.get_memory("HOME " + band)
+            self.radio.set_memory(mem)
+            self.assertEqual(self.data, self.radio.get_mmap().get_packed())
+            mem.rtone = 88.5
+            self.radio.set_memory(mem)
+            self.data[pos + 8] = 8
+            self.assertEqual(self.data, self.radio.get_mmap().get_packed())
+
     def test_home_names(self):
         # FTB8900 name and display are independent operations.
         for name, pos, digit in (("HOME 350", 0x248, 3),
@@ -126,7 +156,7 @@ class TestFT8900Home(base.RadioTest):
         mem.tmode, mem.rtone, mem.dtcs = "DTCS", 71.9, 31
         self.radio.set_memory(mem)
         self.data[0x258:0x268] = bytes.fromhex(
-            "9b 04 30 00 5f 00 00 00 c2 83 8a 4b 0c 8d 0e 0f")
+            "9b 04 30 00 5f 81 46 52 c2 83 8a 4b 0c 8d 0e 0f")
         self.assertEqual(self.data, self.radio.get_mmap().get_packed())
         saved = self.radio.get_memory("HOME 430")
         self.assertEqual(("ABCDEF", 1600000), (saved.name, saved.offset))
