@@ -622,10 +622,49 @@ class TestFT3185Memory(unittest.TestCase):
         mem.immutable = []
         mem.number = self.radio.get_memory('P4').number
         mem.extd_number = 'P4'
-        msgs = self.radio.validate_memory(mem)
-        self.assertTrue(any('P3' in str(m) for m in msgs))
         self.assertRaises(errors.RadioError, self.radio.set_memory, mem)
         self.assertEqual(self.pmg_count(), 2)
+
+    def test_pmg_slots_locked_by_order(self):
+        # 4 of 5 used: P4 is the last one, P5 the next free one
+        def locked(name):
+            return self.radio.get_memory(name).immutable
+
+        self.assertIn('empty', locked('P1'))
+        self.assertIn('empty', locked('P3'))
+        self.assertNotIn('empty', locked('P4'))
+        self.assertNotIn('freq', locked('P5'))
+        self.radio.erase_memory('P4')
+        self.radio.erase_memory('P3')
+        self.assertIn('empty', locked('P1'))
+        self.assertNotIn('empty', locked('P2'))
+        self.assertNotIn('freq', locked('P3'))
+        for name in ('P4', 'P5'):
+            existing = self.radio.get_memory(name)
+            self.assertTrue(existing.empty)
+            self.assertIn('empty', existing.immutable)
+            self.assertIn('freq', existing.immutable)
+            mem = self.radio.get_memory('P1')
+            mem.immutable = []
+            mem.number = existing.number
+            mem.extd_number = name
+            self.assertRaises(
+                chirp_common.ImmutableValueError,
+                self.radio.check_set_memory_immutable_policy, existing, mem)
+
+    def test_same_extra_settings_everywhere(self):
+        names = None
+        for number in (0, 'L0', 'HOME', 'P1'):
+            extra = self.radio.get_memory(number).extra
+            if names is None:
+                names = [s.get_name() for s in extra]
+            self.assertEqual([s.get_name() for s in extra], names)
+            for name in ('priority', 'show_name'):
+                self.assertEqual(extra[name].value.get_mutable(),
+                                 number != 'P1')
+        extra = self.radio.get_memory('P1').extra
+        self.assertFalse(extra['priority'].value)
+        self.assertFalse(extra['show_name'].value)
 
 
 class TestFT3185Settings(unittest.TestCase):

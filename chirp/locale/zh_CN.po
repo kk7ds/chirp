@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 00:32+0100\n"
+"POT-Creation-Date: 2026-12-22 11:41+0100\n"
 "PO-Revision-Date: 2024-11-11 02:28+0800\n"
 "Last-Translator: DuckSoft, BH2UEP <realducksoft@gmail.com>\n"
 "Language-Team: \n"
@@ -97,7 +97,7 @@ msgstr ""
 "1. 将编程线连接到 MIC 插孔。\n"
 "2. 按 OK。"
 
-#: ../drivers/ft3185.py:516
+#: ../drivers/ft3185.py:521
 msgid ""
 "1. Connect the USB cable to the radio's USB jack.\n"
 "2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
@@ -106,7 +106,7 @@ msgid ""
 "5. Press and hold the right knob on the radio until the transfer starts.\n"
 msgstr ""
 
-#: ../drivers/ft3185.py:526
+#: ../drivers/ft3185.py:531
 msgid ""
 "1. Connect the USB cable to the radio's USB jack.\n"
 "2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
@@ -3157,11 +3157,6 @@ msgstr ""
 "P-VFO 频道 100-109 被认为是设置。\n"
 "在这个版本中，仅支持超过 130 个可用的电台设置中的一部分。\n"
 
-#: ../drivers/ft3185.py:743
-#, python-format
-msgid "PMG channels are used in order: fill %s first"
-msgstr ""
-
 #: ../sources/repeaterbook.py:359 ../sources/dmrmarc.py:52
 #: ../sources/przemienniki_eu.py:48 ../sources/przemienniki_net.py:50
 #: ../sources/mapy73pl.py:52
@@ -4333,7 +4328,7 @@ msgstr ""
 msgid "This is a live-mode radio, which means changes are sent to the radio in real-time as you make them. Upload is not necessary!"
 msgstr "这是一个实时模式电台，这意味着更改将实时发送到电台。不需要上传！"
 
-#: ../drivers/ft3185.py:512
+#: ../drivers/ft3185.py:517
 msgid "This is a new driver for the FT-3185. Save a copy of the radio's current data (download it and save the file) before you upload anything."
 msgstr ""
 

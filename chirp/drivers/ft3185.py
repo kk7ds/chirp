@@ -34,6 +34,7 @@ so those bytes stay zero in a downloaded image.
 """
 
 import logging
+import struct
 
 from chirp import bitwise, checksum, chirp_common, directory, errors
 from chirp import memmap
@@ -267,7 +268,7 @@ def _download(radio):
     frame = _start(pipe)
     for addr, size in BLOCKS:
         data = _expect(frame, OP_DATA)
-        if data[:2] != addr.to_bytes(2, "big") or len(data) != size + 2:
+        if data[:2] != struct.pack(">H", addr) or len(data) != size + 2:
             raise errors.RadioError(
                 "Unexpected block from the radio: %s" % data[:2].hex())
         image[addr:addr + size] = data[2:]
@@ -289,7 +290,7 @@ def _upload(radio):
 
     frame = _start(pipe)
     for addr, size in BLOCKS:
-        where = addr.to_bytes(2, "big")
+        where = struct.pack(">H", addr)
         request = _expect(frame, OP_REQUEST)
         if request != where + bytes([size]):
             raise errors.RadioError(
@@ -314,6 +315,10 @@ N_PMG = 5
 SPECIAL_LIMITS = ["%s%d" % (c, n) for n in range(10) for c in "LU"]
 SPECIAL_HOME = "HOME"
 SPECIAL_PMG = ["P%d" % (n + 1) for n in range(N_PMG)]
+# An empty PMG slot that can not be filled yet has no editable field
+PMG_LOCKED = ["empty", "freq", "name", "tmode", "rtone", "ctone", "dtcs",
+              "rx_dtcs", "dtcs_polarity", "cross_mode", "duplex", "offset",
+              "mode", "tuning_step", "skip", "power", "comment"]
 SPECIALS = {name: N_MEMORIES + i for i, name in enumerate(SPECIAL_LIMITS)}
 SPECIALS[SPECIAL_HOME] = N_MEMORIES + N_LIMITS
 for _i, _name in enumerate(SPECIAL_PMG):
@@ -652,13 +657,22 @@ class FT3185Radio(chirp_common.CloneModeRadio):
             mem.number = number
         # What is fixed for this channel; set after the fields are filled in
         fixed = []
+        empty = self._is_empty(_mem, _info, kind, special)
         if kind == "pmg":
             # PMG channels have no name and no skip setting
             fixed = ["name", "skip"]
+            # The radio uses the first pmg_count slots: only the first
+            # empty one can be filled and only the last used one deleted
+            used = self._pmg_count()
+            slot = SPECIAL_PMG.index(special)
+            if empty and slot > used:
+                fixed = PMG_LOCKED
+            elif not empty and slot < used - 1:
+                fixed = fixed + ["empty"]
         elif kind == "home":
             # The radio always has a home channel.
             fixed = ["empty"]
-        if self._is_empty(_mem, _info, kind, special):
+        if empty:
             mem.empty = True
             if kind == "pmg":
                 mem.immutable += fixed
@@ -710,17 +724,22 @@ class FT3185Radio(chirp_common.CloneModeRadio):
             MemSetting("auto_step", "Auto step",
                        RadioSettingValueBoolean(bool(_mem.auto_step))),
             "STEP AUTO: the radio picks the tuning step from the band."))
-        if _info is not None:
-            extra.append(_documented(
-                MemSetting("priority", "Priority",
-                           RadioSettingValueBoolean(bool(_info.priority))),
-                "Priority channel for dual watch."))
-            extra.append(_documented(
-                MemSetting("show_name", "Show name",
-                           RadioSettingValueBoolean(
-                               bool(_info.show_name) or not mem.name)),
-                "Show the channel name, if it has one, instead of the "
-                "frequency."))
+        # PMG channels have neither of these two, but every memory must
+        # have the same settings
+        priority = RadioSettingValueBoolean(
+            _info is not None and bool(_info.priority))
+        show_name = RadioSettingValueBoolean(
+            _info is not None and (bool(_info.show_name) or not mem.name))
+        if _info is None:
+            priority.set_mutable(False)
+            show_name.set_mutable(False)
+        extra.append(_documented(
+            MemSetting("priority", "Priority", priority),
+            "Priority channel for dual watch."))
+        extra.append(_documented(
+            MemSetting("show_name", "Show name", show_name),
+            "Show the channel name, if it has one, instead of the "
+            "frequency."))
         extra.append(_documented(
             MemSetting("bell", "Bell", _list_value(BELLS, _mem.bell)),
             "BELL: number of bell ringer repetitions for CTCSS, DCS and "
@@ -731,18 +750,6 @@ class FT3185Radio(chirp_common.CloneModeRadio):
             "CLK.TYP: shift the CPU clock to avoid birdies "
             "(off = TYP A, on = TYP B)."))
         return extra
-
-    def validate_memory(self, mem):
-        msgs = super().validate_memory(mem)
-        special = SPECIALS_BY_NUMBER.get(mem.number)
-        if mem.empty or special not in SPECIAL_PMG:
-            return msgs
-        count = self._pmg_count()
-        if SPECIAL_PMG.index(special) > count:
-            msgs.append(chirp_common.ValidationError(
-                _("PMG channels are used in order: fill %s first") %
-                SPECIAL_PMG[count]))
-        return msgs
 
     def set_memory(self, mem):
         number = mem.extd_number if mem.extd_number else mem.number

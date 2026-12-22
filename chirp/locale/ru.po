@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 00:32+0100\n"
+"POT-Creation-Date: 2026-12-22 11:41+0100\n"
 "PO-Revision-Date: 2025-08-22 15:43+0300\n"
 "Last-Translator: Olesya Gerasimenko <goa@altlinux.org>\n"
 "Language-Team: Basealt Translation Team\n"
@@ -100,7 +100,7 @@ msgstr ""
 "1. Подключите кабель программирования к разъёму микрофона.\n"
 "2. Нажмите «OK»."
 
-#: ../drivers/ft3185.py:516
+#: ../drivers/ft3185.py:521
 msgid ""
 "1. Connect the USB cable to the radio's USB jack.\n"
 "2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
@@ -109,7 +109,7 @@ msgid ""
 "5. Press and hold the right knob on the radio until the transfer starts.\n"
 msgstr ""
 
-#: ../drivers/ft3185.py:526
+#: ../drivers/ft3185.py:531
 msgid ""
 "1. Connect the USB cable to the radio's USB jack.\n"
 "2. Turn the radio off. Hold [F MENU] and turn it on. The display shows M-EDTR.\n"
@@ -3213,11 +3213,6 @@ msgstr ""
 "В этой версии поддерживается только часть из\n"
 "более чем 130 доступных параметров станции.\n"
 
-#: ../drivers/ft3185.py:743
-#, python-format
-msgid "PMG channels are used in order: fill %s first"
-msgstr ""
-
 #: ../sources/repeaterbook.py:359 ../sources/dmrmarc.py:52
 #: ../sources/przemienniki_eu.py:48 ../sources/przemienniki_net.py:50
 #: ../sources/mapy73pl.py:52
@@ -4406,7 +4401,7 @@ msgstr ""
 msgid "This is a live-mode radio, which means changes are sent to the radio in real-time as you make them. Upload is not necessary!"
 msgstr "Эта станция работает в режиме прямого эфира, поэтому выполняемые вами изменения отправляются на станцию в реальном времени. Специально выполнять отправку данных не требуется!"
 
-#: ../drivers/ft3185.py:512
+#: ../drivers/ft3185.py:517
 msgid "This is a new driver for the FT-3185. Save a copy of the radio's current data (download it and save the file) before you upload anything."
 msgstr ""
 
