@@ -626,7 +626,16 @@ class JC8810base(chirp_common.CloneModeRadio):
         mem.extra.append(rset)
 
         # Scramble
-        rs = RadioSettingValueMap(SCRAMBLE_VALUEMAP, _mem.scramble)
+        scramble = int(_mem.scramble)
+        scramble_valid = scramble in [value for _, value in
+                                      SCRAMBLE_VALUEMAP]
+        if not scramble_valid:
+            # Unknown values are not represented by the scramble choices.
+            # Show Off, but do not allow it to overwrite the raw value.
+            scramble = SCRAMBLE_VALUEMAP[0][1]
+        rs = RadioSettingValueMap(SCRAMBLE_VALUEMAP, scramble)
+        if not scramble_valid:
+            rs.set_mutable(False)
         rset = RadioSetting("scramble", "Scramble", rs)
         mem.extra.append(rset)
 
@@ -653,6 +662,13 @@ class JC8810base(chirp_common.CloneModeRadio):
         if mem.empty:
             _mem.set_raw("\xff" * 32)
             return
+
+        preserved_scramble = None
+        for setting in mem.extra:
+            if (setting.get_name() == "scramble" and
+                    not setting.value.get_mutable()):
+                preserved_scramble = int(_mem.scramble)
+                break
 
         _mem.set_raw("\x00" * 16 + "\xFF" * 16)
 
@@ -738,7 +754,13 @@ class JC8810base(chirp_common.CloneModeRadio):
                           (mem.name, mem.power))
 
         for setting in mem.extra:
-            if setting.get_name() == "scramble_type":
+            if (setting.get_name() == "scramble" and
+                    not setting.value.get_mutable()):
+                # Preserve an unknown raw scramble value on unrelated edits.
+                if preserved_scramble is not None:
+                    _mem.scramble = preserved_scramble
+                continue
+            elif setting.get_name() == "scramble_type":
                 setattr(_mem, setting.get_name(), int(setting.value) + 8)
                 setattr(_mem, "scramble_type2", int(setting.value) + 8)
             else:

@@ -192,6 +192,13 @@ class TestFTM150(unittest.TestCase):
         self.assertEqual(1, raw[0] & 0x07)
         self.assertTrue(self.radio.get_memory(100).extra['mgrp'].value)
 
+    def test_special_mgrp_is_immutable_default(self):
+        mem = self.radio.get_memory('VFO_A_AIR')
+        mgrp = mem.extra['mgrp']
+
+        self.assertFalse(mgrp.value.get_value())
+        self.assertFalse(mgrp.value.get_mutable())
+
     def test_dtmf_charset(self):
         self.assertEqual(bytes([0x0A, 0x0B, 0x0C, 0x0D, 0x64, 0x0E, 0x0F,
                                 0x01]) + b'\xff' * 8,

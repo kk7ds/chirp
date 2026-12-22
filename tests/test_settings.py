@@ -61,3 +61,26 @@ class TestCaseSettings(base.DriverTest):
                     self.assertIsInstance(
                         e, settings.RadioSetting,
                         'mem.extra items must be RadioSetting objects')
+
+    def test_memory_extra_consistent(self):
+        expected = None
+        memories = list(range(*self.rf.memory_bounds))
+        memories.extend(self.rf.valid_special_chans)
+        for number in memories:
+            m = self.radio.get_memory(number)
+            if m.empty:
+                continue
+
+            extra = m.extra
+            if isinstance(extra, settings.RadioSettingGroup):
+                extra = extra.walk()
+
+            actual = {setting.get_name(): type(setting.value.get_value())
+                      for setting in extra}
+            if expected is None:
+                expected = actual
+            else:
+                self.assertEqual(
+                    expected, actual,
+                    'Memory %s has inconsistent mem.extra settings' %
+                    number)

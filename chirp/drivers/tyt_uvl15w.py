@@ -822,15 +822,22 @@ class UVL15WRadio(chirp_common.CloneModeRadio):
         mem.extra.append(RadioSetting(
             "aprs_rx", "APRS receive",
             RadioSettingValueList(APRS_RX, current_index=min(aprs, 2))))
-        if ch is not None and self._layout() in GROUP_COUNTS:
-            # One scan list per channel here; a channel the factory
-            # software put in several lists shows the first of them.
-            lists = self._channel_groups("scan", ch)
+        if self._layout() in GROUP_COUNTS:
+            if ch is not None:
+                # One scan list per channel here; a channel the factory
+                # software put in several lists shows the first of them.
+                lists = self._channel_groups("scan", ch)
+                scanlist_index = lists[0] + 1 if lists else 0
+            else:
+                # VFO and WX memories cannot be assigned to channel lists.
+                scanlist_index = 0
+            scanlist_value = RadioSettingValueList(
+                self._scan_list_choices(), current_index=scanlist_index)
+            if ch is None:
+                scanlist_value.set_mutable(False)
             mem.extra.append(RadioSetting(
                 "scanlist", "Scan list",
-                RadioSettingValueList(
-                    self._scan_list_choices(),
-                    current_index=lists[0] + 1 if lists else 0)))
+                scanlist_value))
         return mem
 
     def _scan_list_choices(self):

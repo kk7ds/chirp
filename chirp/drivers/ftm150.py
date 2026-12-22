@@ -1003,6 +1003,14 @@ class FTM150Radio(yaesu_clone.YaesuCloneModeRadio,
 
         mem.empty = False
         self._decode_chanrecord(mem, _mem)
+        # VFO, HOME, and PMS memories do not participate in the regular
+        # memory-group feature, but keep the extra-setting shape consistent.
+        mgrp_value = RadioSettingValueBoolean(False)
+        mgrp_value.set_mutable(False)
+        mgrp = RadioSetting("mgrp", "M-GRP", mgrp_value)
+        mgrp.set_doc("Member of the memory group (M-GRP): the radio can "
+                     "recall just the channels marked here.")
+        mem.extra.append(mgrp)
         if _name_obj is not None:
             flags, fidx = self._special_name_flags(names_arr, idx)
             mem.name = ftm300d.decode_name(
