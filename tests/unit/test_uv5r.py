@@ -128,3 +128,29 @@ class TestUV5RRangeOverride(base.RadioTest):
                          str(self._get_setting('allrange').value).strip())
         self._apply(allrange='UseAtOwnRisk')
         self.assertTrue(self.radio._all_range_flag)
+
+
+class TestUV5GProSCode(base.RadioTest):
+    VENDOR_MODEL = 'Baofeng_UV-5G_Pro'
+
+    def test_invalid_scode_when_pttid_off(self):
+        mem = self.radio.get_memory(35)
+        scode = mem.extra['scode']
+
+        self.assertEqual('Off', mem.extra['pttid'].value.get_value())
+        self.assertEqual('1', scode.value.get_value())
+        self.assertFalse(scode.value.get_mutable())
+        self.assertEqual(15, int(self.radio._get_mem(35).scode))
+
+        # Editing other memory fields must preserve the unused raw value.
+        self.radio.set_memory(mem)
+        self.assertEqual(15, int(self.radio._get_mem(35).scode))
+
+        # Enabling PTT-ID replaces the unusable raw value with code 1.
+        mem.extra['pttid'].value = 'BOT'
+        self.radio.set_memory(mem)
+        self.assertEqual(0, int(self.radio._get_mem(35).scode))
+
+        scode = self.radio.get_memory(35).extra['scode']
+        self.assertEqual('1', scode.value.get_value())
+        self.assertTrue(scode.value.get_mutable())

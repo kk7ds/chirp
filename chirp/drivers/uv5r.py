@@ -1041,9 +1041,19 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
             "both times, or Off.")
         mem.extra.append(rs)
 
-        rs = RadioSetting("scode", "PTT ID Code",
-                          RadioSettingValueList(PTTIDCODE_LIST,
-                                                current_index=_mem.scode))
+        scode = int(_mem.scode)
+        scode_invalid = scode >= len(PTTIDCODE_LIST)
+        if scode_invalid:
+            # Some memories contain an unused S-Code value when PTT-ID is
+            # disabled. Use the first valid code as a harmless default.
+            scode = 0
+        scode_value = RadioSettingValueList(PTTIDCODE_LIST,
+                                            current_index=scode)
+        if scode_invalid and not int(_mem.pttid):
+            # S-Code is not used while PTT-ID is Off, and this stored value
+            # cannot be represented by the setting list.
+            scode_value.set_mutable(False)
+        rs = RadioSetting("scode", "PTT ID Code", scode_value)
         rs.set_doc(
             "Selects which of the 15 programmed DTMF PTT-ID codes this "
             "channel transmits. Edit the code itself under DTMF Settings.")
@@ -1167,6 +1177,17 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
             _mem.pttid.set_value(prev_pttid)
 
         for setting in mem.extra:
+            if (setting.get_name() == "scode" and
+                    not setting.value.get_mutable()):
+                if mem.extra["pttid"].value.get_value() == "Off":
+                    # Preserve an unrepresentable S-Code while it is unused.
+                    continue
+
+                # If PTT-ID is being enabled, replace the unusable stored
+                # value with the displayed default (S-Code 1).
+                _mem.scode = PTTIDCODE_LIST.index(
+                    setting.value.get_value())
+                continue
             setattr(_mem, setting.get_name(), setting.value)
 
     def _is_orig(self):
