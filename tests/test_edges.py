@@ -19,6 +19,8 @@ class TestCaseEdges(base.DriverTest):
 
     def test_longname(self):
         m = self.get_mem()
+        if 'name' in m.immutable:
+            self.skipTest('Test memory has immutable name')
         m.name = ("X" * 256)  # Should be longer than any radio can handle
         m.name = self.radio.filter_name(m.name)
 
@@ -29,6 +31,8 @@ class TestCaseEdges(base.DriverTest):
 
     def test_badname(self):
         m = self.get_mem()
+        if 'name' in m.immutable:
+            self.skipTest('Test memory has immutable name')
 
         ascii = "".join([chr(x) for x in range(ord(" "), ord("~")+1)])
         for i in range(0, len(ascii), 4):
@@ -201,6 +205,8 @@ class TestCaseEdges(base.DriverTest):
         if ' ' not in self.rf.valid_characters:
             self.skipTest('Radio does not support space characters')
         m1 = self.get_mem()
+        if 'name' in m1.immutable:
+            self.skipTest('Test memory has immutable name')
         m1.name = 'FOO '
         self.radio.set_memory(m1)
         m2 = self.radio.get_memory(m1.number)

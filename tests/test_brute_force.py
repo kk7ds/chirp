@@ -31,6 +31,9 @@ class TestCaseBruteForce(base.DriverTest):
 
     def test_tone(self):
         m = self.get_mem()
+        if ('tmode' in m.immutable and
+                m.tmode not in ('Tone', 'TSQL', 'TSQL-R')):
+            self.skipTest('Test memory has no editable analog tone mode')
         for tone in chirp_common.TONES:
             for tmode in self.rf.valid_tmodes:
                 if tmode not in chirp_common.TONE_MODES:
@@ -38,7 +41,17 @@ class TestCaseBruteForce(base.DriverTest):
                 elif tmode in ["DTCS", "DTCS-R", "Cross"]:
                     continue  # We'll test DCS and Cross tones separately
 
-                m.tmode = tmode
+                if tmode == "Tone" and 'rtone' in m.immutable:
+                    continue
+                if tmode in ["TSQL", "TSQL-R"]:
+                    field = 'ctone' if self.rf.has_ctone else 'rtone'
+                    if field in m.immutable:
+                        continue
+                if 'tmode' in m.immutable:
+                    if m.tmode != tmode:
+                        continue
+                else:
+                    m.tmode = tmode
                 if tmode == "":
                     pass
                 elif tmode == "Tone":
@@ -61,12 +74,20 @@ class TestCaseBruteForce(base.DriverTest):
     @base.requires_feature('has_dtcs')
     def test_dtcs(self):
         m = self.get_mem()
-        m.tmode = "DTCS"
-        for code in self.rf.valid_dtcs_codes:
-            m.dtcs = code
-            self.set_and_compare(m)
+        if 'tmode' in m.immutable:
+            if m.tmode != 'DTCS':
+                self.skipTest('Test memory cannot change to DCS mode')
+        else:
+            m.tmode = "DTCS"
+        if 'dtcs' not in m.immutable:
+            for code in self.rf.valid_dtcs_codes:
+                m.dtcs = code
+                self.set_and_compare(m)
 
-        if not self.rf.has_dtcs_polarity:
+        if (not self.rf.has_dtcs_polarity or
+                'dtcs_polarity' in m.immutable):
+            if 'dtcs' in m.immutable:
+                self.skipTest('Test memory has immutable DCS fields')
             return
 
         for pol in self.rf.valid_dtcs_pols:
@@ -76,6 +97,9 @@ class TestCaseBruteForce(base.DriverTest):
     @base.requires_feature('has_cross')
     def test_cross(self):
         m = self.get_mem()
+        if ({'tmode', 'rtone', 'ctone', 'dtcs', 'rx_dtcs',
+             'cross_mode'}.intersection(m.immutable)):
+            self.skipTest('Test memory has immutable cross-tone fields')
         m.tmode = "Cross"
         # No fair asking a radio to detect two identical tones as Cross instead
         # of TSQL
@@ -112,44 +136,62 @@ class TestCaseBruteForce(base.DriverTest):
                           'Radio claims can_odd_split but split not in '
                           'valid_duplexes')
 
+    def _skip_memory(self, template, number):
+        current = self.radio.get_memory(number)
+        # Fixed channels have location-specific immutable values. Test only
+        # skip on that existing memory rather than copying all fields.
+        if 'skip' in current.immutable:
+            return None
+        if (not self.rf.can_delete or 'empty' in current.immutable or
+                'empty' in template.immutable):
+            if current.empty:
+                return None
+            return current
+        if 'skip' in template.immutable:
+            return None
+        mem = template.dupe()
+        mem.empty = False
+        mem.number = number
+        return mem
+
     @base.requires_feature('valid_skips')
     def test_skip(self):
         mem = self.get_mem()
         lo, hi = self.rf.memory_bounds
+        tested = False
         # Walk through several memories, specifically across 8 and 16,
-        # as many radio use bitfields for skip flags.
+        # as many radios use bitfields for skip flags.
         for i in range(max(5, lo), min(25, hi)):
-            # Walk through the skip flags twice each, to make sure we can
-            # toggle them on..off..on
             for skip in self.rf.valid_skips * 2:
-                m = mem.dupe()
-                if 'empty' not in m.immutable:
-                    m.empty = False
-                m.number = i
+                m = self._skip_memory(mem, i)
+                if m is None:
+                    continue
                 m.skip = skip
                 self.set_and_compare(m)
-                # Delete the memory each time because some radios are
-                # dynamically allocated and will run out of space here.
-                self.radio.erase_memory(m.number)
+                tested = True
+                # Dynamically allocated radios can run out of space.
+                if self.rf.can_delete and 'empty' not in m.immutable:
+                    self.radio.erase_memory(m.number)
+        if not tested:
+            self.skipTest('No editable skip fields in test range')
 
     @base.requires_feature('valid_skips')
     def test_skip_by_skip(self):
         mem = self.get_mem()
         lo, hi = self.rf.memory_bounds
-        # Walk through the skip flags twice each, to make sure we can
-        # toggle them on..off..on
         for skip in self.rf.valid_skips * 2:
-            # Walk through several memories, specifically across 8 and 16,
-            # as many radio use bitfields for skip flags.
+            tested = []
             for i in range(max(5, lo), min(25, hi)):
-                m = mem.dupe()
-                if 'empty' not in m.immutable:
-                    m.empty = False
-                m.number = i
+                m = self._skip_memory(mem, i)
+                if m is None:
+                    continue
                 m.skip = skip
                 self.radio.set_memory(m)
-            for i in range(max(5, lo), min(25, hi)):
+                tested.append(i)
+            for i in tested:
                 self.assertEqual(skip, self.radio.get_memory(i).skip)
+            if not tested:
+                self.skipTest('No editable skip fields in test range')
 
     @base.requires_feature('valid_modes')
     def test_mode(self):
