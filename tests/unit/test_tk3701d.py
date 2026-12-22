@@ -1,15 +1,5 @@
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# Distributed under the GNU General Public License, version 3 or later.
+# See https://www.gnu.org/licenses/.
 
 """Tests for the bounded TK-3701D driver; no serial device is opened."""
 
@@ -95,6 +85,41 @@ class TK3701DTest(unittest.TestCase):
                 self.assertEqual(expected,
                                  [zone.get_memory(i).skip
                                   for i in range(1, 17)])
+
+    def test_analog_table_tones_roundtrip(self):
+        for zone in (self.radio.get_sub_devices()[0],
+                     self.radio.get_sub_devices()[2]):
+            features = zone.get_features()
+            for mode, field, choices in (
+                    ('TSQL', 'ctone', features.valid_tones),
+                    ('DTCS', 'dtcs', features.valid_dtcs_codes)):
+                self.assertTrue(choices)
+                for value in choices:
+                    memory = zone.get_memory(1)
+                    memory.tmode = mode
+                    setattr(memory, field, value)
+                    self.assertFalse(zone.validate_memory(memory))
+                    zone.set_memory(chirp_common.FrozenMemory(memory))
+                    readback = zone.get_memory(1)
+                    self.assertEqual(mode, readback.tmode)
+                    self.assertEqual(value, getattr(readback, field))
+
+    def test_immutable_field_edits_rejected(self):
+        before = self.radio.get_mmap().get_packed()
+        for number, field, value in ((1, 'name', 'INVALID'),
+                                     (1, 'empty', True),
+                                     (1, 'dtcs_polarity', 'RR'),
+                                     (17, 'tmode', 'TSQL')):
+            memory = self.radio.get_memory(number)
+            self.assertIn(field, memory.immutable)
+            # Even a caller bypassing Memory's immutable-field checks
+            # must not be able to change these fields in the image.
+            memory.immutable = []
+            setattr(memory, field, value)
+            self.assertTrue(self.radio.validate_memory(memory))
+            with self.assertRaises(errors.RadioError):
+                self.radio.set_memory(memory)
+            self.assertEqual(before, self.radio.get_mmap().get_packed())
 
     def test_no_delete(self):
         before = self.radio.get_mmap().get_packed()
