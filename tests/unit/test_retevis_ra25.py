@@ -7,11 +7,26 @@ class TestRA25SqlMode(base.RadioTest):
 
     VENDOR_MODEL = 'Retevis_RA25'
 
-    def test_sql_mode_not_in_memory_extra(self):
-        """sql_mode setting should NOT be present in mem.extra"""
+    def test_sql_mode_extra_shows_stored_value(self):
+        """The Squelch Mode column should reflect the stored sql_mode"""
         mem = self.radio.get_memory(1)
-        setting_names = [s.get_name() for s in mem.extra]
-        self.assertNotIn('sql_mode', setting_names)
+        stored = int(self.radio._memobj.memory[0].sql_mode)
+        value = mem.extra['sql_mode'].value
+        self.assertEqual(value.get_options().index(str(value)), stored)
+
+    def test_sql_mode_manual_override(self):
+        """A value picked in the Squelch Mode column should be stored"""
+        mem = self.radio.get_memory(1)
+        mem.tmode = "TSQL"
+        mem.ctone = 88.5
+        self.radio.set_memory(mem)
+
+        mem = self.radio.get_memory(1)
+        mem.extra['sql_mode'].value = 'Carrier'
+        self.radio.set_memory(mem)
+
+        _mem = self.radio._memobj.memory[0]
+        self.assertEqual(int(_mem.sql_mode), 0)
 
     def test_sql_mode_raw_values(self):
         """sql_mode raw values should be 0 (SQ) or 1 (CT/DCS)"""
