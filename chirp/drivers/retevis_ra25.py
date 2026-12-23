@@ -18,19 +18,28 @@
 These three models share identical hardware and protocol; the AnyTone class is
 the base implementation and the other two are thin subclasses that only differ
 in VENDOR/MODEL. The radio is a 20W GMRS/commercial mobile with 500 memory
-channels, dual VFOs, DTMF, 2-Tone and 5-Tone signaling, and Communication Notes.
+channels, dual VFOs, DTMF,
+2-Tone and 5-Tone signaling, and Communication Notes.
 
-Communication with the radio uses a simple framed serial protocol at 115200 baud:
+Communication with the radio uses a simple framed serial protocol at
+115200 baud:
   handshake:  host sends 'PROGRAM', radio replies 0x06 (ACK)
   identify:   host sends 0x02, radio replies a 16-byte model/version block
-  read:       host sends 0x52 + 4-byte address, radio replies 0x57 + addr + data + checksum
-  write:      host sends 0x57 + 4-byte address + data + checksum, radio replies 0x06
+  read:       host sends 0x52 + 4-byte address, radio replies
+              0x57 + addr + data + checksum
+  write:      host sends 0x57 + 4-byte address + data + checksum, radio replies
+              0x06
   end:        host sends 'END', radio replies 0x06
 
-Last updated: 2026-11-20 UTC
+Last updated: 2026-12-23 UTC
 Modifications to this driver were completed with assistance from Claude
 (Anthropic).
 """
+
+import logging
+import math
+import struct
+import sys
 
 from chirp import chirp_common, bitwise, memmap, errors, directory
 from chirp.settings import (RadioSetting, RadioSettingGroup,
@@ -75,10 +84,7 @@ class _ToneFreqValue(RadioSettingValueString):
                 "and %.1f Hz." % (text, _2T_MIN_HZ, _2T_MAX_HZ))
         hz = max(_2T_MIN_HZ, min(_2T_MAX_HZ, hz))
         super().set_value("%.1f" % hz)
-import struct
-import math
-import sys
-import logging
+
 
 LOG = logging.getLogger(__name__)
 
@@ -229,7 +235,8 @@ struct{
 
 // Candidate 2Tone blocks — gaps in the 0x20x1000 address family.
 // 0x2051000 and 0x2061000 sit between dtmf_end and remote_stun.
-// After programming 2Tone via CPS, look here for the known ATone (0x85 0x70 LE)
+// After programming 2Tone via CPS, look here for the known
+// ATone (0x85 0x70 LE)
 // or timing (0x05 0x06 0x07 0x03) signature.
 struct{ u8 data[16]; } cand_2051;
 struct{ u8 data[16]; } cand_2061;
@@ -247,7 +254,8 @@ struct{
 } remote_kill;
 
 // emergency_info at 0x3001000.
-// ALL fields confirmed by trace analysis against CPS-reported values (2026-06):
+// ALL fields confirmed by trace analysis against CPS-reported
+// values (2026-06):
 //   Trace: 01 01 00 64 31 18 00 00 f3 01 ff 01 05 05 00 00
 //   byte[0]    = emergency_alarm    (1=enabled)
 //   byte[1]    = eni_type           (0=None 1=DTMF 2=5Tone)
@@ -257,7 +265,8 @@ struct{
 //   byte[5]    = duration_rx        (raw value)
 //   byte[6]    = eni_send_select    (0=Assigned Channel 1=Selected Channel)
 //   byte[7]    = unk_em
-//   bytes[8-9] = emergency_ch       LE u16, 0-based (499=ch.500; CPS shows 500 ✓)
+//   bytes[8-9] = emergency_ch       LE u16, 0-based
+//   (499=ch.500; CPS shows 500 ✓)
 //   byte[10]   = emergency_cycle    0=Continuous, 1-255 (CPS shows 255 ✓)
 //   bytes[11-15]= unk_em3           purpose unknown
 struct{
@@ -269,7 +278,7 @@ struct{
     u8      duration_rx;        // [5]
     u8      eni_send_select;    // [6]  0=Assigned 1=Selected
     u8      unk_em;             // [7]
-    ul16    emergency_ch;       // [8-9]  LE u16, 0-based (raw 499 = channel 500)
+    ul16    emergency_ch;  // [8-9] LE u16, 0-based (raw 499 = channel 500)
     u8      emergency_cycle;    // [10]  0=Continuous, 1-255
     u8      unk_em3[5];         // [11-15]
 } emergency_info;
@@ -305,28 +314,32 @@ struct{ u8 data[16]; } ext_3091;
 struct{ u8 data[16]; } ext_30a1;
 
 // 2Tone slot list — CONFIRMED at 0x5001000 (step=1, 32 slots × 16 bytes).
-// FORMAT FULLY CONFIRMED by three-slot analysis against CPS-reported values (2026-06):
+// FORMAT FULLY CONFIRMED by three-slot analysis against
+// CPS-reported values (2026-06):
 //
 //   bytes[0-1] = tone1_period  LE u16 = round(2,250,000 / T1_Hz)
 //                Hardware timer period count (clock ≈ 2.25 MHz DSP).
 //                e.g. T1=2388.5 Hz → round(2250000/2388.5) = 942
 //   bytes[2-3] = tone2_period  LE u16 = round(2,250,000 / T2_Hz)
-//   bytes[4-5] = tone1_freq    LE u16 × 0.1 Hz  (the direct frequency display value)
+//   bytes[4-5] = tone1_freq    LE u16 × 0.1 Hz  (the direct
+//   frequency display value)
 //                e.g. T1=2388.5 Hz → round(2388.5×10) = 23885
 //   bytes[6-7] = tone2_freq    LE u16 × 0.1 Hz
 //   bytes[8-14]= name  7-char space-padded ASCII
 //   byte[15]   = 0x00 (null terminator / reserved)
 //
 //   On WRITE: must update BOTH period AND freq for each tone:
-//     period = round(2250000 / freq_hz)   stored as LE u16 at bytes[0-1] / [2-3]
-//     freq   = round(freq_hz × 10)        stored as LE u16 at bytes[4-5] / [6-7]
+//     period = round(2250000 / freq_hz)   stored as LE u16 at
+//     bytes[0-1] / [2-3]
+//     freq   = round(freq_hz × 10)        stored as LE u16 at
+//     bytes[4-5] / [6-7]
 //
 //   Empty slots use freq=2880 (288.0 Hz, the minimum) for both fields.
 struct{
     ul16    tone1_period;    // bytes[0-1]: LE u16 = round(2250000 / T1_Hz)
     ul16    tone2_period;    // bytes[2-3]: LE u16 = round(2250000 / T2_Hz)
-    ul16    tone1_freq;      // bytes[4-5]: LE u16 × 0.1 Hz  ← USE THIS FOR DISPLAY
-    ul16    tone2_freq;      // bytes[6-7]: LE u16 × 0.1 Hz  ← USE THIS FOR DISPLAY
+    ul16    tone1_freq;  // bytes[4-5]: LE u16 × 0.1 Hz ← USE THIS FOR DISPLAY
+    ul16    tone2_freq;  // bytes[6-7]: LE u16 × 0.1 Hz ← USE THIS FOR DISPLAY
     char    name[7];         // bytes[8-14]: slot name, space-padded
     u8      null_end;        // byte[15]: null
 } twotone_list[32];
@@ -337,14 +350,18 @@ struct{
 //   CONFIRMED — byte POSITIONS (role-based, not A/B/C/D label-based):
 //     byte[0]     = always 0x00 in all traces (call_format NOT stored here)
 //     bytes[1-2]  = always 0x00 (reserved/padding)
-//     bytes[3-4]  = inactive_freq_1   lower-alpha inactive tone, LE u16 × 0.1 Hz
+//     bytes[3-4]  = inactive_freq_1   lower-alpha inactive
+//     tone, LE u16 × 0.1 Hz
 //                   A-B format → CTone;  C-D format → ATone
 //     bytes[5-7]  = always 0x00 (reserved/padding)
-//     bytes[8-9]  = inactive_freq_2   higher-alpha inactive tone, LE u16 × 0.1 Hz
+//     bytes[8-9]  = inactive_freq_2   higher-alpha inactive
+//     tone, LE u16 × 0.1 Hz
 //                   A-B format → DTone;  C-D format → BTone
 //     bytes[10-12]= DSP coefficients of first_decode_freq (confirmed by the
-//                   2Tone_A capture; see _2tone_coeff).  C and D tones have none.
-//     bytes[13-14]= first_decode_freq  first tone of decode pair, LE u16 × 0.1 Hz
+//                   2Tone_A capture; see _2tone_coeff).  C and
+//                   D tones have none.
+//     bytes[13-14]= first_decode_freq  first tone of decode
+//     pair, LE u16 × 0.1 Hz
 //                   A-B format → ATone;  C-D format → CTone
 //     byte[15]    = first byte of btone_freq's coefficients (bytes[15:18])
 //
@@ -352,7 +369,8 @@ struct{
 //     call_format   — not at byte[0]; storage location not found
 //     second_decode_freq (BTone in A-B, DTone in C-D) — absent from this block
 //     timing fields (1st/2nd/long_tone_dur, gap, auto_reset, side_tone,
-//                    decode_response) — cannot isolate: bytes[0-7] always zero,
+//                    decode_response) — cannot isolate:
+//                    bytes[0-7] always zero,
 //                    bytes[10-12,15] frequency-dependent (likely DSP coeffs)
 //
 //   CPS .dat confirmed encodings (apply once radio positions are found):
@@ -372,11 +390,12 @@ struct{
 } twotone_menu;
 
 // 0x5011001-0x501100F — extra 2Tone menu blocks. In current traces these
-// mirror 0x5011000, but keep them mapped so future non-mirrored firmware can
+// mirror 0x5011000, but keep them mapped so later non-mirrored firmware can
 // be inspected without another MEM_FORMAT change.
 struct{ u8 data[16]; } twotone_menu_ext[15];
 
-// 0x5012000 full 32-byte read/write payload — CONFIRMED by CPS diff trace (2026-07).
+// 0x5012000 full 32-byte read/write payload — CONFIRMED by CPS
+// diff trace (2026-07).
 //
 // The radio returns a 38-byte frame to a READ of 0x5012000:
 //   bytes[0-4]  = 57 05 01 20 00  (standard response header)
@@ -384,7 +403,8 @@ struct{ u8 data[16]; } twotone_menu_ext[15];
 //   byte[37]    = frame checksum
 //
 // do_download now stores the full 32 payload bytes [5:37]:
-//   [0:16]  = menu block — mirrors 0x5011000 block[0] (decode-frequency config)
+//   [0:16]  = menu block — mirrors 0x5011000 block[0]
+//   (decode-frequency config)
 //   [16]    = separator byte (varies; 0x7D factory, 0x7F or other post-CPS)
 //   [17]    = timing_prefix (0x7F factory; incremented by CPS on each change)
 //   [18-19] = BTone LE u16 × 0.1 Hz
@@ -405,13 +425,15 @@ struct{ u8 data[16]; } twotone_menu_ext[15];
 // all preserved write-through from the downloaded image.
 //
 // NOTE: bytes [15:18] (unk_coeff_b, separator, timing_prefix) are the three
-// DSP coefficient bytes of btone_freq (confirmed by the 2Tone_B capture).  They
+// DSP coefficient bytes of btone_freq (confirmed by the 2Tone_B
+// capture).  They
 // are preserved as downloaded and only recomputed (approximately, see
 // _2tone_coeff) when btone_freq is changed.
 struct{
-    u8      menu_bytes[16];       // [0:16]  0x5011000 block[0] mirror (read-only in CHIRP)
-    u8      separator;            // [16]    state marker; preserved write-through
-    u8      timing_prefix;        // [17]    state counter; preserved write-through
+    // [0:16]  0x5011000 block[0] mirror (read-only in CHIRP)
+    u8      menu_bytes[16];
+    u8      separator;  // [16] state marker; preserved write-through
+    u8      timing_prefix;  // [17] state counter; preserved write-through
     ul16    btone_freq;           // [18-19] LE u16 × 0.1 Hz
     u8      decode_response;      // [20]    0=None 1=Beep Tone 2=Beep Tone+TX
     u8      first_tone_dur;       // [21]    × 0.1s
@@ -422,7 +444,7 @@ struct{
     u8      side_tone;            // [26]    0=off 1=on
     u8      call_format;          // [27]    0=A-B … 11=D-C … 14=Long C
     u8      timing_reserved[3];   // [28-30] 0x00
-    u8      timing_checksum;      // [31]    frame checksum; preserved write-through
+    u8      timing_checksum;  // [31] frame checksum; preserved write-through
 } twotone_timing;
 
 // 0x5021000 companion — returns fefffe7f... with 2Tone programmed.
@@ -431,8 +453,10 @@ struct{ u8 data[16]; } unk_5021;
 
 
 // 5Tone PTT ID Starting/Ending records — CONFIRMED by serial traces (2026-06).
-// BOT address: 0x02051000 (MEM_FORMAT field cand_2051 retained for image compatibility)
-// EOT address: 0x02061000 (MEM_FORMAT field cand_2061 retained for image compatibility)
+// BOT address: 0x02051000 (MEM_FORMAT field cand_2051 retained
+//              for image compatibility)
+// EOT address: 0x02061000 (MEM_FORMAT field cand_2061 retained
+//              for image compatibility)
 // Layout for both records (16 bytes):
 //   byte[0]      = observed 0x00
 //   byte[1]      = observed 0x00
@@ -447,14 +471,16 @@ struct{ u8 data[16]; } unk_5021;
 //                   00 00 14 07 E1 98 98 9E 41 42 43 44 45 46 00 00
 
 // 5Tone slot records — CONFIRMED at 0x06002000..0x06002063 (100 x 32 bytes).
-// Radio sends 38-byte frames (btr=32); the earlier btr=26 assumption was wrong.
+// Radio sends 38-byte frames (btr=32); the earlier btr=26
+// assumption was wrong.
 // Slot address: 0x06002000 + slot_number (0..99)
 // Layout:
 //   byte[0]      = observed 0x00
 //   byte[1]      = Encode Standard, zero-based (0=ZVEI1 ... 13=CCITT)
 //   byte[2]      = active payload length, in CPS-displayed nibbles/hex chars
 //   byte[3]      = Time of Encode, raw = ms / 10
-//   byte[4..23]  = active payload; inactive/stale bytes may remain beyond byte[2]
+//   byte[4..23]  = active payload; inactive/stale bytes may
+//   remain beyond byte[2]
 //   byte[24..31] = observed 00 00 00 00 00 00 00 00
 // Confirmed normal/canonical examples:
 //   11111 -> CPS 1E1E1 -> raw 1E 1E 1E, len=0x05
@@ -480,7 +506,8 @@ struct{
     u8      null_end;    // byte[31]:     always 0x00
 } fivetone_slots[100];
 
-// 5Tone common/global block observed at 0x06012000 (26 logical bytes; radio frame carries 32 data bytes).
+// 5Tone common/global block observed at 0x06012000 (26 logical
+// bytes; radio frame carries 32 data bytes).
 // byte[17] has tracked ANI interval-like values in traces (0x0D, 0x0F),
 // but is kept read-only until the global behavior is fully isolated.
 struct{ u8 data[26]; } fivetone_common;
@@ -489,7 +516,8 @@ struct{ u8 data[26]; } fivetone_common;
 // Purpose not fully isolated; exposed read-only for diagnostics.
 struct{ u8 data[16]; } fivetone_flags;
 // 5Tone Information Code Function entries — confirmed by CPS reads at
-// 0x06032000..0x06032007 (8 x 26 logical bytes; radio frame carries 32 data bytes).
+// 0x06032000..0x06032007 (8 x 26 logical bytes; radio frame
+// carries 32 data bytes).
 // Layout:
 //   byte[0]      = Function Option
 //   byte[1]      = Decoding Response
@@ -554,53 +582,72 @@ BAND_LIMITS = [
 
 VALID_MODES = [0, 1, 2, 3, 4, 5, 6, 7, 15, 10, 11]
 
-## READ_MAP tuples: (start_addr, end_addr_inclusive, addr_step, bytes_per_read)
+# READ_MAP tuples: (start_addr, end_addr_inclusive, addr_step, bytes_per_read)
 ##
-## bytes_per_read (btr) is stored explicitly as the 4th element, confirmed by:
-##   1. Serial trace: response frame size = 6 header bytes + btr data bytes.
-##   2. IMG mmap layout: cumulative offset arithmetic verified against a real
-##      radio image backup.
+# bytes_per_read (btr) is stored explicitly as the 4th element, confirmed by:
+# 1. Serial trace: response frame size = 6 header bytes + btr data bytes.
+# 2. IMG mmap layout: cumulative offset arithmetic verified against a real
+# radio image backup.
 ##
-## READ_MAP covers every confirmed radio address: channel memory, VFO, DTMF,
-## scan/emergency/startup, and the fixed 16/32-byte setting blocks. 2Tone slots,
-## 5Tone slots/common/info-codes, and Communication Notes are read separately
-## after the main loop (see do_download) because the radio addresses them by
-## individual index rather than a contiguous range; all are still part of every
-## download per CHIRP's guidance to capture the full radio image.
+# READ_MAP covers every confirmed radio address: channel memory, VFO, DTMF,
+# scan/emergency/startup, and the fixed 16/32-byte setting blocks. 2Tone slots,
+# 5Tone slots/common/info-codes, and Communication Notes are read separately
+# after the main loop (see do_download) because the radio addresses them by
+# individual index rather than a contiguous range; all are still part of every
+# download per CHIRP's guidance to capture the full radio image.
 
 
 READ_MAP = [
-    # Addresses 0x2000-0x1002000: btr=32 (38-byte responses), confirmed by serial trace.
-    (0x2000,    0x2000,    0x01,     0x20),  # VFO A                     (1 x 32 = 32)
-    (0x12000,   0x12000,   0x01,     0x20),  # VFO B                     (1 x 32 = 32)
-    (0x22000,   0x22001,   0x01,     0x20),  # chans_present             (2 x 32 = 64)
-    (0x32000,   0x32001,   0x01,     0x20),  # chans_scanned             (2 x 32 = 64)
-    (0x42000,   0x420c7,   0x01,     0x20),  # memory channels 1-200   (200 x 32 = 6400)
-    (0x52000,   0x520c7,   0x01,     0x20),  # memory channels 201-400 (200 x 32 = 6400)
-    (0x62000,   0x62067,   0x01,     0x20),  # memory 401-504 + VFO    (104 x 32 = 3328)
-    (0x1002000, 0x1002000, 0x01,     0x20),  # func_settings             (1 x 32 = 32)
+    # Addresses 0x2000-0x1002000: btr=32 (38-byte responses),
+    # confirmed by serial trace.
+    # VFO A                     (1 x 32 = 32)
+    (0x2000,    0x2000,    0x01,     0x20),
+    # VFO B                     (1 x 32 = 32)
+    (0x12000,   0x12000,   0x01,     0x20),
+    # chans_present             (2 x 32 = 64)
+    (0x22000,   0x22001,   0x01,     0x20),
+    # chans_scanned             (2 x 32 = 64)
+    (0x32000,   0x32001,   0x01,     0x20),
+    # memory channels 1-200   (200 x 32 = 6400)
+    (0x42000,   0x420c7,   0x01,     0x20),
+    # memory channels 201-400 (200 x 32 = 6400)
+    (0x52000,   0x520c7,   0x01,     0x20),
+    # memory 401-504 + VFO    (104 x 32 = 3328)
+    (0x62000,   0x62067,   0x01,     0x20),
+    # func_settings             (1 x 32 = 32)
+    (0x1002000, 0x1002000, 0x01,     0x20),
 
-    # Addresses 0x2001000-0x2021000: btr=16 (22-byte responses), confirmed by serial trace.
-    (0x2001000, 0x200100f, 0x01,     0x10),  # dtmf_list                (16 x 16 = 256)
-    (0x2011000, 0x2021000, 0x10000,  0x10),  # dtmf_menu + unk_2021      (2 x 16 = 32)
-                                              # NOTE: 0x2021000 returns all-zeros even after
-                                              # CPS 2Tone programming — 2Tone is NOT here.
+    # Addresses 0x2001000-0x2021000: btr=16 (22-byte responses),
+    # confirmed by serial trace.
+    # dtmf_list                (16 x 16 = 256)
+    (0x2001000, 0x200100f, 0x01,     0x10),
+    # dtmf_menu + unk_2021      (2 x 16 = 32)
+    (0x2011000, 0x2021000, 0x10000,  0x10),
+    # NOTE: 0x2021000 returns all-zeros even after
+    # CPS 2Tone programming — 2Tone is NOT here.
 
     # Fixed step-0x10000 addresses: btr=16 per address (22-byte responses).
     # Confirmed by serial trace — radio returns exactly 16 data bytes per read.
-    (0x2031000, 0x2041000, 0x10000,  0x10),  # dtmf_start / dtmf_end    (2 x 16 = 32)
+    # dtmf_start / dtmf_end    (2 x 16 = 32)
+    (0x2031000, 0x2041000, 0x10000,  0x10),
 
     # Gaps in the 0x20x1000 family — unconfirmed candidates.
-    (0x2051000, 0x2061000, 0x10000,  0x10),  # cand_2051 / cand_2061     (2 x 16 = 32)
+    # cand_2051 / cand_2061     (2 x 16 = 32)
+    (0x2051000, 0x2061000, 0x10000,  0x10),
 
-    (0x2071000, 0x2081000, 0x10000,  0x10),  # remote_stun / remote_kill (2 x 16 = 32)
-    (0x3001000, 0x3021000, 0x10000,  0x10),  # emergency_info, scan_menu, startup_display (3 x 16 = 48)
-    (0x3041000, 0x30a1000, 0x10000,  0x10),  # ext_3041..ext_30a1          (7 x 16 = 112)
+    # remote_stun / remote_kill (2 x 16 = 32)
+    (0x2071000, 0x2081000, 0x10000,  0x10),
+    # emergency_info, scan_menu, startup_display (3 x 16 = 48)
+    (0x3001000, 0x3021000, 0x10000,  0x10),
+    # ext_3041..ext_30a1          (7 x 16 = 112)
+    (0x3041000, 0x30a1000, 0x10000,  0x10),
 
     # 2Tone slot list — CONFIRMED at 0x5001000, step=1, 32 slots × 16 bytes.
-    # Trace (2T_new_1.dat written via CPS): slot 0 returns "2T0" name at bytes[8-14].
+    # Trace (2T_new_1.dat written via CPS): slot 0 returns "2T0"
+    # name at bytes[8-14].
     # Non-named slots: bytes[0-1]=T1 LE u16 × 0.1 Hz, bytes[2-3]=T2 Same.
-    (0x5001000, 0x500101f, 0x01,     0x10),  # twotone_list          (32 x 16 = 512)
+    # twotone_list          (32 x 16 = 512)
+    (0x5001000, 0x500101f, 0x01,     0x10),
 
     # 2Tone global settings — CONFIRMED at 0x5011000, btr=16.
     # Role-based layout (3-trace diff, 2026-06):
@@ -609,7 +656,8 @@ READ_MAP = [
     #   bytes[13-14]=first_decode_freq LE (A-B→ATone, C-D→CTone)
     #   bytes[0-2,5-7]=always 0. bytes[10-12,15]=DSP coefficients.
     # Sub-addresses 0x5011001-0x501100f mirror 0x5011000 in all traces.
-    (0x5011000, 0x501100f, 0x01,     0x10),  # twotone_menu + ext       (16 x 16 = 256)
+    # twotone_menu + ext       (16 x 16 = 256)
+    (0x5011000, 0x501100f, 0x01,     0x10),
 
     # 2Tone timing block — CONFIRMED at 0x5012000 (CPS trace).
     # Reading 0x5012000 returns a single 38-byte standard frame:
@@ -620,21 +668,30 @@ READ_MAP = [
     # the full 32-byte payload (bytes[5:37]) as twotone_timing, so the upload
     # can write it back verbatim with only user-changed fields modified.
     # See _TWOTONE_TIMING_ADDR and the special handler in do_download().
-    (0x5012000, 0x5012000, 0x01,     0x10),  # twotone_timing            (1 x 16 = 16)
+    # twotone_timing            (1 x 16 = 16)
+    (0x5012000, 0x5012000, 0x01,     0x10),
 
-    # 0x5021000 companion block: returns fefffe7f... — unknown, retained for tracing.
-    (0x5021000, 0x5021000, 0x10000,  0x10),  # unk_5021                  (1 x 16 = 16)
+    # 0x5021000 companion block: returns fefffe7f... — unknown,
+    #                            retained for tracing.
+    # unk_5021                  (1 x 16 = 16)
+    (0x5021000, 0x5021000, 0x10000,  0x10),
 
     # 5Tone slot table and companion blocks — read-only for now.
     # Slot records are 32-byte responses at 0x06002000..0x06002063.
     # Confirmed: radio sends 38-byte frames (btr=32); earlier btr=26 left
-    # 6 stale bytes per slot in the serial buffer, corrupting all subsequent reads.
-    (0x06002000, 0x06002063, 0x01,     0x20),  # fivetone_slots      (100 x 32 = 3200)
-    (0x06012000, 0x06012000, 0x01,     0x20),  # fivetone_common frame (consume 32, store first 26)
-    (0x06021000, 0x06021000, 0x01,     0x10),  # fivetone_flags      (1 x 16 = 16)
+    # 6 stale bytes per slot in the serial buffer, corrupting
+    # all subsequent reads.
+    # fivetone_slots      (100 x 32 = 3200)
+    (0x06002000, 0x06002063, 0x01,     0x20),
+    # fivetone_common frame (consume 32, store first 26)
+    (0x06012000, 0x06012000, 0x01,     0x20),
+    # fivetone_flags      (1 x 16 = 16)
+    (0x06021000, 0x06021000, 0x01,     0x10),
 
-    # Immutable identity blocks — btr=32 per address, confirmed by serial trace.
-    (0x8002000, 0x8002001, 0x01,     0x20),  # immut / prod date        (2 x 32 = 64)
+    # Immutable identity blocks — btr=32 per address, confirmed
+    # by serial trace.
+    # immut / prod date        (2 x 32 = 64)
+    (0x8002000, 0x8002001, 0x01,     0x20),
 ]
 
 # Maps each READ_MAP entry's start address to a human-readable progress-bar
@@ -667,20 +724,20 @@ _READ_SECTION_LABELS = {
     0x8002000:  "Downloading radio identity...",
 }
 
-### WRITE_MAP tuples:
-###     (start_addr, end_addr_inclusive, addr_step, mmap_base_offset)
+# WRITE_MAP tuples:
+# (start_addr, end_addr_inclusive, addr_step, mmap_base_offset)
 ###
-### Only addresses that the radio accepts writes to (ACK 0x06) are included.
-### Addresses 0x2031000 and 0x2041000 (dtmf_start/dtmf_end, the DTMF PTT ID
-### Starting/Ending) ARE writable: the radio ACKs the CPS writes there in every
-### CPS upload trace, and a CPS upload of IDs "ABC1"/"ABC2" read back correctly.
-### (An earlier note claiming a 0x0A NACK was wrong.)
+# Only addresses that the radio accepts writes to (ACK 0x06) are included.
+# Addresses 0x2031000 and 0x2041000 (dtmf_start/dtmf_end, the DTMF PTT ID
+# Starting/Ending) ARE writable: the radio ACKs the CPS writes there in every
+# CPS upload trace, and a CPS upload of IDs "ABC1"/"ABC2" read back correctly.
+# (An earlier note claiming a 0x0A NACK was wrong.)
 ###
-### Special write paths (handled outside the main WRITE_MAP loop):
-###   None. remote_stun/kill (16-byte blocks) and startup_display (written at
-###   its own address, 0x3021000, as CPS does) go through the same loop as
-###   every other block; only the fatal/non-fatal policy differs
-###   (_FATAL_WRITE_LIMIT).
+# Special write paths (handled outside the main WRITE_MAP loop):
+# None. remote_stun/kill (16-byte blocks) and startup_display (written at
+# its own address, 0x3021000, as CPS does) go through the same loop as
+# every other block; only the fatal/non-fatal policy differs
+# (_FATAL_WRITE_LIMIT).
 
 
 WRITE_MAP = [
@@ -700,13 +757,15 @@ WRITE_MAP = [
     # mmap offset 0x4110 = dtmf_menu (0x40f0) + 16 (dtmf_menu) + 16 (unk_2021).
     (0x2031000, 0x2041000, 0x10000,  0x4110),
     # remote_stun/kill: mmap offset 0x4150 = dtmf_menu (0x40f0) + 96 bytes
-    # (unk_2021 + dtmf_start + dtmf_end + cand_2051 + cand_2061, 16 bytes each).
+    # (unk_2021 + dtmf_start + dtmf_end + cand_2051 + cand_2061,
+    # 16 bytes each).
     (0x2071000, 0x2081000, 0x10000,  0x4150),
     # emergency_info/scan_menu/startup_display: mmap offset 0x4170 =
     # remote_stun + remote_kill (32 bytes) past 0x4150.
     (0x3001000, 0x3021000, 0x10000,  0x4170),
 
-    # 2Tone slot list/global menu are handled by special CPS-style writers below:
+    # 2Tone slot list/global menu are handled by special
+    # CPS-style writers below:
     #   * slot list: 16-byte direct writes to 0x5001000..0x500101F (confirmed).
     #   * global/timing: write address unknown — CPS reads 0x5012000 but writes
     #     timing elsewhere; see _write_2tone_timing() for investigation status.
@@ -747,7 +806,7 @@ _FATAL_WRITE_LIMIT = 0x2000000
 
 # dtmf_start/dtmf_end (0x2031000/0x2041000) are written in WRITE_MAP like the
 # other DTMF blocks (non-fatal, above _FATAL_WRITE_LIMIT).
-_DTMF_ID_FIELDS  = frozenset({"dtmf_start.id", "dtmf_end.id"})
+_DTMF_ID_FIELDS = frozenset({"dtmf_start.id", "dtmf_end.id"})
 _READONLY_FIELDS = frozenset({
     "radio_info.model", "radio_info.ver",
     "immut_1.serial_number", "immut_2.prod_date",
@@ -766,10 +825,10 @@ def _btr_for_addr(addr):
 def _read_exact(serial, length):
     """Read exactly *length* bytes or raise RadioError.
 
-    Production driver behavior is intentionally strict: every mapped address has
-    one expected frame size derived from READ_MAP. Unexpected short or alternate
-    frames indicate a protocol/address-map issue that should be fixed instead of
-    hidden by fallback handling.
+    Production driver behavior is intentionally strict: every mapped address
+    has     one expected frame size derived from READ_MAP. Unexpected short or
+    alternate frames indicate a protocol/address-map issue that should be fixed
+    instead of hidden by fallback handling.
     """
     data = serial.read(length)
     if len(data) != length:
@@ -819,7 +878,10 @@ def send_write_cmd(serial, cmd):
 
 
 def send_cmd(serial, cmd, length):
-    """Send cmd and read exactly length bytes back (used for handshake commands)."""
+    """Send cmd and read exactly length bytes back.
+
+    Used for handshake commands.
+    """
     try:
         serial.write(cmd)
         serial.flush()
@@ -834,7 +896,10 @@ def send_cmd(serial, cmd, length):
 
 
 def _drain_input(serial, max_bytes=4096):
-    """Best-effort drain of pending bytes to avoid stale data being read as ACK."""
+    """Best-effort drain of pending bytes.
+
+    Avoids stale data being read as ACK.
+    """
     try:
         drained = 0
         while drained < max_bytes:
@@ -900,8 +965,10 @@ def parse_response(r):
         raise errors.RadioError("Response too short")
     ck = sum(r[:-1]) % 256
     if ck != r[-1]:
-        # Non-fatal: this radio family occasionally returns frames whose trailing
-        # byte does not match a simple sum checksum. Log for diagnostics but still
+        # Non-fatal: this radio family occasionally returns
+        #            frames whose trailing
+        # byte does not match a simple sum checksum. Log for
+        # diagnostics but still
         # return the payload rather than aborting the whole download.
         LOG.warning("Frame checksum mismatch: calculated 0x%02X, got 0x%02X",
                     ck, r[-1])
@@ -942,11 +1009,12 @@ _ALL_CH_MAP = [(str(n + 1), n) for n in range(500)]
 _PLPH_NAMES = {501: "PL1", 502: "PH1", 503: "PL2", 504: "PH2"}
 
 
-_BAND_MAP  = dict(zip(VALID_MODES, BAND_LIMITS))
+_BAND_MAP = dict(zip(VALID_MODES, BAND_LIMITS))
 
 # ── European PMR memory plan (Radio Mode "European Version PMR", mode 15) ───
 # The CPS loads 22 fixed channels by default: channels 1-6 are the German
-# Freenet frequencies (149 MHz) and channels 7-22 are PMR446 (446 MHz).  Only memories 1-22 are used;
+# Freenet frequencies (149 MHz) and channels 7-22 are PMR446
+# (446 MHz).  Only memories 1-22 are used;
 # every other memory (23-500, PL1/PH1/PL2/PH2, VFO1/VFO2) is not editable.
 # Frequencies are fixed.  Names stay editable.  Power is locked to Low;
 # Optional Signaling, Talk Around and Reverse are locked off; duplex/offset
@@ -966,7 +1034,8 @@ _PMR_PLAN = ([149025000, 149037500, 149050000, 149087500, 149100000,
 # TX power is limited to 5 W (Low), all channels are NFM with a 12.5 kHz
 # tuning step and Optional Signaling is disabled.  Only the designated
 # repeater output channels (1-8 and 41-48) may use duplex (simplex is also
-# allowed there), and then only "+" with the 750 kHz offset.  Names, TX Disable, Scan Skip, Reverse,
+# allowed there), and then only "+" with the 750 kHz offset.
+# Names, TX Disable, Scan Skip, Reverse,
 # Talk Around, Noise Cancellation, Compander, Scrambler etc. stay editable.
 _AU_MODE = 11
 _AU_LAST = 80
@@ -1024,7 +1093,7 @@ _GMRS_PLAN = (
      enumerate(_GMRS_CH_1_7 + _GMRS_CH_8_14 + _GMRS_CH_15_22, start=1)] +
     [(f"GMRS {n}R", f, "+", _GMRS_OFFSET) for n, f in
      zip(range(15, 23), _GMRS_RPT_OUT)])
-_MODE_MAP  = list(zip(BAND_LABELS, VALID_MODES))
+_MODE_MAP = list(zip(BAND_LABELS, VALID_MODES))
 
 # Scrambler mode list: Off, presets 1-11, Edit (custom Hz via scramhz field).
 # Radio encodes as: scrambler_byte = mode_index << 4
@@ -1066,7 +1135,8 @@ _TID_OPTIONS = ['Off', 'Begin', 'End', 'Both']
 _SQL_MODE_OPTIONS = ['Carrier', 'CTCSS/DCS', 'Optional Signaling',
                      'CTCSS/DCS and Optional Signaling',
                      'CTCSS/DCS or Optional Signaling']
-_SQL_OPTSIG_FIRST = 2        # first sql_mode value that needs Optional Signaling
+_SQL_OPTSIG_FIRST = 2  # first sql_mode value that needs Optional Signaling
+
 
 def get_bands(mode):
     bt = _BAND_MAP.get(int(mode))
@@ -1108,7 +1178,8 @@ def do_download(radio):
 
         start_programming(serial)
         ident_bytes = get_ident(radio)
-        data = ident_bytes  # prepend 16-byte ident so radio_info struct is populated
+        # prepend 16-byte ident so radio_info struct is populated
+        data = ident_bytes
 
         total_reads = sum(
             len(range(x, y + 1, z)) for x, y, z, _ in READ_MAP
@@ -1121,7 +1192,8 @@ def do_download(radio):
         )
         status.max = (total_reads
                       + (0 if _info_codes_in_readmap else _FIVETONE_INFO_COUNT)
-                      + _COM_NOTE_ID_COUNT + _COM_NOTE_NAME_COUNT)  # +256 comm note entries
+                      # +256 comm note entries
+                      + _COM_NOTE_ID_COUNT + _COM_NOTE_NAME_COUNT)
         status.cur = 0
         status.msg = "Downloading..."
         serial.log("BEGIN download — %d READ_MAP blocks" % total_reads)
@@ -1137,7 +1209,8 @@ def do_download(radio):
                     #   bytes[5-36] = 32 data bytes   (stored verbatim below)
                     #   byte[37]    = frame checksum
                     #
-                    # The 32 data bytes are written back verbatim to 0x5012000 on
+                    # The 32 data bytes are written back
+                    # verbatim to 0x5012000 on
                     # upload (with user-changed fields updated in-place).
                     # Confirmed by CPS diff trace (2026-07): write payload ==
                     # read payload with only changed timing fields modified.
@@ -1153,16 +1226,23 @@ def do_download(radio):
                         if len(_buf) == _last_len:
                             break
                         _last_len = len(_buf)
-                    # Store full 32-byte payload (bytes[5:37]) so the upload can
-                    # write it back verbatim.  On short/corrupt reads, zero-fill.
-                    timing_32 = (_buf[5:37] if len(_buf) >= 37
-                                 else (_buf[5:] if len(_buf) > 5 else b'')
-                                 + b'\x00' * max(0, 32 - max(0, len(_buf) - 5)))
+                    # Store full 32-byte payload (bytes[5:37])
+                    # so the upload can
+                    # write it back verbatim.  On short/corrupt
+                    # reads, zero-fill.
+                    timing_32 = (
+                        _buf[5:37]
+                        if len(_buf) >= 37
+                        else (_buf[5:] if len(_buf) > 5 else b'')
+                        + b'\x00' * max(0, 32 - max(0, len(_buf) - 5))
+                    )
                     if len(timing_32) != 32:
                         LOG.warning(
-                            "0x5012000 packet short/corrupt: got %d bytes. "
-                            "Storing zeros; re-download before using 2Tone settings.",
-                            len(_buf))
+                            "0x5012000 packet short/corrupt: got %d bytes."
+                            " Storing zeros; re-download before using 2Tone"
+                            " settings.",
+                            len(_buf),
+                        )
                         data += b'\x00' * 32
                         radio._2tone_timing_read_failed = True
                     else:
@@ -1177,7 +1257,10 @@ def do_download(radio):
                     r = send_read_cmd(serial, cmd, btr + 6)
                     if r[0] != 0x57:
                         hex_r = ' '.join(f'{b:02x}' for b in r)
-                        err = (f'Bad ACK expected 0x57 got {hex(r[0])} at addr 0x{addr:08x} full response ({len(r)}b): {hex_r}')
+                        err = (
+                            f'Bad ACK expected 0x57 got {hex(r[0])} at addr'
+                            f' 0x{addr:08x} full response ({len(r)}b): {hex_r}'
+                        )
                         LOG.error(err)
                         raise errors.RadioError(err)
                     data += parse_response(r)[:_FIVETONE_COMMON_LOGICAL_SIZE]
@@ -1185,12 +1268,19 @@ def do_download(radio):
                     radio.status_fn(status)
                     continue
 
-                if _FIVETONE_INFO_READ_BASE <= addr < (_FIVETONE_INFO_READ_BASE + _FIVETONE_INFO_COUNT):
+                if (
+                    _FIVETONE_INFO_READ_BASE
+                    <= addr
+                    < (_FIVETONE_INFO_READ_BASE + _FIVETONE_INFO_COUNT)
+                ):
                     cmd = struct.pack('>BL', 0x52, addr)
                     r = send_read_cmd(serial, cmd, btr + 6)
                     if r[0] != 0x57:
                         hex_r = ' '.join(f'{b:02x}' for b in r)
-                        err = (f'Bad ACK expected 0x57 got {hex(r[0])} at addr 0x{addr:08x} full response ({len(r)}b): {hex_r}')
+                        err = (
+                            f'Bad ACK expected 0x57 got {hex(r[0])} at addr'
+                            f' 0x{addr:08x} full response ({len(r)}b): {hex_r}'
+                        )
                         LOG.error(err)
                         raise errors.RadioError(err)
                     data += parse_response(r)[:_FIVETONE_INFO_SIZE]
@@ -1201,20 +1291,30 @@ def do_download(radio):
                 cmd = struct.pack('>BL', 0x52, addr)
                 r = send_read_cmd(serial, cmd, btr + 6)
                 if r[0] != 0x57:
-                    # 5Tone flags companion at 0x06021000 is not readable on this
-                    # radio/firmware. The radio may return leading zeros/stale bytes
-                    # instead of a valid 0x57 response. This block is diagnostic-only,
-                    # so match the known-good behavior from prior drivers: warn,
-                    # zero-fill the 16-byte flags struct, and continue downloading.
+                    # 5Tone flags companion at 0x06021000 is not
+                    # readable on this
+                    # radio/firmware. The radio may return
+                    # leading zeros/stale bytes
+                    # instead of a valid 0x57 response. This
+                    # block is diagnostic-only,
+                    # so match the known-good behavior from
+                    # prior drivers: warn,
+                    # zero-fill the 16-byte flags struct, and
+                    # continue downloading.
                     if addr == 0x06021000:
                         hex_r = ' '.join(f'{b:02x}' for b in r)
                         LOG.warning(
-                            "Skipping unsupported 5Tone flags read at 0x06021000; "
-                            "zero-filling 16 bytes. Full response (%db): %s",
-                            len(r), hex_r)
+                            "Skipping unsupported 5Tone flags read at"
+                            " 0x06021000; zero-filling 16 bytes. Full response"
+                            " (%db): %s",
+                            len(r),
+                            hex_r,
+                        )
                         data += b'\x00' * btr
-                        # The unsupported flags response may arrive misaligned; drain
-                        # any late/stale tail bytes so the immutable reads that follow
+                        # The unsupported flags response may
+                        # arrive misaligned; drain
+                        # any late/stale tail bytes so the
+                        # immutable reads that follow
                         # do not start on garbage.
                         _drain_input(serial)
                         status.cur += 1
@@ -1246,8 +1346,9 @@ def do_download(radio):
                 if _r[0] != 0x57:
                     _hex_r = ' '.join(f'{b:02x}' for b in _r)
                     raise errors.RadioError(
-                        f'Bad ACK expected 0x57 got {hex(_r[0])} at '
-                        f'addr 0x{_addr:08x} full response ({len(_r)}b): {_hex_r}')
+                        f'Bad ACK expected 0x57 got {hex(_r[0])} at addr'
+                        f' 0x{_addr:08x} full response ({len(_r)}b): {_hex_r}'
+                    )
                 data += parse_response(_r)[:_FIVETONE_INFO_SIZE]
                 status.cur += 1
                 radio.status_fn(status)
@@ -1262,8 +1363,10 @@ def do_download(radio):
         # Read 128 call_id entries (0x04000500..0x0400057F, 5 bytes each).
         # Non-fatal: on timeout or bad response, store zeros for that entry.
         status.msg = "Downloading Communication Notes (Call IDs)..."
-        serial.log("Downloading Communication Notes — "
-                   "%d call_ids + %d names" % (_COM_NOTE_ID_COUNT, _COM_NOTE_NAME_COUNT))
+        serial.log(
+            "Downloading Communication Notes — %d call_ids + %d names"
+            % (_COM_NOTE_ID_COUNT, _COM_NOTE_NAME_COUNT)
+        )
         radio.status_fn(status)
         _cn_ids = bytearray()
         for _idx in range(_COM_NOTE_ID_COUNT):
@@ -1315,8 +1418,10 @@ def do_download(radio):
     finally:
         _end_programming_quietly(radio)
 
-    # Final pad to _image_size to guarantee the mmap is exactly the right length.
-    # The structural zero-pad (old 113-byte gap) is applied inside the try block
+    # Final pad to _image_size to guarantee the mmap is exactly
+    # the right length.
+    # The structural zero-pad (old 113-byte gap) is applied
+    # inside the try block
     # before the Communication Notes are appended.
     if len(data) < radio._image_size:
         data += b'\x00' * (radio._image_size - len(data))
@@ -1361,7 +1466,8 @@ _TWOTONE_TIMING_MMAP_OFF = 0x4510
 # 2Tone slot list image offsets and write addresses.
 # Read/write uses confirmed 16-byte addresses 0x5001000..0x500101f.
 # The seven-byte name field is normalized before upload to match CPS records:
-#   - non-empty names: printable ASCII in bytes[8:15], right-padded with spaces,
+#   - non-empty names: printable ASCII in bytes[8:15],
+#                      right-padded with spaces,
 #     byte[15] forced to 0x00
 #   - blank names: bytes[8:15] all 0x00, byte[15] forced to 0x00
 # Case and printable symbols are preserved; the user's text is not uppercased.
@@ -1389,17 +1495,17 @@ _TWOTONE_SLOT_WRITE_SINGLE_BASE = 0x5001000
 # set_settings writes names directly to mmap at _TWOTONE_SLOT_MMAP_OFF +
 # slot * _TWOTONE_SLOT_RECORD_SIZE + _TWOTONE_SLOT_NAME_BYTE_OFF, bypassing
 # bitwise_parse so the write and the upload read use the same mmap bytes.
-_TWOTONE_SLOT_RECORD_SIZE   = 16   # total bytes per slot record
+_TWOTONE_SLOT_RECORD_SIZE = 16   # total bytes per slot record
 _TWOTONE_SLOT_NAME_BYTE_OFF = 8    # byte index of name field within record
-_TWOTONE_SLOT_NAME_LEN      = 7    # name field length (bytes[8:14] inclusive)
+_TWOTONE_SLOT_NAME_LEN = 7    # name field length (bytes[8:14] inclusive)
 _TWOTONE_SLOT_NULL_BYTE_OFF = 15   # byte index of null_end within record
 
 # 5Tone slot, BOT, EOT write addresses and mmap offsets.
 # Offsets computed by forward-accumulation through READ_MAP (verified 2026-06).
-_FIVETONE_BOT_MMAP_OFF    = 0x4130   # cand_2051 — 5Tone BOT PTT ID (0x2051000)
-_FIVETONE_EOT_MMAP_OFF    = 0x4140   # cand_2061 — 5Tone EOT PTT ID (0x2061000)
-_FIVETONE_SLOTS_MMAP_OFF  = 0x4540   # mmap offset of fivetone_slots[0]
-_FIVETONE_SLOT_SIZE       = 32       # bytes per slot record (radio btr = 0x20)
+_FIVETONE_BOT_MMAP_OFF = 0x4130   # cand_2051 — 5Tone BOT PTT ID (0x2051000)
+_FIVETONE_EOT_MMAP_OFF = 0x4140   # cand_2061 — 5Tone EOT PTT ID (0x2061000)
+_FIVETONE_SLOTS_MMAP_OFF = 0x4540   # mmap offset of fivetone_slots[0]
+_FIVETONE_SLOT_SIZE = 32       # bytes per slot record (radio btr = 0x20)
 _FIVETONE_SLOT_WRITE_BASE = 0x06002000
 # 5Tone Encode Slot name — bytes[24:31] of the 32-byte slot record.
 # Confirmed by CPS trace (5ToneSlotName1.txt).
@@ -1409,38 +1515,43 @@ _FIVETONE_SLOT_WRITE_BASE = 0x06002000
 #   NOT in comm-note table  (57 04 01 08 = 0x04010800)
 #   NOT in 2Tone slot table (57 05 00 10 = 0x05001000)
 _FIVETONE_SLOT_NAME_BYTE_OFF = 24   # byte offset of name within 32B record
-_FIVETONE_SLOT_NAME_LEN      = 7    # bytes[24:30] inclusive
+_FIVETONE_SLOT_NAME_LEN = 7    # bytes[24:30] inclusive
 _FIVETONE_SLOT_NULL_BYTE_OFF = 31   # byte[31] always 0x00
 # Charset for 5Tone slot names: full printable ASCII (0x20–0x7E).
 # CPS allows alphanumeric, upper/lower case, digits, and special characters.
 # Spaces are allowed inside the name but not at the leading/trailing positions;
 # the set_settings handler enforces this via rstrip().
-_FIVETONE_SLOT_NAME_CHARSET  = "".join(chr(c) for c in range(0x20, 0x7F))
+_FIVETONE_SLOT_NAME_CHARSET = "".join(chr(c) for c in range(0x20, 0x7F))
 # fivetone_common follows the 100 slot records: 0x4540 + 100 × 32 = 0x51C0.
-_FIVETONE_COMMON_MMAP_OFF  = 0x51C0
+_FIVETONE_COMMON_MMAP_OFF = 0x51C0
 _FIVETONE_COMMON_WRITE_ADDR = 0x06012000
-_FIVETONE_COMMON_READ_ADDR  = 0x06012000
+_FIVETONE_COMMON_READ_ADDR = 0x06012000
 _FIVETONE_COMMON_LOGICAL_SIZE = 26
 _FIVETONE_FLAGS_WRITE_ADDR = 0x06021000
-_FIVETONE_BOT_WRITE_ADDR  = 0x02051000
-_FIVETONE_EOT_WRITE_ADDR  = 0x02061000
+_FIVETONE_BOT_WRITE_ADDR = 0x02051000
+_FIVETONE_EOT_WRITE_ADDR = 0x02061000
 
-# 5Tone Information Code Function records: after slots + 26-byte common + 16-byte flags.
-_FIVETONE_FLAGS_MMAP_OFF = _FIVETONE_COMMON_MMAP_OFF + _FIVETONE_COMMON_LOGICAL_SIZE
+# 5Tone Information Code Function records: after slots + 26-byte
+# common + 16-byte flags.
+_FIVETONE_FLAGS_MMAP_OFF = (
+    _FIVETONE_COMMON_MMAP_OFF + _FIVETONE_COMMON_LOGICAL_SIZE
+)
 _FIVETONE_INFO_MMAP_OFF = _FIVETONE_FLAGS_MMAP_OFF + 16
 _FIVETONE_INFO_READ_BASE = 0x06032000
 _FIVETONE_INFO_WRITE_BASE = 0x06032000
 _FIVETONE_INFO_SIZE = 26
 _FIVETONE_INFO_COUNT = 8
 # Information Code Function records are appended here by do_download, after the
-# main structural image, so the Information Code Function settings get their real
+# main structural image, so the Information Code Function
+# settings get their real
 # radio data without shifting any earlier parsed offsets.
 _FIVETONE_INFO_STORAGE_MMAP_OFF = 0x522A
 
 # ── Communication Notes ────────────────────────────────────────────────────
 # 128 paired records indexed 0x00–0x7F.  Confirmed by CPS upload traces
 # (2Tone_Slot_Name.txt, COM_Note_1); write protocol identical to other 57-type
-# blocks.  Read protocol mirrors write (same 4-byte address, radio echoes block).
+# blocks.  Read protocol mirrors write (same 4-byte address,
+# radio echoes block).
 #
 # Call ID table:
 #   Radio address per entry: 0x04000500 | idx  (idx 0x00–0x7F)
@@ -1449,7 +1560,8 @@ _FIVETONE_INFO_STORAGE_MMAP_OFF = 0x522A
 #
 # Name table:
 #   Radio address per entry: 0x04010800 | idx  (idx 0x00–0x7F)
-#   Payload: 8 bytes, up to 6 visible ASCII uppercase A–Z / 0–9, NUL-padded to 8
+#   Payload: 8 bytes, up to 6 visible ASCII uppercase A–Z / 0–9,
+#            NUL-padded to 8
 #   Write frame: 57 04 01 08 <idx> <8 bytes> <checksum>   (14 bytes total)
 #
 # Confirmed examples (COM_Note_1 CPS trace):
@@ -1457,18 +1569,27 @@ _FIVETONE_INFO_STORAGE_MMAP_OFF = 0x522A
 #   Note 0 name   "AACOM0"  → 41 41 43 4F 4D 30 00 00
 #   Note 1 call_id "12345"  → 31 32 33 34 35
 #   Note 1 name   "COM1"    → 43 4F 4D 31 00 00 00 00
-_COM_NOTE_ID_WRITE_BASE   = 0x04000500   # radio addr base for call_id[idx]: BASE | idx
-_COM_NOTE_NAME_WRITE_BASE = 0x04010800   # radio addr base for name[idx]:    BASE | idx
-_COM_NOTE_ID_COUNT        = 128          # 0x80 entries
-_COM_NOTE_NAME_COUNT      = 128
-_COM_NOTE_ID_SIZE         = 5            # bytes per call_id entry (digits only, NUL-pad)
-_COM_NOTE_NAME_SIZE       = 8            # bytes per name entry (max 6 visible, NUL-pad to 8)
-_COM_NOTE_CHARSET_ID      = "0123456789"          # call_id valid chars (no spaces stored)
-_COM_NOTE_CHARSET_NAME    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"  # name valid chars
-# Mmap offsets — Communication Notes are appended AFTER the old structural image
-# (old _image_size = 21355 = 0x536B, including 113-byte zero pad after info_codes).
+# radio addr base for call_id[idx]: BASE | idx
+_COM_NOTE_ID_WRITE_BASE = 0x04000500
+# radio addr base for name[idx]:    BASE | idx
+_COM_NOTE_NAME_WRITE_BASE = 0x04010800
+_COM_NOTE_ID_COUNT = 128          # 0x80 entries
+_COM_NOTE_NAME_COUNT = 128
+# bytes per call_id entry (digits only, NUL-pad)
+_COM_NOTE_ID_SIZE = 5
+# bytes per name entry (max 6 visible, NUL-pad to 8)
+_COM_NOTE_NAME_SIZE = 8
+# call_id valid chars (no spaces stored)
+_COM_NOTE_CHARSET_ID = "0123456789"
+# name valid chars
+_COM_NOTE_CHARSET_NAME = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+# Mmap offsets — Communication Notes are appended AFTER the old
+# structural image
+# (old _image_size = 21355 = 0x536B, including 113-byte zero pad
+# after info_codes).
 # Appending here means no existing mmap constants need to change.
-_COM_NOTE_ID_MMAP_OFF   = 0x536B   # = 21355 = old _image_size; call_ids start here
+# = 21355 = old _image_size; call_ids start here
+_COM_NOTE_ID_MMAP_OFF = 0x536B
 _COM_NOTE_NAME_MMAP_OFF = 0x55EB   # = 21995 = _COM_NOTE_ID_MMAP_OFF + 128×5
 
 
@@ -1485,7 +1606,8 @@ def _canonicalize_2tone_slot_record(slot_payload):
     Name spacing rules (confirmed by CPS and user testing):
         leading spaces   → kept  (CPS allows leading spaces)
         internal spaces  → kept  (CPS allows internal spaces)
-        trailing spaces  → stripped before storage (CPS UI does not permit them)
+        trailing spaces  → stripped before storage (CPS UI does not
+                           permit them)
         stored value     → right-padded with spaces to NAME_LEN bytes
 
     Name encoding examples (CPS traces):
@@ -1499,8 +1621,8 @@ def _canonicalize_2tone_slot_record(slot_payload):
         raise errors.RadioError("2Tone slot payload is not %d bytes" %
                                 _TWOTONE_SLOT_RECORD_SIZE)
 
-    n_off  = _TWOTONE_SLOT_NAME_BYTE_OFF
-    n_end  = n_off + _TWOTONE_SLOT_NAME_LEN
+    n_off = _TWOTONE_SLOT_NAME_BYTE_OFF
+    n_end = n_off + _TWOTONE_SLOT_NAME_LEN
     raw_name = bytes(data[n_off:n_end])
     cleaned = raw_name.replace(b"\x00", b"").rstrip(b" ")
     if not cleaned:
@@ -1525,7 +1647,7 @@ def _write_2tone_slot_pairs(serial, mmap):
     address family for 2Tone slots.
     """
     for slot in range(32):
-        off  = _TWOTONE_SLOT_MMAP_OFF + (slot * _TWOTONE_SLOT_RECORD_SIZE)
+        off = _TWOTONE_SLOT_MMAP_OFF + (slot * _TWOTONE_SLOT_RECORD_SIZE)
         payload = _canonicalize_2tone_slot_record(
             bytes(mmap[off:off + _TWOTONE_SLOT_RECORD_SIZE]))
         addr = _TWOTONE_SLOT_WRITE_SINGLE_BASE + slot
@@ -1577,18 +1699,24 @@ def do_upload(radio):
         total_writes = sum(
             len(range(x, y + 1, z)) for x, y, z, _ in WRITE_MAP
         )
-        # +32 2Tone slot writes, +100 5Tone slot writes, +2 5Tone BOT/EOT, +1 5Tone common,
+        # +32 2Tone slot writes, +100 5Tone slot writes, +2
+        # 5Tone BOT/EOT, +1 5Tone common,
         # +8 info-code records, +128 comm-note call_ids, +128 comm-note names
-        status.max = total_writes + 143 + _COM_NOTE_ID_COUNT + _COM_NOTE_NAME_COUNT
+        status.max = (
+            total_writes + 143 + _COM_NOTE_ID_COUNT + _COM_NOTE_NAME_COUNT
+        )
         status.cur = 0
         status.msg = "Uploading..."
-        serial.log("BEGIN upload — %d WRITE_MAP blocks + direct writes" % total_writes)
+        serial.log(
+            "BEGIN upload — %d WRITE_MAP blocks + direct writes" % total_writes
+        )
 
         for (x, y, z, mmap_offset) in WRITE_MAP:
             status.msg = _WRITE_SECTION_LABELS.get(x, status.msg)
             radio.status_fn(status)
             for addr in range(x, y + 1, z):
-                full_len = _btr_for_addr(addr)  # bytes this block occupies in mmap
+                # bytes this block occupies in mmap
+                full_len = _btr_for_addr(addr)
                 chunk = bytes(radio._mmap[mmap_offset:mmap_offset + full_len])
                 # remote_stun/kill (0x2071000/0x2081000) are plain 16-byte
                 # writes; startup_display (0x3021000) is written at its own
@@ -1625,22 +1753,30 @@ def do_upload(radio):
         radio.status_fn(status)
 
         # ── 2Tone timing/decode/global block — write to 0x05012000 ──────────
-        # CONFIRMED by CPS diff trace (2026-07, 2ToneTiming_Baseline vs DCtoAB):
-        #   CPS writes the full 32-byte payload verbatim to 0x05012000, with only
+        # CONFIRMED by CPS diff trace (2026-07,
+        # 2ToneTiming_Baseline vs DCtoAB):
+        #   CPS writes the full 32-byte payload verbatim to
+        #   0x05012000, with only
         #   the user-changed fields updated in-place.
-        #   Payload structure: [menu_16][separator][timing_prefix][btone_freq_le][...][chk]
+        #   Payload structure:
+        #                      [menu_16][separator][timing_prefix][btone_freq_le][...][chk]
         #   The separator, timing_prefix, menu_bytes, and timing_checksum are
         #   all preserved write-through from the downloaded image.
         #   CPS also writes 0x05021000 identically to its download value.
         status.msg = "Uploading 2Tone timing..."
         radio.status_fn(status)
-        _timing_32 = bytes(radio._mmap[_TWOTONE_TIMING_MMAP_OFF:_TWOTONE_TIMING_MMAP_OFF + 32])
+        _timing_32 = bytes(
+            radio._mmap[
+                _TWOTONE_TIMING_MMAP_OFF:_TWOTONE_TIMING_MMAP_OFF + 32
+            ]
+        )
         try:
             write_data(serial, _TWOTONE_TIMING_ADDR, _timing_32)
         except Exception as _te:
             LOG.warning("2Tone timing write failed (non-fatal): %s", _te)
         # Also write 0x05021000 (unk_5021) — CPS writes it in every upload.
-        _unk5021_mmap_off = _TWOTONE_TIMING_MMAP_OFF + 32   # immediately follows timing block
+        _unk5021_mmap_off = _TWOTONE_TIMING_MMAP_OFF + \
+            32   # immediately follows timing block
         _unk5021_16 = _cps_flag_bytes(
             radio._mmap[_unk5021_mmap_off:_unk5021_mmap_off + 16], 32)
         try:
@@ -1662,7 +1798,8 @@ def do_upload(radio):
             try:
                 write_data(serial, _FIVETONE_SLOT_WRITE_BASE + _si, _srec)
             except Exception as _e:
-                LOG.warning("5Tone slot %d write failed (non-fatal): %s", _si, _e)
+                LOG.warning(
+                    "5Tone slot %d write failed (non-fatal): %s", _si, _e)
             status.cur += 1
         radio.status_fn(status)
 
@@ -1682,12 +1819,17 @@ def do_upload(radio):
             status.cur += 1
         radio.status_fn(status)
 
-        # ── 5Tone common block: write first 26 editable bytes to 0x06012000 ─────────────
-        # Self ID, Decoding Standard, timing, and other common fields are editable.
+        # ── 5Tone common block: write first 26 editable bytes
+        #                        to 0x06012000 ─────────────
+        # Self ID, Decoding Standard, timing, and other common
+        # fields are editable.
         status.msg = "Uploading 5Tone common settings..."
         radio.status_fn(status)
-        _com_rec = bytes(radio._mmap[
-            _FIVETONE_COMMON_MMAP_OFF:_FIVETONE_COMMON_MMAP_OFF + 26]).ljust(32, b'\x00')
+        _com_rec = bytes(
+            radio._mmap[
+                _FIVETONE_COMMON_MMAP_OFF:_FIVETONE_COMMON_MMAP_OFF + 26
+            ]
+        ).ljust(32, b'\x00')
         try:
             write_data(serial, _FIVETONE_COMMON_WRITE_ADDR, _com_rec)
         except Exception as _e:
@@ -1708,13 +1850,19 @@ def do_upload(radio):
         status.msg = "Uploading 5Tone Information Code Function..."
         radio.status_fn(status)
         for _idx in range(_FIVETONE_INFO_COUNT):
-            _off = _FIVETONE_INFO_STORAGE_MMAP_OFF + (_idx * _FIVETONE_INFO_SIZE)
+            _off = _FIVETONE_INFO_STORAGE_MMAP_OFF + \
+                (_idx * _FIVETONE_INFO_SIZE)
             _rec = bytes(radio._mmap[_off:_off + _FIVETONE_INFO_SIZE])
             _rec = (_rec + (b"\x00" * 32))[:32]
             try:
                 write_data(serial, _FIVETONE_INFO_WRITE_BASE + _idx, _rec)
             except Exception as _e:
-                LOG.warning("5Tone Information Code Function write failed for No. %d (non-fatal): %s", _idx + 1, _e)
+                LOG.warning(
+                    "5Tone Information Code Function write failed for No. %d"
+                    " (non-fatal): %s",
+                    _idx + 1,
+                    _e,
+                )
             status.cur += 1
         radio.status_fn(status)
 
@@ -1725,8 +1873,10 @@ def do_upload(radio):
         # writes the full table regardless of whether entries are populated).
         # Non-fatal: NACK logs a warning and upload continues.
         status.msg = "Uploading Communication Notes (Call IDs)..."
-        serial.log("Uploading Communication Notes — "
-                   "%d call_ids + %d names" % (_COM_NOTE_ID_COUNT, _COM_NOTE_NAME_COUNT))
+        serial.log(
+            "Uploading Communication Notes — %d call_ids + %d names"
+            % (_COM_NOTE_ID_COUNT, _COM_NOTE_NAME_COUNT)
+        )
         radio.status_fn(status)
         for _idx in range(_COM_NOTE_ID_COUNT):
             _off = _COM_NOTE_ID_MMAP_OFF + _idx * _COM_NOTE_ID_SIZE
@@ -1734,7 +1884,11 @@ def do_upload(radio):
             try:
                 write_data(serial, _COM_NOTE_ID_WRITE_BASE | _idx, _id_bytes)
             except Exception as _e:
-                LOG.warning("Comm Note call_id[%d] write failed (non-fatal): %s", _idx, _e)
+                LOG.warning(
+                    "Comm Note call_id[%d] write failed (non-fatal): %s",
+                    _idx,
+                    _e,
+                )
             status.cur += 1
         radio.status_fn(status)
 
@@ -1746,7 +1900,9 @@ def do_upload(radio):
             try:
                 write_data(serial, _COM_NOTE_NAME_WRITE_BASE | _idx, _nm_bytes)
             except Exception as _e:
-                LOG.warning("Comm Note name[%d] write failed (non-fatal): %s", _idx, _e)
+                LOG.warning(
+                    "Comm Note name[%d] write failed (non-fatal): %s", _idx, _e
+                )
             status.cur += 1
         radio.status_fn(status)
 
@@ -1781,20 +1937,27 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
     ALLOWED_RADIO_TYPES = {b'RA_25UV': [b'V200']}
     _file_ident = [b'RA_25UV']
     # _image_size = total bytes from READ_MAP + 113 zero-pad bytes.
-    _image_size = 23019  # 21355 (prior) + 128×5 (call_ids) + 128×8 (names) = +1664 for Communication Notes
+    # 21355 (prior) + 128×5 (call_ids) + 128×8 (names) = +1664
+    # for Communication Notes
+    _image_size = 23019
     # Previous: 18113 (18000 + 113) — broad candidate sweep.
-    # Removed: cand_40 (256), cand_50 (256), old wrong twotone_list@0x6001000 (512)
-    # Added:   twotone_list@0x5001000 step=1 (+512), twotone_menu@0x5011000 (+16),
+    # Removed: cand_40 (256), cand_50 (256), old wrong
+    #          twotone_list@0x6001000 (512)
+    # Added:   twotone_list@0x5001000 step=1 (+512),
+    #          twotone_menu@0x5011000 (+16),
     #          unk_5021@0x5021000 (+16).  Net: -480 bytes.
     # CONFIRMED by serial trace: 2T_new_1.dat programmed via CPS, slot 0 "2T0"
     # at 0x5001000 sub=0 bytes[8-14]; ATone/CTone/DTone at 0x5011000.
 
     # Mmap byte offset of immut_1 (radio 0x8002000).
     # serial_number is at immut_1[16:32]; prod_date is at immut_2[0:10].
-    # Hardcoded rather than auto-computed from READ_MAP because two entries store
+    # Hardcoded rather than auto-computed from READ_MAP because
+    # two entries store
     # a different number of bytes than their READ_MAP btr implies:
-    #   0x5012000 btr=0x10 but do_download stores 32B (full timing payload) → +16
-    #   0x6012000 btr=0x20 but do_download stores 26B (logical common only)  → -6
+    #   0x5012000 btr=0x10 but do_download stores 32B (full
+    #   timing payload) → +16
+    #   0x6012000 btr=0x20 but do_download stores 26B (logical
+    #   common only)  → -6
     # Net +10 bytes; the value below is confirmed against a real download.
     _IMMUT_MMAP_OFF = 0x51EA   # = 20970
     POWER_LEVELS = [chirp_common.PowerLevel("Low", watts=5.00),
@@ -1806,11 +1969,14 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
     VALID_TUNING_STEPS = [2.5, 5.0, 6.25, 10, 12.5, 20, 25, 30, 50]
     VALID_CHARSET = "".join(chr(i)
                             for i in range(32, 127) if chr(i) not in '\\`~')
-    VALID_DTMF   = "0123456789ABCD*#"
+    VALID_DTMF = "0123456789ABCD*#"
     # Space is included in the UI charset so that CHIRP's settingsedit doesn't
-    # raise InvalidValueError when it reads an empty field back from the text widget
-    # (the widget pads to maxlength with spaces).  Space is NOT a valid DTMF tone
-    # and is never stored in memory: _dtmf_decode strips it, _dtmf_encode ignores it.
+    # raise InvalidValueError when it reads an empty field back
+    # from the text widget
+    # (the widget pads to maxlength with spaces).  Space is NOT
+    # a valid DTMF tone
+    # and is never stored in memory: _dtmf_decode strips it,
+    # _dtmf_encode ignores it.
     DTMF_CHARSET = VALID_DTMF + " "
 
     RX_BANDS = [(136000000, 174000001), (400000000, 490000001)]
@@ -1943,7 +2109,7 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             return False
 
     def _au_apply(self, mem):
-        """Mem adjusted to the AU CB plan, or None if it must not be written."""
+        """Mem adjusted to the AU CB plan, or None if not to be written."""
         n = mem.number
         if n > _AU_LAST:
             return None             # 81-500, PL/PH, VFO: not editable
@@ -1968,7 +2134,7 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
     @staticmethod
     def _au_extras(mem, lock_all):
-        """Force Optional Signaling off (or lock every extra on read-only rows)."""
+        """Force Optional Signaling off (lock all extras on read-only rows)."""
         try:
             extras = list(mem.extra)
         except TypeError:
@@ -2260,7 +2426,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         for a, b in cls._EXCL_PAIRS:
             if not (now[a] and now[b]):
                 continue
-            a_chg, b_chg = bool(now[a]) != bool(old[a]), bool(now[b]) != bool(old[b])
+            a_chg, b_chg = bool(now[a]) != bool(
+                old[a]), bool(now[b]) != bool(old[b])
             if a_chg and not b_chg:
                 off.add(b)
                 found.append((a, b, a))
@@ -2326,7 +2493,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         if 1 <= mem.number <= 500 and self.get_chan_status(
                 self._memobj.chans_present, mem.number - 1):
             _old = self._memobj.memory[mem.number - 1]
-            old_rev, old_ta = bool(int(_old.reverse)), bool(int(_old.talkaround))
+            old_rev, old_ta = bool(int(_old.reverse)), bool(
+                int(_old.talkaround))
         if (rev != old_rev) == (ta != old_ta):
             return [chirp_common.ValidationWarning(
                 "Reverse and Talk Around are both on, but only one of them "
@@ -2740,7 +2908,9 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         if self._gmrs_mode():
             if number <= _GMRS_FIXED_LAST:
-                _gname, mem.freq, mem.duplex, mem.offset = _GMRS_PLAN[number - 1]
+                _gname, mem.freq, mem.duplex, mem.offset = _GMRS_PLAN[
+                    number - 1
+                ]
                 mem.immutable = ["empty", "freq", "duplex", "offset"]
             elif (_GMRS_RPT_FIRST <= number <= _GMRS_RPT_LAST and
                   mem.freq in _GMRS_RPT_OUT):
@@ -2820,11 +2990,15 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         # ── Scramble ─────────────────────────────────────────────────
         # scrambler byte = mode_index << 4; mode 12 = Edit (uses scramhz Hz)
-        _scr_mode = self._clamp(int(_mem.scrambler) >> 4, 0, _SCRAMBLE_EDIT_IDX)
+        _scr_mode = self._clamp(int(_mem.scrambler) >>
+                                4, 0, _SCRAMBLE_EDIT_IDX)
         rstype = RadioSettingValueList(
             SCRAMBLE_MODES, current_index=_scr_mode)
         rs = RadioSetting("scrambler_mode", "Scramble", rstype)
-        rs.set_doc("Off = disabled; 1-11 = preset; Edit = custom frequency (set Scramble Hz)")
+        rs.set_doc(
+            "Off = disabled; 1-11 = preset; Edit = custom frequency (set"
+            " Scramble Hz)"
+        )
         mem.extra.append(rs)
 
         _scr_raw = int(_mem.scramhz)
@@ -2834,7 +3008,10 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         if _scr_mode != _SCRAMBLE_EDIT_IDX:
             rstype.set_mutable(False)
         rs = RadioSetting("scrambler_hz", "Scramble Hz", rstype)
-        rs.set_doc("Custom scramble frequency in Hz (only used when Scramble = Edit). Range: 1300-4100, default: 3300")
+        rs.set_doc(
+            "Custom scramble frequency in Hz (only used when Scramble = Edit)."
+            " Range: 1300-4100, default: 3300"
+        )
         mem.extra.append(rs)
 
         # ── Optional Signaling ────────────────────────────────────────
@@ -2873,7 +3050,7 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         # settings occupy separate bytes (tone_id vs scrambler) and are
         # unrelated features on the radio.
         _5t_tid = self._clamp((int(_mem.tone_id) >> 4) & 0x0F, 0, 3)
-        rstype  = RadioSettingValueList(_TID_OPTIONS, current_index=_5t_tid)
+        rstype = RadioSettingValueList(_TID_OPTIONS, current_index=_5t_tid)
         rs = RadioSetting("fivetone_ptt_id", "5Tone PTT ID", rstype)
         mem.extra.append(rs)
 
@@ -2882,8 +3059,9 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         # 0=Standard DCS  1=Self-Define 0  2=Self-Define 1  3=Self-Define 2
         _SPECDCS_OPTS = ['Standard DCS', 'Self-Define 0',
                          'Self-Define 1', 'Self-Define 2']
-        _specdcs_val  = self._clamp(int(_mem.specdcs) & 0x0F, 0, 3)
-        rstype = RadioSettingValueList(_SPECDCS_OPTS, current_index=_specdcs_val)
+        _specdcs_val = self._clamp(int(_mem.specdcs) & 0x0F, 0, 3)
+        rstype = RadioSettingValueList(
+            _SPECDCS_OPTS, current_index=_specdcs_val)
         rs = RadioSetting("specdcs_mode", "Special DCS", rstype)
         mem.extra.append(rs)
 
@@ -2909,7 +3087,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         if _gmrs_notx:
             for e in mem.extra:
                 if e.get_name() == "tx_off":
-                    e.value.set_mutable(False)     # forced on, can't be cleared
+                    # forced on, can't be cleared
+                    e.value.set_mutable(False)
         if self._gmrs_mode():
             self._gmrs_features_off(mem)
             for e in mem.extra:
@@ -3009,15 +3188,20 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             name = setting.get_name()
             if name == "scrambler_mode":
                 idx = self._clamp(
-                    SCRAMBLE_MODES.index(str(setting.value)), 0, _SCRAMBLE_EDIT_IDX)
+                    SCRAMBLE_MODES.index(str(setting.value)),
+                    0,
+                    _SCRAMBLE_EDIT_IDX,
+                )
                 # Preserve Optional Signaling in low nibble
                 _mem.scrambler = (idx << 4) | (int(_mem.scrambler) & 0x0F)
             elif name == "scrambler_hz":
                 _mem.scramhz = self._clamp(int(setting.value), 1300, 4100)
             elif name == "tone_id":
-                # DTMF PTT ID: low nibble only; preserve 5Tone PTT ID in high nibble
+                # DTMF PTT ID: low nibble only; preserve 5Tone
+                #              PTT ID in high nibble
                 try:
-                    tid = self._clamp(_TID_OPTIONS.index(str(setting.value)), 0, 3)
+                    tid = self._clamp(_TID_OPTIONS.index(
+                        str(setting.value)), 0, 3)
                 except ValueError:
                     tid = 0
                 _mem.tone_id = (int(_mem.tone_id) & 0xF0) | tid
@@ -3040,12 +3224,14 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 _mem.specdcs = (int(_mem.specdcs) & 0x0F) | (_slot << 4)
             elif name == "os_2tone":
                 try:
-                    _mem.twotone_slot = self._clamp(int(str(setting.value)), 0, 31)
+                    _mem.twotone_slot = self._clamp(
+                        int(str(setting.value)), 0, 31)
                 except ValueError:
                     _mem.twotone_slot = 0
             elif name == "os_5tone":
                 try:
-                    _mem.fivetone_slot = self._clamp(int(str(setting.value)), 0, 99)
+                    _mem.fivetone_slot = self._clamp(
+                        int(str(setting.value)), 0, 99)
                 except ValueError:
                     _mem.fivetone_slot = 0
             elif name == "fivetone_ptt_id":
@@ -3053,7 +3239,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 # the user selected. Stored in tone_id high nibble regardless
                 # of what opt_sig_mode (scrambler low nibble) is set to.
                 try:
-                    tid = self._clamp(_TID_OPTIONS.index(str(setting.value)), 0, 3)
+                    tid = self._clamp(_TID_OPTIONS.index(
+                        str(setting.value)), 0, 3)
                 except ValueError:
                     tid = 0
                 _mem.tone_id = (int(_mem.tone_id) & 0x0F) | (tid << 4)
@@ -3233,7 +3420,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
     def _dtmf_decode(field):
         """Decode a raw u8[] DTMF id field to a display string.
         The radio stores 'E' for '*' and 'F' for '#'.
-        Space (0x20) is raw-memory padding, not a DTMF tone; it is silently skipped.
+        Space (0x20) is raw-memory padding, not a DTMF tone; it is
+        silently skipped.
         All other unrecognised bytes (including 0x00 padding) are discarded.
         """
         out = []
@@ -3294,7 +3482,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         bytes[6-7] = tone2_freq  LE u16 × 0.1 Hz  (use for T2 display)
         bytes[0-3] = period counts (round(2250000/Hz)) — NOT used for display.
         """
-        return int(getattr(slot, field))  # field is 'tone1_freq' or 'tone2_freq'
+        # field is 'tone1_freq' or 'tone2_freq'
+        return int(getattr(slot, field))
 
     @staticmethod
     def _2tone_slot_set_freq(slot, field, raw_freq_x10):
@@ -3333,7 +3522,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         setattr(obj, field_name, list(raw))
 
     def _2tone_get_btone_location(self):
-        """Second decode tone (BTone/DTone) location — NOT FOUND in 0x5011000 block.
+        """Second decode tone (BTone/DTone) location — NOT FOUND in
+        0x5011000 block.
 
         Three-trace diff confirmed bytes[1-2] and bytes[5-7] are always 0x00,
         so BTone is NOT stored there. bytes[10-12,15] change with frequency
@@ -3388,7 +3578,6 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
     # ── get_settings ─────────────────────────────────────────────────────
 
-
     _TWOTONE_PAIR_FORMATS = (
         ("A", "B"), ("A", "C"), ("A", "D"),
         ("B", "A"), ("B", "C"), ("B", "D"),
@@ -3440,7 +3629,9 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 ("twotone_menu", "inactive_freq_1"),
                 ("twotone_menu", "inactive_freq_2"),
             ]
-        for letter, role in zip([l for l in letters if l not in used], spare_roles):
+        for letter, role in zip(
+            [x for x in letters if x not in used], spare_roles
+        ):
             fields[letter] = role
         return fields
 
@@ -3492,32 +3683,32 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             bytes(self._memobj.twotone_menu.get_raw())[:16])
 
     def get_settings(self):
-        _fs   = self._memobj.func_settings
-        _dm   = self._memobj.dtmf_menu
-        _2tt  = self._memobj.twotone_timing   # 32-byte block from 0x5012000
-        _dl   = self._memobj.dtmf_list
-        _ds   = self._memobj.dtmf_start
-        _de   = self._memobj.dtmf_end
-        _rk   = self._memobj.remote_kill
-        _rs   = self._memobj.remote_stun
-        _em   = self._memobj.emergency_info
-        _sm   = self._memobj.scan_menu
-        _sd   = self._memobj.startup_display
-        _ri   = self._memobj.radio_info
+        _fs = self._memobj.func_settings
+        _dm = self._memobj.dtmf_menu
+        _2tt = self._memobj.twotone_timing   # 32-byte block from 0x5012000
+        _dl = self._memobj.dtmf_list
+        _ds = self._memobj.dtmf_start
+        _de = self._memobj.dtmf_end
+        _rk = self._memobj.remote_kill
+        _rs = self._memobj.remote_stun
+        _em = self._memobj.emergency_info
+        _sm = self._memobj.scan_menu
+        _sd = self._memobj.startup_display
+        _ri = self._memobj.radio_info
 
         def _s(name, label, value_obj, group):
             rset = RadioSetting(name, label, value_obj)
             group.append(rset)
 
         # ── top-level group ───────────────────────────────────────────
-        group    = RadioSettings()
-        info     = RadioSettingGroup("info",     "Radio Info")
+        group = RadioSettings()
+        info = RadioSettingGroup("info",     "Radio Info")
         function = RadioSettingGroup("function", "Function Setup")
-        scan     = RadioSettingGroup("scan",     "Scan Menu")
+        scan = RadioSettingGroup("scan",     "Scan Menu")
         emergency = RadioSettingGroup("emergency", "Emergency Information")
-        dtmf     = RadioSettingGroup("dtmf",     "DTMF")
+        dtmf = RadioSettingGroup("dtmf",     "DTMF")
         dtmf_mem = RadioSettingGroup("dtmf_mem", "DTMF Encode List")
-        twotone  = RadioSettingGroup("twotone",  "2 Tone")
+        twotone = RadioSettingGroup("twotone",  "2 Tone")
         fivetone = RadioSettingGroup("fivetone", "5 Tone")
         comm_notes = RadioSettingGroup("comm_notes", "Communication Notes")
         group.append(info)
@@ -3559,11 +3750,15 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         _ver_rs.set_mutable(False)
         info.append(_ver_rset)
 
-        # Read serial_number and prod_date using _IMMUT_MMAP_OFF (verified 0x51EA).
+        # Read serial_number and prod_date using _IMMUT_MMAP_OFF
+        # (verified 0x51EA).
         # Serial trace confirms:
-        #   0x08002000 payload[16:32] = serial number  → mmap[_IMMUT_MMAP_OFF+16 : +32]
-        #   0x08002001 payload[0:10]  = production date → mmap[_IMMUT_MMAP_OFF+32 : +42]
-        _serial_raw = bytes(self._mmap[self._IMMUT_MMAP_OFF + 16:self._IMMUT_MMAP_OFF + 32])
+        #   0x08002000 payload[16:32] = serial number  →
+        #   mmap[_IMMUT_MMAP_OFF+16 : +32]
+        #   0x08002001 payload[0:10]  = production date →
+        #   mmap[_IMMUT_MMAP_OFF+32 : +42]
+        _serial_raw = bytes(
+            self._mmap[self._IMMUT_MMAP_OFF + 16:self._IMMUT_MMAP_OFF + 32])
         _serial = "".join(chr(b) for b in _serial_raw if 32 <= b < 127).strip()
         _serial_rs = RadioSettingValueString(
             minlength=0, maxlength=16, current=_serial,
@@ -3573,7 +3768,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         _serial_rs.set_mutable(False)
         info.append(_serial_rset)
 
-        _prod_raw = bytes(self._mmap[self._IMMUT_MMAP_OFF + 32:self._IMMUT_MMAP_OFF + 42])
+        _prod_raw = bytes(
+            self._mmap[self._IMMUT_MMAP_OFF + 32:self._IMMUT_MMAP_OFF + 42])
         _prod = "".join(chr(b) for b in _prod_raw if 32 <= b < 127).strip()
         _prod_rs = RadioSettingValueString(
             minlength=0, maxlength=10, current=_prod,
@@ -3585,7 +3781,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         # ── Function Setup ────────────────────────────────────────────
         # Startup display: 16-char field (two 8-char lines on screen).
-        # Non-printable bytes are replaced with spaces; trailing spaces stripped.
+        # Non-printable bytes are replaced with spaces; trailing
+        # spaces stripped.
         _sd_chars = "".join(
             c if 32 <= ord(c) < 127 else " "
             for c in self._str_from_mem(_sd.message).ljust(16))
@@ -3645,33 +3842,57 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            function)
 
         _vicedisp_opts = ["Frequency/Channel", "Battery Voltage", "Off"]
-        _s("func_settings.vicedisp", "Vice-Machine Display",
-           RadioSettingValueList(
-               _vicedisp_opts,
-               current_index=self._clamp(_fs.vicedisp, 0, len(_vicedisp_opts) - 1)),
-           function)
+        _s(
+            "func_settings.vicedisp",
+            "Vice-Machine Display",
+            RadioSettingValueList(
+                _vicedisp_opts,
+                current_index=self._clamp(
+                    _fs.vicedisp, 0, len(_vicedisp_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _sql_opts = [str(i) for i in range(0, 10)]
-        _s("func_settings.squelch", "Squelch Level",
-           RadioSettingValueList(
-               _sql_opts,
-               current_index=self._clamp(int(_fs.squelch), 0, len(_sql_opts) - 1)),
-           function)
+        _s(
+            "func_settings.squelch",
+            "Squelch Level",
+            RadioSettingValueList(
+                _sql_opts,
+                current_index=self._clamp(
+                    int(_fs.squelch), 0, len(_sql_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _scan_pause_opts = ["5", "10", "15", "SCP2"]
-        _s("func_settings.scan_pause", "Scan Pause Time (s)",
-           RadioSettingValueList(
-               _scan_pause_opts,
-               current_index=self._clamp(_fs.scan_pause, 0, len(_scan_pause_opts) - 1)),
-           function)
+        _s(
+            "func_settings.scan_pause",
+            "Scan Pause Time (s)",
+            RadioSettingValueList(
+                _scan_pause_opts,
+                current_index=self._clamp(
+                    _fs.scan_pause, 0, len(_scan_pause_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         # Backlight: list labels "1"-"5", stored as raw 0-4 (label = raw + 1).
         _bl_opts = [str(i) for i in range(1, 6)]
-        _s("func_settings.backlight", "Backlight Level",
-           RadioSettingValueList(
-               _bl_opts,
-               current_index=self._clamp(int(_fs.backlight), 0, len(_bl_opts) - 1)),
-           function)
+        _s(
+            "func_settings.backlight",
+            "Backlight Level",
+            RadioSettingValueList(
+                _bl_opts,
+                current_index=self._clamp(
+                    int(_fs.backlight), 0, len(_bl_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _sqltail_opts = ["Off", "55.2", "259.2"]
         _s("func_settings.sql_tail_elim", "Squelch Tail Elimination (Hz)",
@@ -3690,11 +3911,17 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            function)
 
         _tbst_opts = ["Off", "1750", "2100", "1000", "1450"]
-        _s("func_settings.tbst_freq", "TBST Frequency (Hz)",
-           RadioSettingValueList(
-               _tbst_opts,
-               current_index=self._clamp(_fs.tbst_freq, 0, len(_tbst_opts) - 1)),
-           function)
+        _s(
+            "func_settings.tbst_freq",
+            "TBST Frequency (Hz)",
+            RadioSettingValueList(
+                _tbst_opts,
+                current_index=self._clamp(
+                    _fs.tbst_freq, 0, len(_tbst_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _tailelim_opts = ["Off", "120 deg", "180 deg", "240 deg", "55hz"]
         _s("func_settings.tail_elim_type", "Tail Eliminator Type",
@@ -3705,11 +3932,17 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            function)
 
         _monikey_opts = ["Squelch Off Momentary", "Squelch Off"]
-        _s("func_settings.moni_key", "MONI Key Function",
-           RadioSettingValueList(
-               _monikey_opts,
-               current_index=self._clamp(_fs.moni_key, 0, len(_monikey_opts) - 1)),
-           function)
+        _s(
+            "func_settings.moni_key",
+            "MONI Key Function",
+            RadioSettingValueList(
+                _monikey_opts,
+                current_index=self._clamp(
+                    _fs.moni_key, 0, len(_monikey_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _tot_opts = ["Off"] + [str(i) for i in range(1, 31)]
         _s("func_settings.tot", "Time Out Timer (min)",
@@ -3719,32 +3952,56 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            function)
 
         _lang_opts = ["Simplified Chinese", "English", "Traditional Chinese"]
-        _s("func_settings.language", "Menu Language",
-           RadioSettingValueList(
-               _lang_opts,
-               current_index=self._clamp(_fs.language, 0, len(_lang_opts) - 1)),
-           function)
+        _s(
+            "func_settings.language",
+            "Menu Language",
+            RadioSettingValueList(
+                _lang_opts,
+                current_index=self._clamp(
+                    _fs.language, 0, len(_lang_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _disp_opts = ["Frequency", "Channel", "Name"]
-        _s("func_settings.dispmode", "Display Mode",
-           RadioSettingValueList(
-               _disp_opts,
-               current_index=self._clamp(_fs.dispmode, 0, len(_disp_opts) - 1)),
-           function)
+        _s(
+            "func_settings.dispmode",
+            "Display Mode",
+            RadioSettingValueList(
+                _disp_opts,
+                current_index=self._clamp(
+                    _fs.dispmode, 0, len(_disp_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _vox_lvl_opts = ["Off"] + [str(i) for i in range(1, 10)]
-        _s("func_settings.vox_level", "VOX Level",
-           RadioSettingValueList(
-               _vox_lvl_opts,
-               current_index=self._clamp(int(_fs.vox_level), 0, len(_vox_lvl_opts) - 1)),
-           function)
+        _s(
+            "func_settings.vox_level",
+            "VOX Level",
+            RadioSettingValueList(
+                _vox_lvl_opts,
+                current_index=self._clamp(
+                    int(_fs.vox_level), 0, len(_vox_lvl_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _vox_delay_opts = [str(round(i / 10, 1)) for i in range(5, 51)]
-        _s("func_settings.vox_delay", "VOX Delay (s)",
-           RadioSettingValueList(
-               _vox_delay_opts,
-               current_index=self._clamp(_fs.vox_delay, 0, len(_vox_delay_opts) - 1)),
-           function)
+        _s(
+            "func_settings.vox_delay",
+            "VOX Delay (s)",
+            RadioSettingValueList(
+                _vox_delay_opts,
+                current_index=self._clamp(
+                    _fs.vox_delay, 0, len(_vox_delay_opts) - 1
+                ),
+            ),
+            function,
+        )
 
         _s("func_settings.beep", "Beep",
            RadioSettingValueBoolean(bool(_fs.beep)),
@@ -3775,11 +4032,17 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             "Priority Channel 1",
             "Priority Channel 2",
             "Priority Channel 1 + Priority Channel 2"]
-        _s("scan_menu.prio_chan", "Priority Channel",
-           RadioSettingValueList(
-               _prio_opts,
-               current_index=self._clamp(_sm.prio_chan, 0, len(_prio_opts) - 1)),
-           scan)
+        _s(
+            "scan_menu.prio_chan",
+            "Priority Channel",
+            RadioSettingValueList(
+                _prio_opts,
+                current_index=self._clamp(
+                    _sm.prio_chan, 0, len(_prio_opts) - 1
+                ),
+            ),
+            scan,
+        )
 
         # prio_ch1_num/prio_ch2_num: ul16 LE, raw = channel - 1.
         # Confirmed by trace: raw=47 → channel 48. Map returns raw directly.
@@ -3808,17 +4071,29 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            scan)
 
         _lb_opts = [str(round(i / 10, 1)) for i in range(5, 51)]
-        _s("scan_menu.lookback_a", "Look Back Time A (s)",
-           RadioSettingValueList(
-               _lb_opts,
-               current_index=self._clamp(_sm.lookback_a, 0, len(_lb_opts) - 1)),
-           scan)
+        _s(
+            "scan_menu.lookback_a",
+            "Look Back Time A (s)",
+            RadioSettingValueList(
+                _lb_opts,
+                current_index=self._clamp(
+                    _sm.lookback_a, 0, len(_lb_opts) - 1
+                ),
+            ),
+            scan,
+        )
 
-        _s("scan_menu.lookback_b", "Look Back Time B (s)",
-           RadioSettingValueList(
-               _lb_opts,
-               current_index=self._clamp(_sm.lookback_b, 0, len(_lb_opts) - 1)),
-           scan)
+        _s(
+            "scan_menu.lookback_b",
+            "Look Back Time B (s)",
+            RadioSettingValueList(
+                _lb_opts,
+                current_index=self._clamp(
+                    _sm.lookback_b, 0, len(_lb_opts) - 1
+                ),
+            ),
+            scan,
+        )
 
         _do_opts = [str(round(i / 10, 1)) for i in range(1, 51)]
         _s("scan_menu.dropout_delay", "Dropout Delay (s)",
@@ -3844,11 +4119,15 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         _alarm_opts = ["Alarm", "Transpond + Background",
                        "Transpond + Alarm", "Both"]
-        _s("emergency_info.emergency_alarm",
-           "Emergency Alarm",
-           RadioSettingValueList(_alarm_opts,
-                                 current_index=self._clamp(int(_em.emergency_alarm), 0, 3)),
-           emergency)
+        _s(
+            "emergency_info.emergency_alarm",
+            "Emergency Alarm",
+            RadioSettingValueList(
+                _alarm_opts,
+                current_index=self._clamp(int(_em.emergency_alarm), 0, 3),
+            ),
+            emergency,
+        )
 
         _eni_type_opts = ["None", "DTMF", "5Tone"]
         _eni_type_idx = self._clamp(int(_em.eni_type), 0, 2)
@@ -3858,14 +4137,17 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            emergency)
 
         # Emergency ID — single combined list always showing both DTMF (M1-M16)
-        # and 5Tone (1-99) ranges.  The settings page is not live, so basing the
+        # and 5Tone (1-99) ranges.  The settings page is not
+        # live, so basing the
         # visible options on ENI Type Select would leave users unable to change
         # the ID when they switch type in the same session.
         #
         # List layout (RadioSettingValueList index → raw eni_id byte):
         #   index  0-15  → M1-M16    DTMF slots,  raw = index   (M1→0, M16→15)
-        #   index 16-114 → 1-99      5Tone IDs,   raw = index-15 (1→raw1, 99→raw99)
-        _eni_id_opts = [f"M{i}" for i in range(1, 17)] + [str(i) for i in range(1, 100)]
+        #   index 16-114 → 1-99      5Tone IDs,   raw = index-15
+        #   (1→raw1, 99→raw99)
+        _eni_id_opts = [f"M{i}" for i in range(
+            1, 17)] + [str(i) for i in range(1, 100)]
         _eni_id_raw = self._clamp(int(_em.eni_id), 0, 99)
         if _eni_type_idx == 1:          # DTMF: M1-M16
             _eni_cur_idx = self._clamp(_eni_id_raw, 0, 15)
@@ -3891,13 +4173,18 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
            emergency)
 
         _send_opts = ["Assigned Channel", "Selected Channel"]
-        _s("emergency_info.eni_send_select",
-           "Emergency ENI Send Select",
-           RadioSettingValueList(_send_opts,
-                                 current_index=self._clamp(int(_em.eni_send_select), 0, 1)),
-           emergency)
+        _s(
+            "emergency_info.eni_send_select",
+            "Emergency ENI Send Select",
+            RadioSettingValueList(
+                _send_opts,
+                current_index=self._clamp(int(_em.eni_send_select), 0, 1),
+            ),
+            emergency,
+        )
 
-        # Emergency Channel — bytes[8-9] LE u16, 0-based (raw 499 = channel 500)
+        # Emergency Channel — bytes[8-9] LE u16, 0-based (raw
+        # 499 = channel 500)
         _ch_map = [(str(i), i - 1) for i in range(1, 501)]
         _ch_raw = self._clamp(int(_em.emergency_ch), 0, 499)
         _s("emergency_info.emergency_ch", "Emergency Channel",
@@ -3913,11 +4200,17 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         # ── DTMF ──────────────────────────────────────────────────────
         _dtmftt_opts = ["50", "100", "200", "300", "500"]
-        _s("func_settings.dtmf_trans", "DTMF Transmit Time (ms)",
-           RadioSettingValueList(
-               _dtmftt_opts,
-               current_index=self._clamp(_fs.dtmf_trans, 0, len(_dtmftt_opts) - 1)),
-           dtmf)
+        _s(
+            "func_settings.dtmf_trans",
+            "DTMF Transmit Time (ms)",
+            RadioSettingValueList(
+                _dtmftt_opts,
+                current_index=self._clamp(
+                    _fs.dtmf_trans, 0, len(_dtmftt_opts) - 1
+                ),
+            ),
+            dtmf,
+        )
 
         # Out-of-range bytes (e.g. 0xFF on erased data) show as "0" so the
         # 3-digit value is stable across get -> set -> get.
@@ -3926,14 +4219,22 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         _self_id_rs = RadioSettingValueString(minlength=0, maxlength=3,
                                               current=_self_id,
                                               charset="0123456789 ")
-        _self_id_rset = RadioSetting("dtmf_menu.self_id", "DTMF Self ID", _self_id_rs)
+        _self_id_rset = RadioSetting(
+            "dtmf_menu.self_id", "DTMF Self ID", _self_id_rs)
         _self_id_rset.set_doc("Valid characters: 0-9 only (up to 3 digits)")
         dtmf.append(_self_id_rset)
 
-        _ic_map = [("A", 10), ("B", 11), ("C", 12), ("D", 13), ("*", 14), ("#", 15)]
-        _ic_rset = RadioSetting("dtmf_menu.interval_char", "DTMF Interval Character",
-                              RadioSettingValueMap(_ic_map, int(_dm.interval_char)))
-        _ic_rset.set_doc("Character sent between DTMF code repetitions. Valid: A, B, C, D, *, #")
+        _ic_map = [("A", 10), ("B", 11), ("C", 12),
+                   ("D", 13), ("*", 14), ("#", 15)]
+        _ic_rset = RadioSetting(
+            "dtmf_menu.interval_char",
+            "DTMF Interval Character",
+            RadioSettingValueMap(_ic_map, int(_dm.interval_char)),
+        )
+        _ic_rset.set_doc(
+            "Character sent between DTMF code repetitions. Valid: A, B, C, D,"
+            " *, #"
+        )
         dtmf.append(_ic_rset)
 
         _gc_map = [("Off", 0), ("A", 10), ("B", 11),
@@ -3987,16 +4288,22 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             minlength=0, maxlength=16,
             current=self._dtmf_decode(_ds.id),
             charset=self.DTMF_CHARSET)
-        _ptt_s_rset = RadioSetting("dtmf_start.id", "PTT ID Starting (BOT)", _ptt_s_rs)
-        _ptt_s_rset.set_doc("Sent at beginning of transmission (BOT). Valid: 0-9, A, B, C, D, *, #")
+        _ptt_s_rset = RadioSetting(
+            "dtmf_start.id", "PTT ID Starting (BOT)", _ptt_s_rs)
+        _ptt_s_rset.set_doc(
+            "Sent at beginning of transmission (BOT). Valid: 0-9, A, B, C, D,"
+            " *, #"
+        )
         dtmf.append(_ptt_s_rset)
 
         _ptt_e_rs = RadioSettingValueString(
             minlength=0, maxlength=16,
             current=self._dtmf_decode(_de.id),
             charset=self.DTMF_CHARSET)
-        _ptt_e_rset = RadioSetting("dtmf_end.id", "PTT ID Ending (EOT)", _ptt_e_rs)
-        _ptt_e_rset.set_doc("Sent at end of transmission (EOT). Valid: 0-9, A, B, C, D, *, #")
+        _ptt_e_rset = RadioSetting(
+            "dtmf_end.id", "PTT ID Ending (EOT)", _ptt_e_rs)
+        _ptt_e_rset.set_doc(
+            "Sent at end of transmission (EOT). Valid: 0-9, A, B, C, D, *, #")
         dtmf.append(_ptt_e_rset)
 
         _rk_rs = RadioSettingValueString(
@@ -4004,7 +4311,10 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             current=self._rs_rk_decode(_rk),
             charset=self.DTMF_CHARSET)
         _rk_rset = RadioSetting("remote_kill.id", "Remote Kill", _rk_rs)
-        _rk_rset.set_doc("DTMF code to remotely kill this radio (up to 14 chars). Valid: 0-9, A, B, C, D, *, #")
+        _rk_rset.set_doc(
+            "DTMF code to remotely kill this radio (up to 14 chars). Valid:"
+            " 0-9, A, B, C, D, *, #"
+        )
         dtmf.append(_rk_rset)
 
         _rs_rs = RadioSettingValueString(
@@ -4012,28 +4322,36 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             current=self._rs_rk_decode(_rs),
             charset=self.DTMF_CHARSET)
         _rs_rset = RadioSetting("remote_stun.id", "Remote Stun", _rs_rs)
-        _rs_rset.set_doc("DTMF code to remotely stun this radio (up to 14 chars). Valid: 0-9, A, B, C, D, *, #")
+        _rs_rset.set_doc(
+            "DTMF code to remotely stun this radio (up to 14 chars). Valid:"
+            " 0-9, A, B, C, D, *, #"
+        )
         dtmf.append(_rs_rset)
 
         # ── DTMF Encode List ─────────────────────────────────────────
         for i in range(16):
-            _enc_rs   = RadioSettingValueString(
+            _enc_rs = RadioSettingValueString(
                 minlength=0, maxlength=16,
                 current=self._dtmf_decode(_dl[i].m),
                 charset=self.DTMF_CHARSET)
             _enc_rset = RadioSetting(f"dtmf_list[{i}].m", f"M{i + 1}", _enc_rs)
-            _enc_rset.set_doc("DTMF memory entry. Valid characters: 0-9, A, B, C, D, *, #")
+            _enc_rset.set_doc(
+                "DTMF memory entry. Valid characters: 0-9, A, B, C, D, *, #")
             dtmf_mem.append(_enc_rset)
 
         # ── 2 Tone ────────────────────────────────────────────────────
         # ALL fields now confirmed from two sources:
-        #   twotone_menu (0x5011000): ATone/CTone/DTone frequencies (role-based)
-        #   twotone_timing (0x5012000 stored slice): BTone, decode_response, call_format, all timing
-        # Guard: stored timing slice must be non-zero; if not, the packet is invalid (radio
+        #   twotone_menu (0x5011000): ATone/CTone/DTone
+        #                             frequencies (role-based)
+        #   twotone_timing (0x5012000 stored slice): BTone,
+        #   decode_response, call_format, all timing
+        # Guard: stored timing slice must be non-zero; if not,
+        #        the packet is invalid (radio
         # was in a corrupted state during download).  Show read-only warning
         # rather than letting wrong values be uploaded back to the radio.
         #
-        # Encode and Decode settings are now on the main 2 Tone page (no sub-groups).
+        # Encode and Decode settings are now on the main 2 Tone
+        # page (no sub-groups).
 
         def _2t_freq_str(raw):
             # Show exactly what a write would store, so get -> set -> get is
@@ -4045,9 +4363,11 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 return "0.0"
             return f"{max(2880, min(31160, raw)) / 10:.1f}"
 
-        # Timing bytes now live at offset [17:32] within the 32-byte stored block.
+        # Timing bytes now live at offset [17:32] within the
+        # 32-byte stored block.
         # Validate against zeros — if all zero the download was corrupt.
-        # Only a short/failed read of the timing packet (flagged by do_download)
+        # Only a short/failed read of the timing packet (flagged
+        # by do_download)
         # hides the menu.  A radio that really holds zeros (e.g. after a reset
         # or an import) must still load: values are clamped for display so the
         # user can correct them and upload.
@@ -4059,12 +4379,18 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 current="INVALID: timing packet could not be read. "
                         "Check the cable, then re-download.")
             _warn_v.set_mutable(False)
-            twotone.append(RadioSetting("twotone_enc.invalid_warning",
-                                        "*** 2Tone Timing Data Invalid ***", _warn_v))
+            twotone.append(
+                RadioSetting(
+                    "twotone_enc.invalid_warning",
+                    "*** 2Tone Timing Data Invalid ***",
+                    _warn_v,
+                )
+            )
         else:
             # ── Encode fields ──────────────────────────────────────────
 
-            # 1st Tone Duration [s]  — twotone_timing byte[4], × 0.1s, range 0.5-10.0
+            # 1st Tone Duration [s]  — twotone_timing byte[4], ×
+            # 0.1s, range 0.5-10.0
             _dur_map = [(f"{v/10:.1f}", v) for v in range(5, 101)]
             _s("twotone_timing.first_tone_dur", "1st Tone Duration [s]",
                RadioSettingValueMap(
@@ -4090,7 +4416,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                    _gap_map, self._clamp(int(_2tt.gap_time), 0, 20)),
                twotone)
 
-            # Auto Reset Time [s]  — twotone_timing byte[8], × 0.1s, range 0.0-25.0
+            # Auto Reset Time [s]  — twotone_timing byte[8], ×
+            # 0.1s, range 0.0-25.0
             _auto_map = [(f"{v/10:.1f}", v) for v in range(0, 251)]
             _s("twotone_timing.auto_reset", "Auto Reset Time [s]",
                RadioSettingValueMap(
@@ -4116,7 +4443,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                    current_index=self._clamp(int(_2tt.call_format), 0, 14)),
                twotone)
 
-            # Decoding Response  — twotone_timing byte[3], 0=None 1=Beep Tone 2=+TX
+            # Decoding Response  — twotone_timing byte[3],
+            # 0=None 1=Beep Tone 2=+TX
             _dr_opts = ["None", "Beep Tone", "Beep Tone & Respond"]
             _s("twotone_timing.decode_response", "Decoding Response",
                RadioSettingValueList(
@@ -4137,17 +4465,20 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     f"{_letter}-Tone Frequency [Hz]", _tone_v)
                 _role_obj, _role_attr = _role_fields[_letter]
                 _tone_s.set_doc(
-                    f"Logical {_letter}-Tone. For 2Tone Call Format {_cf_name}, "
-                    f"this is stored as {_role_obj}.{_role_attr}. "
-                    "Range 288.0-3116.0 Hz.")
+                    f"Logical {_letter}-Tone. For 2Tone Call Format"
+                    f" {_cf_name}, this is stored as {_role_obj}.{_role_attr}."
+                    " Range 288.0-3116.0 Hz."
+                )
                 twotone.append(_tone_s)
 
         # ── 2 Tone Slot List ──────────────────────────────────────────
         # bytes[4-5]=T1 LE u16 × 0.1 Hz, bytes[6-7]=T2. bytes[0-3] are
-        # hardware period counts (2250000/Hz) written alongside the freq fields.
+        # hardware period counts (2250000/Hz) written alongside
+        # the freq fields.
         # Flattened: all 32 × 3 = 96 settings sit directly on the Encode Tones
         # page.  Field names are prefixed "No. 00 …" through "No. 31 …".
-        # The group key stays "twotone_list" so set_settings routing is unchanged.
+        # The group key stays "twotone_list" so set_settings
+        # routing is unchanged.
         _2tl = self._memobj.twotone_list
         _2t_slot_grp = RadioSettingGroup("twotone_list", "Encode Tones")
         twotone.append(_2t_slot_grp)
@@ -4175,9 +4506,11 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     f"No. {i:02d} {_suffix}", _freq_sv))
 
         # ── 5 Tone ────────────────────────────────────────────────────
-        # Common controls, PTT ID BOT/EOT, Information Code Function, and Encode
+        # Common controls, PTT ID BOT/EOT, Information Code
+        # Function, and Encode
         # Slots are all shown here.  Editable fields (common settings, encode
-        # standard, time, info codes) are written on upload.  Diagnostic/raw-dump
+        # standard, time, info codes) are written on upload.
+        # Diagnostic/raw-dump
         # fields are read-only.  See set_settings for the full write handler.
         _5T_STDS = [
             "ZVEI1", "ZVEI2", "ZVEI3", "PZVEI", "DZVEI", "PDZVEI",
@@ -4196,7 +4529,9 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             return s
 
         def _5_ascii(data):
-            return "".join(chr(b) if 32 <= b < 127 else "" for b in data).rstrip("\x00")
+            return "".join(
+                chr(b) if 32 <= b < 127 else "" for b in data
+            ).rstrip("\x00")
 
         def _5_detect_mode(payload, active_len):
             active = _5_hex(payload, active_len)
@@ -4210,16 +4545,22 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 return "ANI"
             return "Normal"
 
-        def _5_add_readonly_text(group_obj, name, label, value, max_len=64, doc=None):
-            rs = RadioSettingValueString(minlength=0, maxlength=max_len, current=str(value))
+        def _5_add_readonly_text(
+            group_obj, name, label, value, max_len=64, doc=None
+        ):
+            rs = RadioSettingValueString(
+                minlength=0, maxlength=max_len, current=str(value))
             rs.set_mutable(False)
             setting = RadioSetting(name, label, rs)
             if doc:
                 setting.set_doc(doc)
             group_obj.append(setting)
 
-        def _5_add_list(group_obj, name, label, choices, current, mutable=True):
-            idx = choices.index(current) if current in choices else len(choices) - 1
+        def _5_add_list(
+            group_obj, name, label, choices, current, mutable=True
+        ):
+            idx = choices.index(
+                current) if current in choices else len(choices) - 1
             rsv = RadioSettingValueList(choices, current_index=idx)
             if not mutable:
                 rsv.set_mutable(False)
@@ -4227,43 +4568,59 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
 
         def _5_add_time(group_obj, name, raw, label="Time of Encode (ms)",
                         allow_unset=True):
-            # raw = time_10ms field; 0 = unset/blank slot, valid range 30–100 ms.
-            # Map value is the ms integer so set_settings can compute raw = val // 10.
-            # allow_unset=False (PTT ID Start/End): the CPS has no "unset" choice
+            # raw = time_10ms field; 0 = unset/blank slot, valid
+            # range 30–100 ms.
+            # Map value is the ms integer so set_settings can
+            # compute raw = val // 10.
+            # allow_unset=False (PTT ID Start/End): the CPS has
+            # no "unset" choice
             # (30-100 ms only) and shows 70 ms for a factory-reset record whose
             # byte is 0, so 0 / out-of-range reads as 70 ms.
             ms = int(raw) * 10
             vals = ([("0 (unset)", 0)] if allow_unset else []) + \
                 [(f"{v} ms", v) for v in range(30, 101, 10)]
             valid = {v for _, v in vals}
-            cur = ms if ms in valid else (0 if (ms == 0 and allow_unset) else 70)
+            cur = ms if ms in valid else (
+                0 if (ms == 0 and allow_unset) else 70)
             group_obj.append(RadioSetting(name, label,
                                           RadioSettingValueMap(vals, cur)))
 
         def _5_add_map(group_obj, name, label, vals, cur):
-            # Editable RadioSettingValueMap; cur snapped to nearest valid value.
+            # Editable RadioSettingValueMap; cur snapped to
+            # nearest valid value.
             valid = {v for _, v in vals}
             cur = cur if cur in valid else vals[0][1]
-            group_obj.append(RadioSetting(name, label, RadioSettingValueMap(vals, cur)))
+            group_obj.append(RadioSetting(
+                name, label, RadioSettingValueMap(vals, cur)))
 
-        # 5Tone common controls (editable) and diagnostics — shown directly on 5 Tone page
+        # 5Tone common controls (editable) and diagnostics —
+        # shown directly on 5 Tone page
         ft_common = fivetone
         _fc = _5_bytes(self._memobj.fivetone_common.data)
         # Safe byte accessor for fivetone_common.data with fallback default.
-        _5_b = lambda idx, default=0: (_fc[idx] if len(_fc) > idx else default)
+
+        def _5_b(idx, default=0):
+            return _fc[idx] if len(_fc) > idx else default
 
         # Confirmed byte layout from 0x06012000 trace (2026-06):
-        #   frame: 57 06 01 20 00 00 00 00 05 07 01 02 03 04 05 00 01 01 00 00 01 00 0B 00 00 01
-        #   data[2]    Decoding Standard, zero-based list index (0=ZVEI1, 1=ZVEI2 ...)
-        #              CONFIRMED by CPS uploads 5ToneZVEI1 / 5ToneZVEI2 (byte 2 0 -> 1)
-        #   data[3]    constant 0x05 in every CPS trace; purpose unknown, preserved
+        #   frame: 57 06 01 20 00 00 00 00 05 07 01 02 03 04 05
+        #          00 01 01 00 00 01 00 0B 00 00 01
+        #   data[2]    Decoding Standard, zero-based list index
+        #   (0=ZVEI1, 1=ZVEI2 ...)
+        #              CONFIRMED by CPS uploads 5ToneZVEI1 /
+        #              5ToneZVEI2 (byte 2 0 -> 1)
+        #   data[3]    constant 0x05 in every CPS trace; purpose
+        #   unknown, preserved
         #   data[4]    Decode Tone Time raw (× 10 ms)
-        #   data[5:10] Self ID digits (low nibble of each byte → 01 02 03 04 05 = "12345")
-        #   data[10]   Decoding Response (0=None 1=Beep Tone 2=Beep Tone & Respond)
+        #   data[5:10] Self ID digits (low nibble of each byte →
+        #   01 02 03 04 05 = "12345")
+        #   data[10]   Decoding Response (0=None 1=Beep Tone
+        #   2=Beep Tone & Respond)
         #   data[11]   Pretime raw (× 10 ms)
         #   data[12]   Time-Lapse After Encode raw (× 10 ms)
         #   data[13]   PTT ID Pause (0=Off, 5–75 = seconds)  CONFIRMED by CPS
-        #              uploads PTT_Pause_5 / PTT_Pause_Off (only this byte differs)
+        #              uploads PTT_Pause_5 / PTT_Pause_Off (only
+        #              this byte differs)
         #   data[14]   Auto Reset raw (× 0.1 s; stored directly, not ×10)
         #   data[15]   First Delay raw (× 10 ms)
         #   data[16]   Side Tone (0=Off 1=On)
@@ -4291,10 +4648,15 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             RadioSettingValueList(_5T_STDS, current_index=_std_idx)))
 
         _resp_opts = ["None", "Beep Tone", "Beep Tone & Respond"]
-        ft_common.append(RadioSetting(
-            "fivetone.common.decode_response", "Decoding Response",
-            RadioSettingValueList(_resp_opts,
-                current_index=self._clamp(_5_b(10, 0), 0, 2))))
+        ft_common.append(
+            RadioSetting(
+                "fivetone.common.decode_response",
+                "Decoding Response",
+                RadioSettingValueList(
+                    _resp_opts, current_index=self._clamp(_5_b(10, 0), 0, 2)
+                ),
+            )
+        )
 
         _5_add_map(ft_common, "fivetone.common.decode_tone_time",
                    "Decode Tone Time (ms)",
@@ -4307,30 +4669,43 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                    "Time-Lapse After Encode (ms)",
                    [(f"{v}", v) for v in range(10, 2551, 10)],
                    self._clamp(_5_b(12, 1) * 10, 10, 2550))
-        _5_add_map(ft_common, "fivetone.common.auto_reset", "Auto Reset Time (s)",
-                   [(f"{v/10:.1f}", v) for v in range(0, 251)],
-                   self._clamp(_5_b(14, 0), 0, 250))
+        _5_add_map(
+            ft_common,
+            "fivetone.common.auto_reset",
+            "Auto Reset Time (s)",
+            [(f"{v/10:.1f}", v) for v in range(0, 251)],
+            self._clamp(_5_b(14, 0), 0, 250),
+        )
         _pttid_raw = _5_b(13, 0)
         _pttid_cur = _pttid_raw if 5 <= _pttid_raw <= 75 else 0
         _5_add_map(ft_common, "fivetone.common.pttid_pause",
                    "PTT ID Pause Time (s)",
                    [("Off", 0)] + [(f"{v}", v) for v in range(5, 76)],
                    _pttid_cur)
-        _5_add_map(ft_common, "fivetone.common.first_delay", "First Delay (ms)",
-                   [(f"{v}", v) for v in range(10, 2551, 10)],
-                   self._clamp(_5_b(15, 1) * 10, 10, 2550))
+        _5_add_map(
+            ft_common,
+            "fivetone.common.first_delay",
+            "First Delay (ms)",
+            [(f"{v}", v) for v in range(10, 2551, 10)],
+            self._clamp(_5_b(15, 1) * 10, 10, 2550),
+        )
         ft_common.append(RadioSetting(
             "fivetone.common.side_tone", "Side Tone",
             RadioSettingValueBoolean(bool(_5_b(16, 0)))))
-        _stop_vals = [("Off", 0), ("B", 0x0B), ("C", 0x0C), ("D", 0x0D), ("F", 0x0F)]
+        _stop_vals = [("Off", 0), ("B", 0x0B), ("C", 0x0C),
+                      ("D", 0x0D), ("F", 0x0F)]
         _5_add_map(ft_common, "fivetone.common.stop_code", "Stop Code",
                    _stop_vals, _5_b(18, 0))
         _5_add_map(ft_common, "fivetone.common.stop_time", "Stop Time (ms)",
                    [(f"{v}", v) for v in range(0, 2551, 10)],
                    self._clamp(_5_b(19, 0) * 10, 0, 2550))
-        _5_add_map(ft_common, "fivetone.common.decode_time", "Decode Time (ms)",
-                   [(f"{v}", v) for v in range(0, 2001, 10)],
-                   self._clamp(_5_b(20, 1) * 10, 0, 2000))
+        _5_add_map(
+            ft_common,
+            "fivetone.common.decode_time",
+            "Decode Time (ms)",
+            [(f"{v}", v) for v in range(0, 2001, 10)],
+            self._clamp(_5_b(20, 1) * 10, 0, 2000),
+        )
         # (0x06021000 raw diagnostic field removed — not displayed)
 
         # PTT ID Starting/Ending records — shown directly on 5 Tone page
@@ -4343,32 +4718,67 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             mode = _5_detect_mode(payload, active_len)
             subgroup = RadioSettingGroup(f"fivetone_{key}", label)
             parent.append(subgroup)
-            _std_idx = self._clamp(data[1] if len(data) > 1 else 0, 0, len(_5T_STDS) - 1)
+            _std_idx = self._clamp(data[1] if len(
+                data) > 1 else 0, 0, len(_5T_STDS) - 1)
             subgroup.append(RadioSetting(
                 f"fivetone.{key}.decode_standard", "Decode Standard",
                 RadioSettingValueList(_5T_STDS, current_index=_std_idx)))
-            _5_add_list(subgroup, f"fivetone.{key}.mode", "Detected Special Call",
-                        _5T_MODES, mode, mutable=False)
+            _5_add_list(
+                subgroup,
+                f"fivetone.{key}.mode",
+                "Detected Special Call",
+                _5T_MODES,
+                mode,
+                mutable=False,
+            )
             _5_add_time(subgroup, f"fivetone.{key}.time", data[3],
                         label="Decode Time (ms)", allow_unset=False)
-            _5_add_readonly_text(subgroup, f"fivetone.{key}.active", "CPS active payload / Encode ID",
-                                 _5_hex(payload, active_len), 32)
-            _5_add_readonly_text(subgroup, f"fivetone.{key}.raw", "Raw record", _5_hex(data), 40)
+            _5_add_readonly_text(
+                subgroup,
+                f"fivetone.{key}.active",
+                "CPS active payload / Encode ID",
+                _5_hex(payload, active_len),
+                32,
+            )
+            _5_add_readonly_text(
+                subgroup, f"fivetone.{key}.raw", "Raw record", _5_hex(data), 40
+            )
             if mode == "Send Message":
-                _5_add_readonly_text(subgroup, f"fivetone.{key}.other_side_raw",
-                                     "Send Message Other Side ID raw", _5_hex(payload[:4]), 16)
-                _5_add_readonly_text(subgroup, f"fivetone.{key}.message",
-                                     "Send Message text", _5_ascii(payload[4:10]), 12)
+                _5_add_readonly_text(
+                    subgroup,
+                    f"fivetone.{key}.other_side_raw",
+                    "Send Message Other Side ID raw",
+                    _5_hex(payload[:4]),
+                    16,
+                )
+                _5_add_readonly_text(
+                    subgroup,
+                    f"fivetone.{key}.message",
+                    "Send Message text",
+                    _5_ascii(payload[4:10]),
+                    12,
+                )
             elif mode == "ANI":
-                _5_add_readonly_text(subgroup, f"fivetone.{key}.ani_raw",
-                                     "ANI raw payload", _5_hex(payload[:6]), 16)
+                _5_add_readonly_text(
+                    subgroup,
+                    f"fivetone.{key}.ani_raw",
+                    "ANI raw payload",
+                    _5_hex(payload[:6]),
+                    16,
+                )
             elif mode == "PTTID":
-                _5_add_readonly_text(subgroup, f"fivetone.{key}.pttid_raw",
-                                     "PTTID raw payload", _5_hex(payload[:4]), 16)
+                _5_add_readonly_text(
+                    subgroup,
+                    f"fivetone.{key}.pttid_raw",
+                    "PTTID raw payload",
+                    _5_hex(payload[:4]),
+                    16,
+                )
 
-        _5_add_pttid_record(ft_pttid, "bot", "PTT ID Starting (BOT)", self._memobj.cand_2051)
-        _5_add_pttid_record(ft_pttid, "eot", "PTT ID Ending (EOT)", self._memobj.cand_2061)
-
+        _5_add_pttid_record(
+            ft_pttid, "bot", "PTT ID Starting (BOT)", self._memobj.cand_2051)
+        _5_add_pttid_record(
+            ft_pttid, "eot", "PTT ID Ending (EOT)", self._memobj.cand_2061)
 
         # Information Code Function records — flattened: all 24 settings
         # (8 × Function Option + Decoding Response + Information ID) sit
@@ -4382,13 +4792,16 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         ]
         _info_resp_opts = ["None", "Beep Tone", "Beep Tone & Respond"]
         _info_hex_chars = "0123456789ABCDEF "
-        ft_info = RadioSettingGroup("fivetone_info_code_function", "Information Code Function")
+        ft_info = RadioSettingGroup(
+            "fivetone_info_code_function", "Information Code Function")
         fivetone.append(ft_info)
         for _idx in range(_FIVETONE_INFO_COUNT):
             _n = _idx + 1          # display number 1-8
-            _off = _FIVETONE_INFO_STORAGE_MMAP_OFF + (_idx * _FIVETONE_INFO_SIZE)
+            _off = _FIVETONE_INFO_STORAGE_MMAP_OFF + \
+                (_idx * _FIVETONE_INFO_SIZE)
             _raw = bytes(self._mmap[_off:_off + _FIVETONE_INFO_SIZE])
-            _raw = (_raw + (b"\x00" * _FIVETONE_INFO_SIZE))[:_FIVETONE_INFO_SIZE]
+            _raw = (_raw + (b"\x00" * _FIVETONE_INFO_SIZE)
+                    )[:_FIVETONE_INFO_SIZE]
             # A factory-reset radio holds 0xFF in every Information Code
             # record.  The CPS shows such out-of-range values as the defaults
             # (Squelch Off / None / empty ID), so do the same instead of
@@ -4435,14 +4848,18 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             payload = _5_bytes(rec.active_payload)
 
             # Name — bytes[24:31] of the 32-byte slot record (CPS confirmed).
-            # Read directly from mmap to avoid any bitwise_parse offset ambiguity;
+            # Read directly from mmap to avoid any bitwise_parse
+            # offset ambiguity;
             # set_settings writes back the same way.
-            # Validation: must be exactly 7 non-space printable chars, or empty.
+            # Validation: must be exactly 7 non-space printable
+            #             chars, or empty.
             _sname_off = (_FIVETONE_SLOTS_MMAP_OFF
                           + slot_idx * _FIVETONE_SLOT_SIZE
                           + _FIVETONE_SLOT_NAME_BYTE_OFF)
-            _sname_raw = bytes(self._mmap[_sname_off:_sname_off + _FIVETONE_SLOT_NAME_LEN])
-            # Decode: strip NUL bytes and trailing spaces (CPS uses both for blank slots)
+            _sname_raw = bytes(
+                self._mmap[_sname_off:_sname_off + _FIVETONE_SLOT_NAME_LEN])
+            # Decode: strip NUL bytes and trailing spaces (CPS
+            #         uses both for blank slots)
             _sname_str = "".join(
                 chr(c) for c in _sname_raw
                 if 0x20 <= c <= 0x7e).rstrip(" ")
@@ -4454,7 +4871,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     current=_sname_str,
                     charset=_FIVETONE_SLOT_NAME_CHARSET)))
 
-            std_idx = self._clamp(int(rec.encode_standard), 0, len(_5T_STDS) - 1)
+            std_idx = self._clamp(
+                int(rec.encode_standard), 0, len(_5T_STDS) - 1)
             ft_slots.append(RadioSetting(
                 f"fivetone.slot{slot_idx:02d}.standard",
                 f"No. {slot_idx} Encode Standard",
@@ -4463,8 +4881,13 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                         int(rec.time_10ms),
                         label=f"No. {slot_idx} Time of Encode (ms)",
                         allow_unset=False)
-            _5_add_readonly_text(ft_slots, f"fivetone.slot{slot_idx:02d}.raw_payload",
-                                 f"No. {slot_idx} Encode ID", _5_hex(payload), 48)
+            _5_add_readonly_text(
+                ft_slots,
+                f"fivetone.slot{slot_idx:02d}.raw_payload",
+                f"No. {slot_idx} Encode ID",
+                _5_hex(payload),
+                48,
+            )
 
         # ── Communication Notes ───────────────────────────────────────────
         # 128 paired entries (Note 000–127) shown as a flat list on one page.
@@ -4483,7 +4906,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     minlength=0, maxlength=5, current=_id_str,
                     charset=_COM_NOTE_CHARSET_ID + " ")))
 
-            # Name — uppercase A-Z and 0-9, max 6 visible chars, NUL-padded to 8
+            # Name — uppercase A-Z and 0-9, max 6 visible chars,
+            # NUL-padded to 8
             _nm_off = _COM_NOTE_NAME_MMAP_OFF + _cn_idx * _COM_NOTE_NAME_SIZE
             _nm_raw = bytes(self._mmap[_nm_off:_nm_off + _COM_NOTE_NAME_SIZE])
             _nm_str = "".join(
@@ -4502,7 +4926,7 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
     # ── DTMF helper ──────────────────────────────────────────────────────
 
     def _dtmf_set_mem(self, obj, setting, element):
-        """Write a DTMF string back into a u8[] field using E/* and F/# encoding."""
+        """Write a DTMF string into a u8[] field using E/* and F/# encoding."""
         encoded = self._dtmf_encode(str(element.value))
         setattr(obj, setting, encoded)
 
@@ -4599,6 +5023,7 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
         # This pass collects both pending UI values first and rejects early if
         # they match, leaving the mmap completely unmodified.
         _pending_rs_rk = {}
+
         def _collect_rs_rk(s):
             for el in s:
                 if not isinstance(el, RadioSetting):
@@ -4623,34 +5048,54 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             try:
                 name = element.get_name()
 
-                # ── 5Tone: write editable fields; skip computed/text/diagnostic ──
+                # ── 5Tone: write editable fields; skip
+                #           computed/text/diagnostic ──
                 # Editable: fivetone.common.*, encode_standard, time_10ms.
                 # Read-only (skip): mode detection, raw hex dumps, diagnostics.
-                # Note: all 5Tone setting names use "fivetone." prefix (dot, not underscore).
+                # Note: all 5Tone setting names use "fivetone."
+                #       prefix (dot, not underscore).
                 if name.startswith("fivetone."):
                     if name.startswith("fivetone.info_code"):
                         try:
                             _left, _field = name.rsplit(".", 1)
-                            _idx = int(_left.replace("fivetone.info_code", "")) - 1
+                            _idx = int(_left.replace(
+                                "fivetone.info_code", "")) - 1
                             if 0 <= _idx < _FIVETONE_INFO_COUNT:
                                 _off = (_FIVETONE_INFO_STORAGE_MMAP_OFF +
                                         (_idx * _FIVETONE_INFO_SIZE))
                                 if _field == "function_option":
-                                    _opts = ["Squelch Off", "Call All", "Emergency Alarm",
-                                             "Remotely Kill", "Remotely Stun",
-                                             "Remotely Wake Up", "Group Call"]
+                                    _opts = [
+                                        "Squelch Off",
+                                        "Call All",
+                                        "Emergency Alarm",
+                                        "Remotely Kill",
+                                        "Remotely Stun",
+                                        "Remotely Wake Up",
+                                        "Group Call",
+                                    ]
                                     _val = str(element.value)
-                                    self._mmap[_off] = (_opts.index(_val)
-                                                        if _val in _opts else
-                                                        self._clamp(int(element.value),
-                                                                    0, len(_opts) - 1))
+                                    self._mmap[_off] = (
+                                        _opts.index(_val)
+                                        if _val in _opts
+                                        else self._clamp(
+                                            int(element.value),
+                                            0,
+                                            len(_opts) - 1,
+                                        )
+                                    )
                                 elif _field == "decode_response":
-                                    _opts = ["None", "Beep Tone", "Beep Tone & Respond"]
+                                    _opts = ["None", "Beep Tone",
+                                             "Beep Tone & Respond"]
                                     _val = str(element.value)
-                                    self._mmap[_off + 1] = (_opts.index(_val)
-                                                            if _val in _opts else
-                                                            self._clamp(int(element.value),
-                                                                        0, len(_opts) - 1))
+                                    self._mmap[_off + 1] = (
+                                        _opts.index(_val)
+                                        if _val in _opts
+                                        else self._clamp(
+                                            int(element.value),
+                                            0,
+                                            len(_opts) - 1,
+                                        )
+                                    )
                                 elif _field == "information_id":
                                     _chars = "".join(
                                         ch for ch in str(element.value).upper()
@@ -4661,62 +5106,99 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                                             int(_chars[_pos], 16)
                                             if _pos < len(_chars) else 0)
                         except Exception as _e:
-                            LOG.warning("5Tone information code setting failed %r: %s",
-                                        name, _e)
+                            LOG.warning(
+                                "5Tone information code setting failed %r: %s",
+                                name,
+                                _e,
+                            )
                         continue
-                    if name in ("fivetone.bot.decode_standard", "fivetone.eot.decode_standard"):
-                        # data[1] holds the standard as a direct list index (0–13),
+                    if name in (
+                        "fivetone.bot.decode_standard",
+                        "fivetone.eot.decode_standard",
+                    ):
+                        # data[1] holds the standard as a direct
+                        # list index (0–13),
                         # matching the GET path in _5_add_pttid_record.
-                        # The common Decoding Standard (data[2]) is also a direct
+                        # The common Decoding Standard (data[2])
+                        # is also a direct
                         # zero-based index, so there is no raw offset anywhere.
                         try:
-                            _rec = self._memobj.cand_2051 if ".bot." in name else self._memobj.cand_2061
-                            _rec.data[1] = self._clamp(int(element.value), 0, 13)
+                            _rec = (
+                                self._memobj.cand_2051
+                                if ".bot." in name
+                                else self._memobj.cand_2061
+                            )
+                            _rec.data[1] = self._clamp(
+                                int(element.value), 0, 13)
                         except Exception as _e:
-                            LOG.warning("5Tone PTT ID decode standard setting failed %r: %s", name, _e)
+                            LOG.warning(
+                                "5Tone PTT ID decode standard setting failed"
+                                " %r: %s",
+                                name,
+                                _e,
+                            )
                         continue
                     if name.startswith("fivetone.common."):
-                        # Common block — byte offsets confirmed from 0x06012000 trace.
+                        # Common block — byte offsets confirmed
+                        # from 0x06012000 trace.
                         try:
                             _field = name.split(".", 2)[2]
                             _data = self._memobj.fivetone_common.data
                             if _field == "self_id":
                                 _digits = "".join(
-                                    ch for ch in str(element.value) if ch.isdigit())[:5]
+                                    ch
+                                    for ch in str(element.value)
+                                    if ch.isdigit()
+                                )[:5]
                                 _digits = _digits.ljust(5, "0")
                                 for _i, _ch in enumerate(_digits):
                                     _data[5 + _i] = int(_ch)
                             elif _field == "decode_standard":
                                 # zero-based list index: ZVEI1(0), ZVEI2(1), …
-                                _data[2] = self._clamp(int(element.value), 0, 13)
+                                _data[2] = self._clamp(
+                                    int(element.value), 0, 13)
                             elif _field == "decode_response":
-                                _data[10] = self._clamp(int(element.value), 0, 2)
+                                _data[10] = self._clamp(
+                                    int(element.value), 0, 2)
                             elif _field == "decode_tone_time":
-                                # raw = ms // 10; valid 3–10 (30–100 ms). Allow 0 (unset/default).
-                                _data[4] = self._clamp(int(element.value) // 10, 0, 10)
+                                # raw = ms // 10; valid 3–10 (30–100
+                                # ms). Allow 0 (unset/default).
+                                _data[4] = self._clamp(
+                                    int(element.value) // 10, 0, 10)
                             elif _field == "pretime":
-                                _data[11] = self._clamp(int(element.value) // 10, 1, 255)
+                                _data[11] = self._clamp(
+                                    int(element.value) // 10, 1, 255)
                             elif _field == "timelapse_after_encode":
-                                _data[12] = self._clamp(int(element.value) // 10, 1, 255)
+                                _data[12] = self._clamp(
+                                    int(element.value) // 10, 1, 255)
                             elif _field == "auto_reset":
-                                _data[14] = self._clamp(int(element.value), 0, 250)
+                                _data[14] = self._clamp(
+                                    int(element.value), 0, 250)
                             elif _field == "pttid_pause":
                                 _raw = int(element.value)
-                                _data[13] = 0 if _raw == 0 else self._clamp(_raw, 5, 75)
+                                _data[13] = 0 if _raw == 0 else self._clamp(
+                                    _raw, 5, 75)
                             elif _field == "first_delay":
-                                _data[15] = self._clamp(int(element.value) // 10, 1, 255)
+                                _data[15] = self._clamp(
+                                    int(element.value) // 10, 1, 255)
                             elif _field == "side_tone":
                                 _data[16] = 1 if bool(element.value) else 0
                             elif _field == "stop_code":
-                                _data[18] = self._clamp(int(element.value), 0, 15)
+                                _data[18] = self._clamp(
+                                    int(element.value), 0, 15)
                             elif _field == "stop_time":
-                                _data[19] = self._clamp(int(element.value) // 10, 0, 255)
+                                _data[19] = self._clamp(
+                                    int(element.value) // 10, 0, 255)
                             elif _field == "decode_time":
-                                _data[20] = self._clamp(int(element.value) // 10, 0, 200)
+                                _data[20] = self._clamp(
+                                    int(element.value) // 10, 0, 200)
                         except Exception as _e:
-                            LOG.warning("5Tone common setting failed %r: %s", name, _e)
+                            LOG.warning(
+                                "5Tone common setting failed %r: %s", name, _e)
                         continue
-                    if name.endswith(".name") and name.startswith("fivetone.slot"):
+                    if name.endswith(".name") and name.startswith(
+                        "fivetone.slot"
+                    ):
                         # Write the slot name directly to mmap at the confirmed
                         # byte offset, bypassing bitwise_parse ambiguity.
                         # Destination: bytes[24:31] of the 32-byte slot record
@@ -4730,12 +5212,15 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                         #               not valid; partial-length entries are
                         #               rejected to prevent corrupted names.
                         try:
-                            _slot_idx = int(name.split(".")[1][4:])  # "slot{NN}"[4:]
+                            # "slot{NN}"[4:]
+                            _slot_idx = int(name.split(".")[1][4:])
                             _sname_base = (_FIVETONE_SLOTS_MMAP_OFF
                                            + _slot_idx * _FIVETONE_SLOT_SIZE
                                            + _FIVETONE_SLOT_NAME_BYTE_OFF)
-                            # Strip trailing whitespace — CHIRP-next settingsedit
-                            # may pad the widget value to maxlength with spaces.
+                            # Strip trailing whitespace —
+                            # CHIRP-next settingsedit
+                            # may pad the widget value to
+                            # maxlength with spaces.
                             _sname_text = str(element.value).strip()
                             if not _sname_text:
                                 # Empty → NUL-fill; slot has no name
@@ -4744,19 +5229,25 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                             else:
                                 # Filter to printable ASCII (0x20–0x7E).
                                 # Spaces in the MIDDLE are valid; strip() above
-                                # already removed any leading/trailing spaces so
+                                # already removed any
+                                # leading/trailing spaces so
                                 # none can survive into the stored name.
                                 _sfiltered = bytes(
                                     c for c in
-                                    _sname_text.encode("ascii", errors="ignore")
+                                    _sname_text.encode(
+                                        "ascii", errors="ignore")
                                     if 0x20 <= c <= 0x7e)
                                 if len(_sfiltered) != _FIVETONE_SLOT_NAME_LEN:
                                     LOG.info(
-                                        "5Tone slot name validation failed for %r: "
-                                        "must be exactly %d printable chars with no "
-                                        "leading or trailing spaces (got %d chars "
-                                        "after filtering). Name not written.",
-                                        name, _FIVETONE_SLOT_NAME_LEN, len(_sfiltered))
+                                        "5Tone slot name validation failed for"
+                                        " %r: must be exactly %d printable"
+                                        " chars with no leading or trailing"
+                                        " spaces (got %d chars after"
+                                        " filtering). Name not written.",
+                                        name,
+                                        _FIVETONE_SLOT_NAME_LEN,
+                                        len(_sfiltered),
+                                    )
                                     _svalid = False
                                 else:
                                     # Exactly 7 valid chars — no padding needed
@@ -4765,38 +5256,60 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                             if _svalid:
                                 for _i, _b in enumerate(_senc):
                                     self._mmap[_sname_base + _i] = _b
-                                self._mmap[_sname_base + _FIVETONE_SLOT_NAME_LEN] = 0x00
+                                self._mmap[_sname_base +
+                                           _FIVETONE_SLOT_NAME_LEN] = 0x00
                         except Exception as _e:
-                            LOG.warning("5Tone slot name failed %r: %s", name, _e)
+                            LOG.warning(
+                                "5Tone slot name failed %r: %s", name, _e)
                     elif name.endswith(".standard"):
-                        # fivetone.slot{NN}.standard → fivetone_slots[NN].encode_standard
+                        # fivetone.slot{NN}.standard →
+                        # fivetone_slots[NN].encode_standard
                         try:
-                            _slot_idx = int(name.split(".")[1][4:])  # "slot{NN}"[4:]
-                            self._memobj.fivetone_slots[_slot_idx].encode_standard = \
-                                self._clamp(int(element.value), 0, 13)
+                            # "slot{NN}"[4:]
+                            _slot_idx = int(name.split(".")[1][4:])
+                            self._memobj.fivetone_slots[
+                                _slot_idx
+                            ].encode_standard = self._clamp(
+                                int(element.value), 0, 13
+                            )
                         except Exception as _e:
-                            LOG.warning("5Tone encode_standard failed %r: %s", name, _e)
+                            LOG.warning(
+                                "5Tone encode_standard failed %r: %s", name, _e
+                            )
                     elif name.endswith(".time"):
                         # map value is ms; radio field time_10ms = ms // 10
                         try:
-                            _raw_t = self._clamp(int(element.value) // 10, 0, 10)
+                            _raw_t = self._clamp(
+                                int(element.value) // 10, 0, 10)
                             if name.startswith("fivetone.slot"):
                                 _slot_idx = int(name.split(".")[1][4:])
                                 _srec = self._memobj.fivetone_slots[_slot_idx]
-                                # 0 byte displays as 70 ms; keep it unless changed
-                                if not (int(_srec.time_10ms) == 0 and _raw_t == 7):
+                                # 0 byte displays as 70 ms; keep
+                                # it unless changed
+                                if not (
+                                    int(_srec.time_10ms) == 0 and _raw_t == 7
+                                ):
                                     _srec.time_10ms = _raw_t
-                            elif name in ("fivetone.bot.time", "fivetone.eot.time"):
-                                _rec = (self._memobj.cand_2051 if ".bot." in name
-                                        else self._memobj.cand_2061)
+                            elif name in (
+                                "fivetone.bot.time",
+                                "fivetone.eot.time",
+                            ):
+                                _rec = (
+                                    self._memobj.cand_2051
+                                    if ".bot." in name
+                                    else self._memobj.cand_2061
+                                )
                                 # A 0 byte is displayed as 70 ms (the CPS
                                 # default); leave it at 0 unless the user
                                 # picks something other than 70 ms.
-                                if not (int(_rec.data[3]) == 0 and _raw_t == 7):
+                                if not (
+                                    int(_rec.data[3]) == 0 and _raw_t == 7
+                                ):
                                     _rec.data[3] = _raw_t
                         except Exception as _e:
                             LOG.warning("5Tone time failed %r: %s", name, _e)
-                    # All other fivetone.* names (mode, raw, active, diagnostics) → skip
+                    # All other fivetone.* names (mode, raw,
+                    # active, diagnostics) → skip
                     continue
 
                 # ── startup display: encode to exactly 16 ASCII bytes ──
@@ -4808,24 +5321,31 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     _cur = _cur.encode("ascii", errors="replace")[:16]
                     _new = (_half + _cur[8:]) if name.endswith("line1") \
                         else (_cur[:8] + _half)
-                    setattr(self._memobj.startup_display, "message", list(_new))
+                    setattr(self._memobj.startup_display,
+                            "message", list(_new))
                     continue
 
-                # ── backlight: list index 0-4 = raw 0-4; label "1"-"5" = raw+1 ──
+                # ── backlight: list index 0-4 = raw 0-4; label
+                #               "1"-"5" = raw+1 ──
                 if name == "func_settings.backlight":
                     setattr(self._memobj.func_settings, "backlight",
                             self._clamp(int(element.value), 0, 4))
                     continue
 
-                # ── MR channels: RadioSettingValueMap returns raw (0-indexed) directly ──
+                # ── MR channels: RadioSettingValueMap returns
+                #                 raw (0-indexed) directly ──
                 if name in ("func_settings.up_ch", "func_settings.dn_ch"):
                     field = name.split(".")[1]
                     setattr(self._memobj.func_settings, field,
                             self._clamp(int(element.value), 0, 499))
                     continue
 
-                # ── Priority channels: RadioSettingValueMap returns raw (0-indexed) directly ──
-                if name in ("scan_menu.prio_ch1_num", "scan_menu.prio_ch2_num"):
+                # ── Priority channels: RadioSettingValueMap returns
+                #                       raw (0-indexed) directly ──
+                if name in (
+                    "scan_menu.prio_ch1_num",
+                    "scan_menu.prio_ch2_num",
+                ):
                     field = name.split(".")[1]
                     setattr(self._memobj.scan_menu, field,
                             self._clamp(int(element.value), 0, 499))
@@ -4837,9 +5357,11 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                         continue
                     _em_obj = self._memobj.emergency_info
                     if _field == "emergency_alarm":
-                        _em_obj.emergency_alarm = self._clamp(int(element.value), 0, 3)
+                        _em_obj.emergency_alarm = self._clamp(
+                            int(element.value), 0, 3)
                     elif _field == "eni_type":
-                        _em_obj.eni_type = self._clamp(int(element.value), 0, 2)
+                        _em_obj.eni_type = self._clamp(
+                            int(element.value), 0, 2)
                     elif _field == "eni_id":
                         # Combined list index → raw eni_id byte:
                         #   index  0-15  → M1-M16 (DTMF): raw = index
@@ -4849,16 +5371,24 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                             _em_obj.eni_id = idx          # M1→raw0, M16→raw15
                         else:
                             _em_obj.eni_id = self._clamp(idx - 15, 1, 99)
-                    elif _field in ("alarm_time", "duration_tx", "duration_rx"):
-                        setattr(_em_obj, _field, self._clamp(int(element.value), 1, 255))
+                    elif _field in (
+                        "alarm_time",
+                        "duration_tx",
+                        "duration_rx",
+                    ):
+                        setattr(_em_obj, _field, self._clamp(
+                            int(element.value), 1, 255))
                     elif _field == "eni_send_select":
-                        _em_obj.eni_send_select = self._clamp(int(element.value), 0, 1)
+                        _em_obj.eni_send_select = self._clamp(
+                            int(element.value), 0, 1)
                     elif _field == "emergency_ch":
                         # 0-based LE u16: channel 1-500 stored as raw 0-499
-                        _em_obj.emergency_ch = self._clamp(int(element.value), 0, 499)
+                        _em_obj.emergency_ch = self._clamp(
+                            int(element.value), 0, 499)
                     elif _field == "emergency_cycle":
                         # 0=Continuous, 1-255
-                        _em_obj.emergency_cycle = self._clamp(int(element.value), 0, 255)
+                        _em_obj.emergency_cycle = self._clamp(
+                            int(element.value), 0, 255)
                     continue
 
                 # ── DTMF id fields: E/* and F/# encoding ──────────────
@@ -4872,16 +5402,21 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                 if name in ("remote_kill.id", "remote_stun.id"):
                     new_val = str(element.value).strip()
                     # Determine the other field's current decoded value
-                    other_name   = "remote_stun" if name == "remote_kill.id" else "remote_kill"
-                    other_val    = self._rs_rk_decode(
+                    other_name = (
+                        "remote_stun"
+                        if name == "remote_kill.id"
+                        else "remote_kill"
+                    )
+                    other_val = self._rs_rk_decode(
                         getattr(self._memobj, other_name)).strip()
                     _stored_val = self._rs_rk_decode(
                         getattr(self._memobj, name.split(".")[0])).strip()
                     if (new_val and other_val and new_val == other_val
                             and new_val != _stored_val):
                         raise errors.RadioError(
-                            f"Remote Kill and Remote Stun cannot be the same value "
-                            f"({new_val!r}). Change one before saving.")
+                            "Remote Kill and Remote Stun cannot be the same"
+                            f" value ({new_val!r}). Change one before saving."
+                        )
                     struct_name = name.split(".")[0]
                     obj = getattr(self._memobj, struct_name)
                     self._rs_rk_encode(new_val, obj)
@@ -4895,52 +5430,67 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                         self._dtmf_set_mem(
                             self._memobj.dtmf_list[idx], "m", element)
                     except (IndexError, ValueError) as _e:
-                        LOG.warning("dtmf_list index parse failed %r: %s", name, _e)
+                        LOG.warning(
+                            "dtmf_list index parse failed %r: %s", name, _e)
                     continue
 
                 # ── read-only fields: skip silently ───────────────────
                 if name in _READONLY_FIELDS:
                     continue
 
-                # ── dtmf_menu.self_id: string of up to 3 digits → u8[3] ──────────
+                # ── dtmf_menu.self_id: string of up to 3 digits
+                #                       → u8[3] ──────────
                 if name == "dtmf_menu.self_id":
-                    digits = [int(c) for c in str(element.value) if c.isdigit()][:3]
+                    digits = [
+                        int(c) for c in str(element.value) if c.isdigit()
+                    ][:3]
                     digits += [0] * (3 - len(digits))  # zero-pad to 3 bytes
                     for i, d in enumerate(digits):
                         self._memobj.dtmf_menu.self_id[i] = d
                     continue
 
                 # ── Logical 2Tone A/B/C/D tone frequencies ───────────────
-                if name.startswith("twotone_decode.") and name.endswith("tone_freq"):
-                    _letter = name[len("twotone_decode."):len("twotone_decode.") + 1].upper()
+                if name.startswith("twotone_decode.") and name.endswith(
+                    "tone_freq"
+                ):
+                    _letter = name[len("twotone_decode."):len(
+                        "twotone_decode.") + 1].upper()
                     if _letter in ("A", "B", "C", "D"):
                         self._2tone_set_logical_tone_raw(
                             _letter, self._2tone_freq_to_raw(element.value))
                     continue
 
-                # ── 2Tone timing fields (twotone_timing struct from 0x5012000) ─
+                # ── 2Tone timing fields (twotone_timing struct
+                # from 0x5012000) ─
                 if name.startswith("twotone_timing."):
                     _tf = name.split(".", 1)[1]
                     _tt = self._memobj.twotone_timing
                     if _tf == "first_tone_dur":
-                        _tt.first_tone_dur = self._clamp(int(element.value), 5, 100)
+                        _tt.first_tone_dur = self._clamp(
+                            int(element.value), 5, 100)
                     elif _tf == "second_tone_dur":
-                        _tt.second_tone_dur = self._clamp(int(element.value), 5, 100)
+                        _tt.second_tone_dur = self._clamp(
+                            int(element.value), 5, 100)
                     elif _tf == "long_tone_dur":
-                        _tt.long_tone_dur = self._clamp(int(element.value), 5, 100)
+                        _tt.long_tone_dur = self._clamp(
+                            int(element.value), 5, 100)
                     elif _tf == "gap_time":
                         _tt.gap_time = self._clamp(int(element.value), 0, 20)
                     elif _tf == "auto_reset":
-                        _tt.auto_reset = self._clamp(int(element.value), 0, 250)
+                        _tt.auto_reset = self._clamp(
+                            int(element.value), 0, 250)
                     elif _tf == "side_tone":
                         _tt.side_tone = 1 if bool(element.value) else 0
                     elif _tf == "decode_response":
-                        _tt.decode_response = self._clamp(int(element.value), 0, 2)
+                        _tt.decode_response = self._clamp(
+                            int(element.value), 0, 2)
                     elif _tf == "call_format":
-                        _tt.call_format = self._clamp(int(element.value), 0, 14)
+                        _tt.call_format = self._clamp(
+                            int(element.value), 0, 14)
                     elif _tf == "btone_freq":
                         try:
-                            raw_hz = max(2880, min(31160, round(float(str(element.value)) * 10)))
+                            raw_hz = max(2880, min(31160, round(
+                                float(str(element.value)) * 10)))
                             if raw_hz != int(_tt.btone_freq):
                                 _c = self._2tone_coeff(raw_hz)
                                 self._memobj.twotone_menu.unk_coeff_b = _c[0]
@@ -4953,7 +5503,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                     # timing_hdr/reserved/checksum are read-only from radio
                     continue
 
-                # ── 2Tone read-only DSP coeff — skip write ─────────────────────
+                # ── 2Tone read-only DSP coeff — skip write
+                # ─────────────────────
                 if name in ("twotone_menu.unk_coeff",
                             # Legacy TBD names from old driver versions:
                             "twotone_menu.second_decode_tbd",
@@ -4995,36 +5546,48 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                         LOG.warning("2Tone freq parse failed %r: %s", name, _e)
                     continue
 
-                # ── 2Tone slot list ────────────────────────────────────────────
+                # ── 2Tone slot list
+                # ────────────────────────────────────────────
                 if name.startswith("twotone_list["):
                     try:
                         _inside = name[len("twotone_list["):]
                         _idx_s, _field = _inside.split("].", 1)
                         _slot_idx = int(_idx_s)
                         if _field == "name":
-                            # Write the name DIRECTLY into the mmap at the exact
-                            # byte offset that _write_2tone_slot_pairs reads from.
-                            # This eliminates the bitwise_parse offset ambiguity:
-                            # both paths now use _TWOTONE_SLOT_MMAP_OFF as their
+                            # Write the name DIRECTLY into the
+                            # mmap at the exact
+                            # byte offset that
+                            # _write_2tone_slot_pairs reads from.
+                            # This eliminates the bitwise_parse
+                            # offset ambiguity:
+                            # both paths now use
+                            # _TWOTONE_SLOT_MMAP_OFF as their
                             # authoritative base, so the name the user edits is
                             # guaranteed to be the name that reaches the radio.
                             #
-                            # Target: mmap[base + slot*16 + 8 : +7]  (name field)
-                            #         mmap[base + slot*16 + 15]       (null_end)
+                            # Target: mmap[base + slot*16 + 8 :
+                            #         +7]  (name field)
+                            #         mmap[base + slot*16 + 15]
+                            #         (null_end)
                             # These are bytes[8:14] and byte[15] of the 16-byte
                             # record that _write_2tone_slot_pairs sends as:
                             #   57 05 00 10 <idx> <16 bytes> <checksum>
                             #
-                            # NOT in comm-note table (57 04 01 08 = 0x04010800).
-                            # NOT in 5Tone table     (57 06 00 20 = 0x06002000).
-                            _name_base = (_TWOTONE_SLOT_MMAP_OFF
-                                          + _slot_idx * _TWOTONE_SLOT_RECORD_SIZE
-                                          + _TWOTONE_SLOT_NAME_BYTE_OFF)
+                            # NOT in comm-note table (57 04 01
+                            # 08 = 0x04010800).
+                            # NOT in 5Tone table     (57 06 00
+                            # 20 = 0x06002000).
+                            _name_base = (
+                                _TWOTONE_SLOT_MMAP_OFF
+                                + _slot_idx * _TWOTONE_SLOT_RECORD_SIZE
+                                + _TWOTONE_SLOT_NAME_BYTE_OFF
+                            )
                             # CPS name rules (confirmed by user testing):
                             #   leading spaces  → preserved in storage
                             #   internal spaces → preserved in storage
                             #   trailing spaces → stripped before storage
-                            # Use rstrip() not strip() so leading spaces survive.
+                            # Use rstrip() not strip() so
+                            # leading spaces survive.
                             _name_text = str(element.value).rstrip()
                             if not _name_text:
                                 _enc = b"\x00" * _TWOTONE_SLOT_NAME_LEN
@@ -5032,13 +5595,16 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                                 _raw = (_name_text
                                         .encode("ascii", errors="ignore")
                                         [:_TWOTONE_SLOT_NAME_LEN])
-                                _raw = bytes(c for c in _raw if 0x20 <= c <= 0x7e)
+                                _raw = bytes(
+                                    c for c in _raw if 0x20 <= c <= 0x7e)
                                 _enc = _raw.ljust(_TWOTONE_SLOT_NAME_LEN, b" ")
                             for _i, _b in enumerate(_enc):
                                 self._mmap[_name_base + _i] = _b
-                            # Force null_end byte via integer index (MemoryMapBytes
+                            # Force null_end byte via integer
+                            # index (MemoryMapBytes
                             # does not support slice assignment)
-                            self._mmap[_name_base + _TWOTONE_SLOT_NAME_LEN] = 0x00
+                            self._mmap[_name_base +
+                                       _TWOTONE_SLOT_NAME_LEN] = 0x00
                         elif _field in ("tone1_freq", "tone2_freq"):
                             _slot = self._memobj.twotone_list[_slot_idx]
                             try:
@@ -5050,11 +5616,14 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                                 0 if _blank
                                 else self._2tone_freq_to_raw(element.value))
                     except Exception as _e:
-                        LOG.warning("2Tone slot setting failed %r: %s", name, _e)
+                        LOG.warning(
+                            "2Tone slot setting failed %r: %s", name, _e)
                     continue
 
-                # ── Communication Notes ───────────────────────────────────────
-                # name format: "comm_note[<idx>].call_id" or "comm_note[<idx>].name"
+                # ── Communication Notes
+                # ───────────────────────────────────────
+                # name format: "comm_note[<idx>].call_id" or
+                #              "comm_note[<idx>].name"
                 if name.startswith("comm_note["):
                     try:
                         _cn_m = name.index("].")
@@ -5064,15 +5633,23 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                             raise ValueError(f"index out of range: {_cn_idx}")
 
                         if _cn_field == "call_id":
-                            # Keep only digits; truncate to 5; NUL-pad to 5 bytes
+                            # Keep only digits; truncate to 5;
+                            # NUL-pad to 5 bytes
                             _raw = "".join(
-                                c for c in str(element.value).strip()
-                                if c in _COM_NOTE_CHARSET_ID)[:_COM_NOTE_ID_SIZE]
+                                c
+                                for c in str(element.value).strip()
+                                if c in _COM_NOTE_CHARSET_ID
+                            )[:_COM_NOTE_ID_SIZE]
                             _enc = _raw.encode("ascii").ljust(
                                 _COM_NOTE_ID_SIZE, b"\x00")
-                            _off = _COM_NOTE_ID_MMAP_OFF + _cn_idx * _COM_NOTE_ID_SIZE
-                            # MemoryMapBytes.__setitem__ only accepts integer keys;
-                            # slice assignment raises TypeError (int() of 'slice').
+                            _off = (
+                                _COM_NOTE_ID_MMAP_OFF
+                                + _cn_idx * _COM_NOTE_ID_SIZE
+                            )
+                            # MemoryMapBytes.__setitem__ only
+                            # accepts integer keys;
+                            # slice assignment raises TypeError
+                            # (int() of 'slice').
                             # Write byte-by-byte using integer indices.
                             for _i, _b in enumerate(_enc):
                                 self._mmap[_off + _i] = _b
@@ -5085,19 +5662,27 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
                                 if c in _COM_NOTE_CHARSET_NAME)[:6]
                             _enc = _raw.encode("ascii").ljust(
                                 _COM_NOTE_NAME_SIZE, b"\x00")
-                            _off = _COM_NOTE_NAME_MMAP_OFF + _cn_idx * _COM_NOTE_NAME_SIZE
+                            _off = (
+                                _COM_NOTE_NAME_MMAP_OFF
+                                + _cn_idx * _COM_NOTE_NAME_SIZE
+                            )
                             for _i, _b in enumerate(_enc):
                                 self._mmap[_off + _i] = _b
 
                     except Exception as _e:
-                        LOG.warning("Comm Note setting failed %r: %s", name, _e)
+                        LOG.warning(
+                            "Comm Note setting failed %r: %s", name, _e)
                     continue
 
-                # ── generic memobj.struct.field handler ───────────────────────
-                # Handles any remaining func_settings.*, scan_menu.*, dtmf_menu.*
+                # ── generic memobj.struct.field handler
+                # ───────────────────────
+                # Handles any remaining func_settings.*,
+                # scan_menu.*, dtmf_menu.*
                 # fields not caught by a specific handler above.
-                # int(element.value) works universally across all RadioSettingValue types:
-                #   List -> index (= raw), Boolean -> 0/1, Integer -> int, Map -> raw int
+                # int(element.value) works universally across
+                # all RadioSettingValue types:
+                #   List -> index (= raw), Boolean -> 0/1,
+                #   Integer -> int, Map -> raw int
                 if '.' in name and '[' not in name:
                     _sn, _fn = name.split('.', 1)
                     try:
@@ -5115,8 +5700,8 @@ class RA25UVRadio(chirp_common.CloneModeRadio, chirp_common.ExperimentalRadio):
             except errors.RadioError:
                 raise  # validation errors must propagate to abort the upload
             except Exception as e:
-                LOG.warning("Failed to apply setting %r: %s", element.get_name(), e)
-
+                LOG.warning("Failed to apply setting %r: %s",
+                            element.get_name(), e)
 
 
 @directory.register
