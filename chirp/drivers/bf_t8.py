@@ -498,7 +498,7 @@ class BFT8Radio(chirp_common.CloneModeRadio):
                 if mem.number >= 1 and mem.number <= 22:
                     FRS_FREQ = FRS_FREQS[mem.number - 1]
                     mem.freq = FRS_FREQ
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 if mem.number >= 8 and mem.number <= 14:
