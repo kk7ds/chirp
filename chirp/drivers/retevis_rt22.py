@@ -703,7 +703,8 @@ class KDC1T(RT22Radio):
     _mode_check = False
     _patch_ident = False
     # A real KD-C1T answers 00 00 00 00 00 00 F8 75
-    _fileid = [b"\x00\x00\x00\x00\x00\x00\xF8"]
+    _fileid = [b"\x00\x00\x00\x00\x00\x00\xF8",
+               b"P32073"]
     # The vendor software calls value 1 "Chinese"; on this firmware it gives
     # Turkish prompts. Only the low two bits hold the setting.
     _voice_list = ["Off", "Turkish", "English"]
