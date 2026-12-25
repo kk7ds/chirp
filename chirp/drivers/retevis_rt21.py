@@ -1212,7 +1212,7 @@ class RT21Radio(chirp_common.CloneModeRadio):
             if mem.number >= 1 and mem.number <= 22:
                 FRS_FREQ = FRS_FREQS[mem.number - 1]
                 mem.freq = FRS_FREQ
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 if mem.number >= 8 and mem.number <= 14:
@@ -1237,29 +1237,29 @@ class RT21Radio(chirp_common.CloneModeRadio):
                 mem.freq = GMRS_FREQ
                 immutable = ["empty", "freq"]
             if mem.number >= 1 and mem.number <= 7:
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 immutable += ["duplex", "offset"]
             elif mem.number >= 8 and mem.number <= 14:
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 mem.power = self.POWER_LEVELS[1]
                 immutable += ["duplex", "offset", "mode", "power"]
             elif mem.number >= 15 and mem.number <= 22:
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 immutable += ["duplex", "offset"]
             elif mem.number >= 23 and mem.number <= 30:
-                mem.duplex == '+'
+                mem.duplex = '+'
                 mem.offset = 5000000
                 immutable += ["duplex", "offset"]
             elif mem.freq in FRS_FREQS1:
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 immutable += ["duplex", "offset"]
             elif mem.freq in FRS_FREQS2:
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 mem.power = self.POWER_LEVELS[1]

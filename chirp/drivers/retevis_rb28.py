@@ -494,7 +494,7 @@ class RB28Radio(chirp_common.CloneModeRadio):
                 # 22 FRS fixed channels
                 FRS_FREQ = bandplan_na.ALL_GMRS_FREQS[mem.number - 1]
                 mem.freq = FRS_FREQ
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 immutable = ["empty", "freq", "duplex", "offset", "mode"]
