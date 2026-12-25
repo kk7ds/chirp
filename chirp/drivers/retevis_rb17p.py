@@ -369,12 +369,12 @@ class RB17P_Base(chirp_common.CloneModeRadio):
             if mem.freq in GMRS_FREQS:
                 if mem.freq in GMRS_FREQS1:
                     # Non-repeater GMRS channels (limit duplex)
-                    mem.duplex == ''
+                    mem.duplex = ''
                     mem.offset = 0
                     immutable = ["duplex", "offset"]
                 elif mem.freq in GMRS_FREQS2:
                     # Non-repeater FRS channels (limit duplex, power)
-                    mem.duplex == ''
+                    mem.duplex = ''
                     mem.offset = 0
                     mem.mode = "NFM"
                     mem.power = self.POWER_LEVELS[1]
