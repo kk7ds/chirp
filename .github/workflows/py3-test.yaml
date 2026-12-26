@@ -24,6 +24,10 @@ jobs:
         with:
           tox_target: unit
           tox_args: -k "not network"
+      - name: Exercise the wx settings editor
+        run: |
+          sudo apt-get install -y xvfb xauth
+          xvfb-run -a tox -e wxui
       - name: Archive results
         uses: actions/upload-artifact@v4
         with:
