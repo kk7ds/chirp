@@ -95,7 +95,8 @@ class KenwoodToneModel:
         else:
             # CTCSS values fit in 14 bits, including BCD-encoded 254.1 Hz
             # (0x2541). Keep the payload while clearing high marker bits.
-            tone_val &= 0x3FFF
+            # A map-backed value writes to the radio image on &=.
+            tone_val = int(tone_val) & 0x3FFF
             if self.tone_enc_base == 10:
                 code = tone_val / 10.0
             elif self.tone_enc_base == 16:

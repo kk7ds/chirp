@@ -1,6 +1,8 @@
 from tests.unit import base
+from chirp import bitwise
 from chirp import chirp_common
 from chirp import kenwood_tone
+from chirp import memmap
 
 
 class MockMemory:
@@ -1058,6 +1060,23 @@ class TestGetTone(base.BaseTest):
         self.model_16_16 = kenwood_tone.KenwoodToneModel(
             dcs_base=0x4000, pol_mask=0x2000,
             dcs_enc_base=16, tone_enc_base=16)
+
+    def test_get_tone_preserves_memory_map(self):
+        # Plain integer mocks cannot expose in-place writes to the image.
+        for mode, rx in [('Tone', 0), ('TSQL', 0x8302)]:
+            with self.subTest(mode=mode):
+                image = memmap.MemoryMapBytes(bytes(4))
+                raw = bitwise.parse('u16 rxtone; u16 txtone;', image)
+                raw.rxtone = rx
+                raw.txtone = 0x8302  # 77.0 Hz with the CTCSS flag
+                before = image.get_packed()
+                mem = chirp_common.Memory()
+                self.model_8_10.get_tone(raw, mem)
+                self.assertEqual(mode, mem.tmode)
+                self.assertEqual(77.0, mem.rtone)
+                if mode == 'TSQL':
+                    self.assertEqual(77.0, mem.ctone)
+                self.assertEqual(before, image.get_packed())
 
     def test_get_tone_empty_8_10(self):
         _mem = MockMemory()
