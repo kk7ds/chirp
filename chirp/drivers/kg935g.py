@@ -33,8 +33,8 @@ from chirp import checksum
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueBoolean, RadioSettingValueList, \
     RadioSettingValueInteger, RadioSettingValueString, \
-    RadioSettingValueFloat, RadioSettingValueMap, RadioSettings, \
-    InvalidValueError
+    RadioSettingValueFloat, RadioSettingValueFreq, RadioSettingValueMap, \
+    RadioSettings, InvalidValueError
 from chirp import kenwood_tone
 
 
@@ -2134,13 +2134,13 @@ class KG935GRadio(chirp_common.CloneModeRadio,
                                                    _settings.work_ch_a))
         vfoa_grp.append(rs)
         rs = RadioSetting("vfoa.rxfreq", vfo_area + "A Rx Frequency (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.00000, 999.999999,
                               (_vfoa.rxfreq / 100000.0), 0.000001, 6))
         vfoa_grp.append(rs)
         if self.MODEL == "KG-UV8H":
             rs = RadioSetting("vfoa.offset", vfo_area + "A Offset (MHz)",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                   0.00000, 599.999999,
                                   (_vfoa.offset / 100000.0), 0.000001, 6))
             vfoa_grp.append(rs)
@@ -2215,14 +2215,14 @@ class KG935GRadio(chirp_common.CloneModeRadio,
                                                    _settings.work_ch_b))
         vfob_grp.append(rs)
         rs = RadioSetting("vfob.rxfreq", vfo_area + "B Rx Frequency (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.000000, 999.999999,
                               (_vfob.rxfreq / 100000.0), 0.000001, 6))
         vfob_grp.append(rs)
 
         if self.MODEL == "KG-UV8H":
             rs = RadioSetting("vfob.offset", vfo_area + "B Offset (MHz)",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                   0.00000, 599.999999,
                                   (_vfob.offset / 100000.0), 0.000001, 6))
             vfob_grp.append(rs)
@@ -2299,28 +2299,28 @@ class KG935GRadio(chirp_common.CloneModeRadio,
 
         # Freq Limits settings
         rs = RadioSetting("vhf_limits.rx_start", "VHF RX Lower Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.000000, 299.999999,
                               (self._memobj.vhf_limits.rx_start / 100000.0),
                               0.000001, 6))
 
         lmt_grp.append(rs)
         rs = RadioSetting("vhf_limits.rx_stop", "VHF RX Upper Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.000000, 299.999999,
                               (self._memobj.vhf_limits.rx_stop / 100000.0),
                               0.000001, 6))
         lmt_grp.append(rs)
 
         rs = RadioSetting("vhf_limits.tx_start", "VHF TX Lower Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.000000, 299.999999,
                               (self._memobj.vhf_limits.tx_start / 100000.0),
                               0.000001, 6))
 
         lmt_grp.append(rs)
         rs = RadioSetting("vhf_limits.tx_stop", "VHF TX Upper Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               30.000000, 299.999999,
                               (self._memobj.vhf_limits.tx_stop / 100000.0),
                               0.000001, 6))
@@ -2332,26 +2332,26 @@ class KG935GRadio(chirp_common.CloneModeRadio,
         # on anything other than a valid GMRS Freq
 
         rs = RadioSetting("uhf_limits.rx_start", "UHF RX Lower Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               300.000000, 999.999999,
                               (self._memobj.uhf_limits.rx_start / 100000.0),
                               0.000001, 6))
         lmt_grp.append(rs)
         rs = RadioSetting("uhf_limits.rx_stop", "UHF RX Upper Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               300.000000, 999.999999,
                               (self._memobj.uhf_limits.rx_stop / 100000.0),
                               0.000001, 6))
         lmt_grp.append(rs)
 
         rs = RadioSetting("uhf_limits.tx_start", "UHF TX Lower Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               300.000000, 999.999999,
                               (self._memobj.uhf_limits.tx_start / 100000.0),
                               0.000001, 6))
         lmt_grp.append(rs)
         rs = RadioSetting("uhf_limits.tx_stop", "UHF TX Upper Limit (MHz)",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                               300.000000, 999.999999,
                               (self._memobj.uhf_limits.tx_stop / 100000.0),
                               0.000001, 6))
@@ -2439,13 +2439,9 @@ class KG935GRadio(chirp_common.CloneModeRadio,
                         element.run_apply_callback()
                     else:
                         LOG.debug("Setting %s = %s" % (setting, element.value))
-                        if self._is_freq(element):
-                            # setattr(obj, setting, int(element.value / 10))
-                            # MRT rescale freq values to match radio
-                            # expected values
-                            setattr(obj, setting,
-                                    int(element.values()[0]._current *
-                                        100000.0))
+                        if isinstance(element.value, RadioSettingValueFreq):
+                            hz = element.value.get_mem_value()
+                            setattr(obj, setting, hz // 10)
                         elif self._is_fmradio(element):
                             # MRT rescale FM Radio values to match radio
                             # expected values
@@ -2456,14 +2452,6 @@ class KG935GRadio(chirp_common.CloneModeRadio,
                 except Exception:
                     LOG.debug(element.get_name())
                     raise
-
-    def _is_freq(self, element):
-        return ("rxfreq" in element.get_name() or
-                "txoffset" in element.get_name() or
-                "rx_start" in element.get_name() or
-                "rx_stop" in element.get_name() or
-                "tx_start" in element.get_name() or
-                "tx_stop" in element.get_name())
 
     def _is_fmradio(self, element):
         return "FM_radio" in element.get_name()

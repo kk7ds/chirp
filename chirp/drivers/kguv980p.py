@@ -32,7 +32,8 @@ from chirp.kenwood_tone import KenwoodToneModel
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueBoolean, RadioSettingValueList, \
     RadioSettingValueInteger, RadioSettingValueString, \
-    RadioSettingValueFloat, RadioSettingValueMap, RadioSettings
+    RadioSettingValueFloat, RadioSettingValueFreq, RadioSettingValueMap, \
+    RadioSettings
 
 
 LOG = logging.getLogger(__name__)
@@ -1759,7 +1760,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         # #####################
 
         rs = RadioSetting("vfofreq1", "150M Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode
                                              (_settings.vfofreq1) /
                                              1000000.0), 0.000001, 6))
@@ -1767,7 +1768,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst1", "150M Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode
                                                 (_settings.vfoofst1) /
                                                 1000000.0), 0.000001, 6))
@@ -1827,7 +1828,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         # ###########################
 
         rs = RadioSetting("vfofreq2", "450M Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode(
                                              _settings.vfofreq2) /
                                              1000000.0), 0.000001, 6))
@@ -1835,7 +1836,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst2", "450M Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfoofst2) /
                                                 1000000.0), 0.000001, 6))
@@ -1896,7 +1897,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         # ###########################
         if self.MODEL == "KG-UV980P":
             rs = RadioSetting("vfofreq3", "20M Freq",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfofreq3) /
                                                 1000000.0), 0.000001, 6))
@@ -1904,7 +1905,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
             if self.MODEL == "KG-UV980P":
                 rs = RadioSetting("vfoofst3", "20M Offset",
-                                  RadioSettingValueFloat(
+                                  RadioSettingValueFreq(
                                     0, 999.999999, (_freq_decode(
                                                     _settings.vfoofst3) /
                                                     1000000.0), 0.000001, 6))
@@ -1965,7 +1966,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         # ###########################
 
         rs = RadioSetting("vfofreq4", "50M Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode(
                                              _settings.vfofreq4) /
                                              1000000.0), 0.000001, 6))
@@ -1973,7 +1974,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst4", "50M Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfoofst4) /
                                                 1000000.0), 0.000001, 6))
@@ -2032,7 +2033,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         vfo50_grp.append(rs)
         # ###########################
         rs = RadioSetting("vfofreq5", "350M Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode(
                                              _settings.vfofreq5) /
                                              1000000.0), 0.000001, 6))
@@ -2040,7 +2041,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst5", "350M Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfoofst5) /
                                                 1000000.0), 0.000001, 6))
@@ -2100,14 +2101,14 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         # ############################
         rs = RadioSetting("vfofreq6", "850M Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode(
                                              _settings.vfofreq6) /
                                              1000000.0), 0.000001, 6))
         vfo850_grp.append(rs)
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst6", "850M Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfoofst6) /
                                                 1000000.0), 0.000001, 6))
@@ -2179,7 +2180,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
         vfob_grp.append(rs)
 
         rs = RadioSetting("vfofreq7", "Freq",
-                          RadioSettingValueFloat(
+                          RadioSettingValueFreq(
                              0, 999.999999, (_freq_decode(
                                              _settings.vfofreq7) /
                                              1000000.0), 0.000001, 6))
@@ -2187,7 +2188,7 @@ class KG980PRadio(chirp_common.CloneModeRadio,
 
         if self.MODEL != "KG-1000G Plus":
             rs = RadioSetting("vfoofst7", "Offset",
-                              RadioSettingValueFloat(
+                              RadioSettingValueFreq(
                                 0, 999.999999, (_freq_decode(
                                                 _settings.vfoofst7) /
                                                 1000000.0), 0.000001, 6))
@@ -2428,12 +2429,9 @@ class KG980PRadio(chirp_common.CloneModeRadio,
                         element.run_apply_callback()
                     else:
                         LOG.debug("Setting %s = %s" % (setting, element.value))
-                        if self._is_freq(element):
-                            #  rescale freq values to match radio
-                            # expected values
-                            value = _freq_encode(
-                                element[0].get_value()*1000000.0)
-                            setattr(obj, setting, value)
+                        if isinstance(element.value, RadioSettingValueFreq):
+                            hz = element.value.get_mem_value()
+                            setattr(obj, setting, _freq_encode(hz))
 
                         elif self._is_fmradio_or_voltage(element):
                             #  rescale FM Radio values to match radio
@@ -2473,12 +2471,6 @@ class KG980PRadio(chirp_common.CloneModeRadio,
                 except Exception:
                     LOG.debug(element.get_name())
                     raise
-
-    def _is_freq(self, element):
-        return ("rxfreq" in element.get_name() or
-                "txoffset" in element.get_name() or
-                "vfofreq" in element.get_name() or
-                "vfoofst" in element.get_name())
 
     def _is_limit(self, element):
         return "limit" in element.get_name()
