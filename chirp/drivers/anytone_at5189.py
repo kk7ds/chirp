@@ -15,8 +15,8 @@
 #
 # AnyTone AT-5189 (QX-589) 4 m mobile.
 #
-# Developed with the help of an AI assistant (Claude). Everything was
-# tested on the radio by the author.
+# Reverse engineered from USB captures of the OEM software, with the help
+# of an AI assistant (Claude), and tested on two radios by the author.
 #
 # The clone protocol is the same as the AnyTone 778UV family, so the
 # serial helpers from anytone778uv are reused. The memory layout is
@@ -37,7 +37,7 @@ from chirp import bitwise, chirp_common, directory, errors, memmap
 from chirp.drivers import anytone778uv as at778
 from chirp.settings import (MemSetting, RadioSettingGroup, RadioSettings,
                             RadioSettingValueBoolean, RadioSettingValueList,
-                            RadioSettingValueString)
+                            RadioSettingValueMap, RadioSettingValueString)
 
 LOG = logging.getLogger(__name__)
 
@@ -96,9 +96,11 @@ struct {
   u8 unknown1:2,
      tx_dcs_highbit:1,
      tx_dcs_invert:1,
-     narrow:1,
-     unknown2:3;
-  u8 unknown3:2,
+     width:2,               // 0 = 25 kHz, 1 = 20 kHz, 2 = 12.5 kHz
+     reverse:1,
+     txoff:1;
+  u8 talkaround:1,
+     compander:1,
      rx_dcs_highbit:1,
      rx_dcs_invert:1,
      txpower:2,             // 0 = high, 1 = mid, 2 = low
@@ -116,8 +118,9 @@ struct {
   u8 signaling;             // 0x02 = 2tone, others not decoded
   u8 unknown6;
   char name[8];
-  u8 unknown7[4];
-  u8 unknown8;
+  u8 unknown7[3];
+  u8 scrambler;             // 0 = off, others not decoded
+  u8 add_display;           // see ADD_DISPLAY
 } memory[256];
 """
 
@@ -142,6 +145,10 @@ POWER_LEVELS = [chirp_common.PowerLevel("High", watts=25),
                 chirp_common.PowerLevel("Middle", watts=10),
                 chirp_common.PowerLevel("Low", watts=5)]
 DUPLEXES = {0: "", 2: "-", 3: "+"}
+# Value 3 is not offered by the OEM software
+ADD_DISPLAY = [("Off", 0), ("RSSI", 1), ("Compander", 2), ("CTS/DCS", 4),
+               ("Tone", 5), ("Reverse", 6), ("Talk Around", 7),
+               ("Skip", 8), ("+/-", 9)]
 NAME_CHARS = chirp_common.CHARSET_ASCII
 # The OEM software also offers 2.5 kHz, but stores it as 0 like 5 kHz.
 STEPS = [5.0, 6.25, 8.33, 10.0, 12.5, 20.0, 25.0, 30.0, 50.0]
@@ -233,7 +240,7 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
                                 "DTCS->DTCS"]
         rf.valid_tones = list(at778.TONE_MAP_TONE_TO_VAL)
         rf.valid_dtcs_codes = chirp_common.ALL_DTCS_CODES
-        rf.valid_duplexes = list(DUPLEXES.values())
+        rf.valid_duplexes = list(DUPLEXES.values()) + ["off"]
         rf.valid_modes = ["FM", "NFM"]
         rf.valid_power_levels = POWER_LEVELS
         rf.valid_skips = ["", "S"]
@@ -355,14 +362,34 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
         mem.freq = int(_mem.freq) * 100
         mem.offset = int(_mem.offset) * 100
         mem.duplex = DUPLEXES.get(int(_mem.duplex), "")
+        if _mem.txoff:
+            mem.duplex = "off"
+            mem.offset = 0
         mem.name = str(_mem.name).rstrip(" \x00")
-        mem.mode = "NFM" if _mem.narrow else "FM"
+        # 20 kHz is shown as FM and kept as long as the mode stays FM
+        mem.mode = "NFM" if _mem.width == 2 else "FM"
         step = int(_mem.step)
         mem.tuning_step = STEPS[step] if step < len(STEPS) else 5.0
         pwr = int(_mem.txpower)
         mem.power = POWER_LEVELS[pwr if pwr < len(POWER_LEVELS) else 2]
         mem.skip = "S" if self._memobj.flags[number - 1].skip else ""
         self._get_tones(mem, _mem)
+
+        mem.extra = RadioSettingGroup("extra", "Extra")
+        for name, label in (("reverse", "Reverse"),
+                            ("talkaround", "Talk Around"),
+                            ("compander", "Compander")):
+            mem.extra.append(MemSetting(
+                name, label, RadioSettingValueBoolean(getattr(_mem, name))))
+        add_display = int(_mem.add_display)
+        known = add_display in [v for _k, v in ADD_DISPLAY]
+        if not known:
+            LOG.warning("Unknown additional display value %i", add_display)
+        value = RadioSettingValueMap(ADD_DISPLAY, add_display if known else 0)
+        # Not editable if unknown, so that the raw value is kept
+        value.set_mutable(known)
+        mem.extra.append(MemSetting(
+            "add_display", "Additional Display", value))
         return mem
 
     def _get_tones(self, mem, _mem):
@@ -407,19 +434,30 @@ class AnyToneAT5189(chirp_common.CloneModeRadio,
             _flag.set_raw(b"\xff")
             _mem.set_raw(b"\x00" * 32)
             return
-        if self._is_empty(mem.number):
-            # Same defaults the OEM software uses for a new channel
+        if self._is_empty(mem.number) or not mem.extra:
+            # Same defaults the OEM software uses for a new channel. Also
+            # used for a channel copied from another radio model, so that
+            # it does not inherit the options of the channel it replaces.
             _mem.set_raw(b"\x00" * 32)
             _flag.set_raw(b"\xcf")
             _mem.step = STEPS.index(8.33)
-            _mem.unknown8 = 0x01
+            _mem.add_display = 1          # RSSI
         _mem.freq = mem.freq // 100
         _mem.name = mem.name.ljust(8)[:8]
-        _mem.duplex = {v: k for k, v in DUPLEXES.items()}.get(mem.duplex, 0)
-        _mem.offset = mem.offset // 100 if _mem.duplex else 0
+        _mem.txoff = mem.duplex == "off"
+        if mem.duplex != "off":
+            # TX off is a separate flag, so a stored shift is left alone
+            _mem.duplex = {v: k for k, v in DUPLEXES.items()}[mem.duplex]
+            _mem.offset = mem.offset // 100 if _mem.duplex else 0
         _mem.txpower = POWER_LEVELS.index(mem.power) if mem.power else 2
-        _mem.narrow = mem.mode == "NFM"
+        if mem.mode == "NFM":
+            _mem.width = 2
+        elif _mem.width == 2:
+            _mem.width = 0
         if mem.tuning_step in STEPS:
             _mem.step = STEPS.index(mem.tuning_step)
         _flag.skip = mem.skip == "S"
         self._set_tones(mem, _mem)
+        for setting in mem.extra:
+            if setting.value.get_mutable():
+                setting.apply_to_memobj(_mem)
