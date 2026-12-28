@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: CHIRP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:31+0100\n"
+"POT-Creation-Date: 2026-12-22 18:10+0100\n"
 "PO-Revision-Date: 2026-12-22 09:29+0100\n"
 "Last-Translator: Giovanni Scafora IK5TWZ <scafora.giovanni@gmail.com>\n"
 "Language-Team: CHIRP Italian Translation\n"
@@ -875,7 +875,7 @@ msgstr ""
 "5. Assicurati che la radio sia sintonizzata su un canale privo di attività.\n"
 "6. Fai clic su OK per caricare l'immagine sul dispositivo.\n"
 
-#: ../drivers/tg_uv2p.py:237 ../drivers/wouxun.py:222 ../drivers/uvb5.py:293
+#: ../drivers/tg_uv2p.py:237 ../drivers/uvb5.py:293 ../drivers/wouxun.py:222
 msgid ""
 "1. Turn radio off.\n"
 "2. Connect cable to mic/spkr connector.\n"
@@ -891,7 +891,7 @@ msgstr ""
 "5. Assicurati che la radio sia sintonizzata su un canale privo di attività.\n"
 "6. Fai clic su OK per scaricare l'immagine dal dispositivo.\n"
 
-#: ../drivers/tg_uv2p.py:245 ../drivers/wouxun.py:230 ../drivers/uvb5.py:301
+#: ../drivers/tg_uv2p.py:245 ../drivers/uvb5.py:301 ../drivers/wouxun.py:230
 msgid ""
 "1. Turn radio off.\n"
 "2. Connect cable to mic/spkr connector.\n"
@@ -1491,12 +1491,12 @@ msgstr "Clonazione completata, controllo dei byte spuri"
 msgid "Cloning"
 msgstr "Clonazione"
 
-#: ../drivers/ft4.py:327 ../drivers/ft450d.py:517 ../drivers/bj9900.py:133
+#: ../drivers/bj9900.py:133 ../drivers/ft4.py:327 ../drivers/ft450d.py:517
 #: ../drivers/ft817.py:343
 msgid "Cloning from radio"
 msgstr "Clonazione dalla radio"
 
-#: ../drivers/ft4.py:328 ../drivers/ft450d.py:546 ../drivers/bj9900.py:165
+#: ../drivers/bj9900.py:165 ../drivers/ft4.py:328 ../drivers/ft450d.py:546
 #: ../drivers/ft817.py:381
 msgid "Cloning to radio"
 msgstr "Clonazione verso la radio"
@@ -1532,7 +1532,7 @@ msgstr "Commento"
 msgid "Communicate with radio"
 msgstr "Comunicazione con la radio"
 
-#: ../wxui/clone.py:208 ../sources/repeaterbook.py:189
+#: ../sources/repeaterbook.py:189 ../wxui/clone.py:208
 msgid "Complete"
 msgstr "Completo"
 
@@ -2045,8 +2045,8 @@ msgstr "Impossibile esportare alcune memorie"
 msgid "Failed to load radio browser"
 msgstr "Impossibile caricare il browser della radio"
 
-#: ../sources/przemienniki_net.py:59 ../sources/przemienniki_eu.py:57
-#: ../sources/mapy73pl.py:61
+#: ../sources/mapy73pl.py:61 ../sources/przemienniki_net.py:59
+#: ../sources/przemienniki_eu.py:57
 msgid "Failed to parse result"
 msgstr "Impossibile elaborare il risultato"
 
@@ -2201,12 +2201,11 @@ msgstr ""
 "5 - Scollega il cavo dati dell'interfaccia! In caso contrario, non ci sarà\n"
 "    l'audio del lato destro!\n"
 
-#: ../drivers/bf_t1.py:484 ../drivers/mursv1.py:341
-#: ../drivers/baofeng_wp970i.py:327 ../drivers/br3.py:125
-#: ../drivers/baofeng_uv17Pro.py:514 ../drivers/gmrsuv1.py:395
-#: ../drivers/btech.py:636 ../drivers/uv6r.py:343
-#: ../drivers/tdxone_tdq8a.py:463 ../drivers/uv5x3.py:421
-#: ../drivers/gmrsv2.py:363
+#: ../drivers/tdxone_tdq8a.py:463 ../drivers/baofeng_wp970i.py:327
+#: ../drivers/br3.py:125 ../drivers/bf_t1.py:484 ../drivers/uv5x3.py:421
+#: ../drivers/gmrsv2.py:363 ../drivers/btech.py:636 ../drivers/mursv1.py:341
+#: ../drivers/gmrsuv1.py:395 ../drivers/uv6r.py:343
+#: ../drivers/baofeng_uv17Pro.py:514
 msgid ""
 "Follow these instructions to download your info:\n"
 "1 - Turn off your radio\n"
@@ -2380,11 +2379,11 @@ msgstr ""
 "3 - Accendi la radio\n"
 "4 - Effettua il download dei dati dalla radio\n"
 
-#: ../drivers/mursv1.py:347 ../drivers/baofeng_wp970i.py:333
-#: ../drivers/br3.py:131 ../drivers/baofeng_uv17Pro.py:520
-#: ../drivers/gmrsuv1.py:401 ../drivers/lt725uv.py:492 ../drivers/vgc.py:584
-#: ../drivers/uv6r.py:349 ../drivers/tdxone_tdq8a.py:469
-#: ../drivers/uv5x3.py:427 ../drivers/gmrsv2.py:369
+#: ../drivers/tdxone_tdq8a.py:469 ../drivers/lt725uv.py:492
+#: ../drivers/baofeng_wp970i.py:333 ../drivers/br3.py:131
+#: ../drivers/uv5x3.py:427 ../drivers/gmrsv2.py:369 ../drivers/mursv1.py:347
+#: ../drivers/gmrsuv1.py:401 ../drivers/uv6r.py:349
+#: ../drivers/baofeng_uv17Pro.py:520 ../drivers/vgc.py:584
 msgid ""
 "Follow this instructions to upload your info:\n"
 "1 - Turn off your radio\n"
@@ -2430,10 +2429,10 @@ msgstr "La frequenza %s è al di fuori degli intervalli supportati %s"
 msgid "Frequency granularity in kHz"
 msgstr "Granularità della frequenza in kHz"
 
-#: ../drivers/retevis_ra89r.py:506 ../drivers/tdh8.py:2540
-#: ../drivers/baofeng_uv17Pro.py:1478 ../drivers/retevis_ha1g.py:1439
-#: ../drivers/mml_jc8810.py:1383 ../drivers/ga510.py:1098
-#: ../drivers/uv5r.py:2292
+#: ../drivers/mml_jc8810.py:1383 ../drivers/retevis_ha1g.py:1439
+#: ../drivers/tdh8.py:2540 ../drivers/retevis_ra89r.py:506
+#: ../drivers/ga510.py:1098 ../drivers/uv5r.py:2292
+#: ../drivers/baofeng_uv17Pro.py:1478
 msgid "Frequency in this range must not be AM mode"
 msgstr "La frequenza in questo intervallo non deve essere in modalità AM"
 
@@ -2441,10 +2440,10 @@ msgstr "La frequenza in questo intervallo non deve essere in modalità AM"
 msgid "Frequency in this range not supported by firmware"
 msgstr "La frequenza in questo intervallo non è supportata dal firmware"
 
-#: ../drivers/retevis_ra89r.py:502 ../drivers/tdh8.py:2537
-#: ../drivers/baofeng_uv17Pro.py:1475 ../drivers/retevis_ha1g.py:1435
-#: ../drivers/radtel_rt900.py:1623 ../drivers/mml_jc8810.py:1380
+#: ../drivers/mml_jc8810.py:1380 ../drivers/retevis_ha1g.py:1435
+#: ../drivers/tdh8.py:2537 ../drivers/retevis_ra89r.py:502
 #: ../drivers/ga510.py:1091 ../drivers/uv5r.py:2288
+#: ../drivers/baofeng_uv17Pro.py:1475 ../drivers/radtel_rt900.py:1623
 msgid "Frequency in this range requires AM mode"
 msgstr "La frequenza in questo intervallo richiede la modalità AM"
 
@@ -3055,8 +3054,8 @@ msgstr "Nessun modulo trovato nel sito %i"
 msgid "No more space available; some memories were not applied"
 msgstr "Non c'è più spazio disponibile; alcune memorie non sono state inserite"
 
-#: ../sources/przemienniki_net.py:55 ../sources/przemienniki_eu.py:53
-#: ../sources/mapy73pl.py:57
+#: ../sources/mapy73pl.py:57 ../sources/przemienniki_net.py:55
+#: ../sources/przemienniki_eu.py:53
 msgid "No results"
 msgstr "Nessun risultato"
 
@@ -3234,9 +3233,9 @@ msgstr ""
 "In questa versione, è supportato solo un sottoinsieme\n"
 "delle oltre 130 impostazioni radio disponibili.\n"
 
-#: ../sources/repeaterbook.py:359 ../sources/dmrmarc.py:52
-#: ../sources/przemienniki_net.py:50 ../sources/przemienniki_eu.py:48
-#: ../sources/mapy73pl.py:52
+#: ../sources/repeaterbook.py:359 ../sources/mapy73pl.py:52
+#: ../sources/dmrmarc.py:52 ../sources/przemienniki_net.py:50
+#: ../sources/przemienniki_eu.py:48
 msgid "Parsing"
 msgstr "Elaborazione"
 
@@ -3424,8 +3423,8 @@ msgstr "La sintassi della query è OK"
 msgid "Query syntax help"
 msgstr "Aiuto per la sintassi delle query"
 
-#: ../sources/dmrmarc.py:40 ../sources/przemienniki_net.py:36
-#: ../sources/przemienniki_eu.py:36 ../sources/mapy73pl.py:36
+#: ../sources/mapy73pl.py:36 ../sources/dmrmarc.py:40
+#: ../sources/przemienniki_net.py:36 ../sources/przemienniki_eu.py:36
 msgid "Querying"
 msgstr "Interrogazione"
 
@@ -4199,8 +4198,8 @@ msgstr "Ordina per colonna:"
 msgid "Sort memories"
 msgstr "Ordina memorie"
 
-#: ../sources/przemienniki_net.py:62 ../sources/przemienniki_eu.py:60
-#: ../sources/mapy73pl.py:64
+#: ../sources/mapy73pl.py:64 ../sources/przemienniki_net.py:62
+#: ../sources/przemienniki_eu.py:60
 msgid "Sorting"
 msgstr "Ordinamento"
 
@@ -4717,8 +4716,8 @@ msgstr "Impossibile importare mentre la visualizzazione è ordinata"
 msgid "Unable to open the clipboard"
 msgstr "Impossibile aprire gli appunti"
 
-#: ../sources/przemienniki_net.py:48 ../sources/przemienniki_eu.py:46
-#: ../sources/mapy73pl.py:50
+#: ../sources/mapy73pl.py:50 ../sources/przemienniki_net.py:48
+#: ../sources/przemienniki_eu.py:46
 msgid "Unable to query"
 msgstr "Impossibile eseguire la ricerca"
 
@@ -4913,8 +4912,8 @@ msgstr "Trasmissione attivata dalla voce. La radio inizia a trasmettere quando s
 msgid "WARNING!"
 msgstr "ATTENZIONE!"
 
-#: ../wxui/bugreport.py:235 ../wxui/memedit.py:2071 ../wxui/main.py:2009
-#: ../wxui/main.py:2167
+#: ../wxui/memedit.py:2071 ../wxui/main.py:2009 ../wxui/main.py:2167
+#: ../wxui/bugreport.py:235
 msgid "Warning"
 msgstr "Attenzione"
 
