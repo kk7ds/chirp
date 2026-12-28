@@ -329,7 +329,7 @@ class AlincoDR605(DR605Base):
         return [AlincoDR605VHF(self._mmap), AlincoDR605UHF(self._mmap)]
 
 
-class DR605Band(DR605Base):
+class DR605Band(AlincoDR605):
     """One band of the DR-605E"""
     _base = 0
     _used = 0
@@ -495,7 +495,11 @@ class DR605Band(DR605Base):
             raise errors.InvalidValueError("Invalid offset")
         raw[3:5] = _bcd_encode(offset // 10000, 2)
 
-        step = _step_index(mem.freq, mem.tuning_step)
+        # The step is stored independently of the frequency, keep it as set
+        if mem.tuning_step in STEPS:
+            step = STEPS.index(mem.tuning_step)
+        else:
+            step = _step_index(mem.freq, mem.tuning_step)
         raw[5] = (raw[5] & 0xC8) | (((offset % 10000) // 2500) << 4) | step
 
         tx_tone = rx_tone = mem.rtone
