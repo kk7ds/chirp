@@ -505,11 +505,12 @@ class TYTTH9800Base(chirp_common.Radio):
             self.encode_tone(_mem.rx_tone, rxmode, rxtone, rxpol,
                              _mem.rx_tmode)
         else:
-            _mem.tmode = self.TMODES.index(mem.tmode)
-            if mem.tmode == "TSQL" or mem.tmode == "DTCS":
-                _mem.sqlmode = 1
-            else:
-                _mem.sqlmode = 0
+            # The CPS can set squelch independently of tone mode.
+            # Preserve all three squelch bits on unrelated edits.
+            tmode = self.TMODES.index(mem.tmode)
+            if not _prev_active or tmode != _mem.tmode:
+                _mem.sqlmode = int(mem.tmode in ("TSQL", "DTCS"))
+            _mem.tmode = tmode
             _mem.ctcss = mem.rtone * 10
             _mem.dtcs = mem.dtcs
             _mem.dtcs_pol = DTCS_POLARITY.index(mem.dtcs_polarity)
