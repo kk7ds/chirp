@@ -21,7 +21,7 @@ import struct
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
     RadioSettingValueBoolean, RadioSettingValueString, \
-    RadioSettings
+    MemSetting, RadioSettingValueMap, RadioSettings
 from chirp.chirp_common import format_freq
 import logging
 from datetime import date
@@ -1126,6 +1126,43 @@ class TYTTH9800Radio(TYTTH9800Base, chirp_common.CloneModeRadio,
     _settings_offset = 0xCB07 + _mmap_offset
     _chan_active_offset = 0xCB80 + _mmap_offset
     _info_offset = 0xfe00 + _mmap_offset
+
+    def process_mmap(self):
+        super().process_mmap()
+        # Radio address 0xD6B0. The clone starts at 0x0100 after the ident.
+        self._timing = bitwise.parse(
+            "struct { u8 speed; u8 delay; u8 first; } dtmf;",
+            self._mmap, self._mmap_offset + 0xD5B0)
+
+    def get_settings(self):
+        settings = super().get_settings()
+        dtmf = RadioSettingGroup("dtmf", "DTMF")
+        settings.append(dtmf)
+
+        def add_timing(name, label, values, unit):
+            raw = int(getattr(self._timing.dtmf, name))
+            options = [(str(ms), ms // unit) for ms in values]
+            if raw * unit not in values:
+                options.append(("Unknown (0x%02X)" % raw, raw))
+            value = RadioSettingValueMap(options, mem_val=raw)
+            dtmf.append(MemSetting("dtmf." + name, label, value))
+
+        add_timing("speed", "DTMF Speed (ms)", (50, 75, 100), 1)
+        add_timing("delay", "First Digit Delay (ms)",
+                   (50, 250, 450, 750, 1000), 50)
+        add_timing("first", "First Digit Duration (ms)",
+                   (0, 100, 500, 1000), 50)
+        return settings
+
+    def set_settings(self, settings):
+        # The base method calls back here for each group.
+        if isinstance(settings, RadioSettingGroup) and \
+                settings.get_name() == "dtmf":
+            for setting in settings:
+                if setting.changed():
+                    setting.apply_to_memobj(self._timing)
+        else:
+            super().set_settings(settings)
 
     @classmethod
     def match_model(cls, filedata, filename):
