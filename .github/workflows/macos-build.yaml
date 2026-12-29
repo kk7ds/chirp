@@ -1,0 +1,149 @@
+name: macOS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      python_version:
+        description: 'Python version to use for the build'
+        required: false
+        default: '3.12'
+        type: string
+      version:
+        description: 'Build version string (defaults to dev-<YYYYMMDD>-<shortsha>)'
+        required: false
+        default: ''
+        type: string
+  pull_request:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos-build.yaml'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'chirp/wxui/**'
+      - 'chirp/platform.py'
+      - 'chirp/directory.py'
+      - 'chirp/logger.py'
+      - 'chirp/__init__.py'
+      - 'chirp/share/**'
+      - 'chirp/stock_configs/**'
+      - 'chirp/locale/**'
+      - 'chirp/sources/**'
+      - 'chirpwx.py'
+  push:
+    branches:
+      - master
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos-build.yaml'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'chirp/wxui/**'
+      - 'chirp/platform.py'
+      - 'chirp/directory.py'
+      - 'chirp/logger.py'
+      - 'chirp/__init__.py'
+      - 'chirp/share/**'
+      - 'chirp/stock_configs/**'
+      - 'chirp/locale/**'
+      - 'chirp/sources/**'
+      - 'chirpwx.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version || '3.12' }}
+          cache: 'pip'
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
+            .github/workflows/macos-build.yaml
+
+      - name: Install gettext
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          if ! command -v msgfmt >/dev/null 2>&1; then
+            GETTEXT_PREFIX="$(brew --prefix gettext 2>/dev/null || true)"
+            if [ -z "${GETTEXT_PREFIX}" ] || [ ! -x "${GETTEXT_PREFIX}/bin/msgfmt" ]; then
+              brew install gettext
+              GETTEXT_PREFIX="$(brew --prefix gettext)"
+            fi
+            echo "${GETTEXT_PREFIX}/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          if python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 14) else 1)'; then
+            python -m pip install -e ".[wx]" "pyinstaller>=6.10,<7"
+          else
+            # pyproject.toml pins wxPython==4.2.0 for Python <3.14, which lacks macOS 3.12 wheels;
+            # cap <4.3 to avoid pulling 4.3.x and numpy
+            python -m pip install "wxPython>=4.2.1,<4.3" "pyinstaller>=6.10,<7"
+          fi
+
+      - name: Run unit tests
+        run: |
+          python -m venv "${RUNNER_TEMP}/.venv-test"
+          "${RUNNER_TEMP}/.venv-test/bin/python" -m pip install --upgrade pip
+          "${RUNNER_TEMP}/.venv-test/bin/python" -m pip install -e ".[test]"
+          "${RUNNER_TEMP}/.venv-test/bin/pytest" -v tests/unit -n auto --dist=loadscope -k "not network"
+
+      - name: Determine build version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            SHORT_SHA=$(git rev-parse --short HEAD)
+            BUILD_DATE=$(date -u +%Y%m%d)
+            VERSION="dev-${BUILD_DATE}-${SHORT_SHA}"
+          fi
+          if [[ ! "${VERSION}" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "${VERSION}" == *".."* ]]; then
+            echo "Error: invalid build version '${VERSION}'. Must match ^[A-Za-z0-9._-]+$ and not contain '..'." >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and smoke-test macOS app
+        env:
+          CHIRP_BUILD_VERSION: ${{ steps.version.outputs.version }}
+        run: ./macos/build_macos.sh --smoke-test
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chirp-macos-${{ matrix.arch }}
+          path: |
+            dist/chirp-*-macos-${{ matrix.arch }}.app.zip
+            dist/chirp-*-macos-${{ matrix.arch }}.app.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
