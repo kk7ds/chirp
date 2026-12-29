@@ -666,7 +666,7 @@ class RadioddityR2(chirp_common.CloneModeRadio):
                 if mem.number >= 1 and mem.number <= 16:
                     FRS_FREQ = FRS16_FREQS[mem.number - 1]
                     mem.freq = FRS_FREQ
-                mem.duplex == ''
+                mem.duplex = ''
                 mem.offset = 0
                 mem.mode = "NFM"
                 immutable = ["empty", "freq", "duplex", "offset", "mode"]
