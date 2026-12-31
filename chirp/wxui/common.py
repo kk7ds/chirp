@@ -771,20 +771,21 @@ class ChirpSettingGrid(wx.Panel):
         return e
 
     def _get_editor_float(self, setting, value):
+        minimum, maximum = value.get_min(), value.get_max()
+
+        # Keep formatting in wx. When editing starts, wxPython 4.3.2
+        # can't pass EditableValue | ValueIsCurrent to a Python
+        # ValueToString override and can crash before it runs.
         class ChirpFloatProperty(wx.propgrid.FloatProperty):
             def ValidateValue(self, val, info):
-                if value.get_min() and not val >= value.get_min():
-                    info.SetFailureMessage(
-                        _('Value must be at least %.4f') % value.get_min())
-                    return False
-                if value.get_max() and not val <= value.get_max():
-                    info.SetFailureMessage(
-                        _('Value must be at most %.4f') % value.get_max())
-                    return False
-                return True
-
-            def ValueToString(self, _value, flags=0):
-                return value.format(_value)
+                # wx rounds before checking bounds, so 108.01 can pass
+                # as 108.0. Check the input at full precision instead.
+                if val is None or minimum <= val <= maximum:
+                    return True
+                info.SetFailureMessage(
+                    _('Value %s not in range %s-%s') %
+                    (val, value.format(minimum), value.format(maximum)))
+                return False
 
         e = ChirpFloatProperty(setting.get_shortname(),
                                setting.get_name())
@@ -792,6 +793,9 @@ class ChirpSettingGrid(wx.Panel):
             e.SetValue(float(value))
         else:
             e.SetValueToUnspecified()
+        e.SetAttribute(wx.propgrid.PG_FLOAT_PRECISION, value.get_precision())
+        e.SetAttribute(wx.propgrid.PG_ATTR_MIN, float(minimum))
+        e.SetAttribute(wx.propgrid.PG_ATTR_MAX, float(maximum))
         return e
 
     def _get_editor_choice(self, setting, value):

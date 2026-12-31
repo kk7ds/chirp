@@ -50,6 +50,7 @@ class TestSettingValues(base.BaseTest):
         value.initialize()
         self.assertEqual(value.get_value(), 5.0)
         self.assertEqual(value.get_max(), 10.5)
+        self.assertEqual(value.get_precision(), 4)
         self._set_and_test(value, 2.5, 1.0, 10.5)
         self._set_and_catch(value, 0.9, 10.6, -1.5)
 
@@ -58,6 +59,7 @@ class TestSettingValues(base.BaseTest):
                                                0.005, 3)
         value.initialize()
         self.assertEqual(value.get_value(), 145.5)
+        self.assertEqual(value.get_precision(), 3)
         self.assertEqual(value.format(), '145.500')
         self.assertEqual(value.get_mem_value(), 145500000)
         self._set_and_test(value, 433.225, 118.0, 1300.0)

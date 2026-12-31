@@ -216,6 +216,10 @@ class RadioSettingValueFloat(RadioSettingValue):
         """Returns the maximum allowed value"""
         return self._max
 
+    def get_precision(self):
+        """Returns the number of decimal places to display"""
+        return self._pre
+
 
 class RadioSettingValueFreq(RadioSettingValueFloat):
 
