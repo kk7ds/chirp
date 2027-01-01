@@ -17,6 +17,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from chirp import bitwise, chirp_common, directory, errors, util, memmap
+from chirp import settings
 import struct
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
@@ -189,8 +190,7 @@ class TYTTH9800Base(chirp_common.Radio):
          scramb:1,
          compand:1,
          emphasis:1,
-         unknown1a:2,
-         sqlmode:1;     // carrier, tone
+         sqlmode:3;
       u8 rptmod:2,      // off, -, +
          reverse:1,
          talkaround:1,
@@ -215,6 +215,9 @@ class TYTTH9800Base(chirp_common.Radio):
     SCAN_MODES = ["", "S", "P"]
     MODES = ["WFM", "FM", "NFM"]
     TMODES = ["", "Tone", "TSQL", "DTCS"]
+    SQL_MODES = [("Automatic", -1), ("Carrier", 0), ("Tone", 1),
+                 ("Signaling", 2), ("Signaling AND Tone", 3),
+                 ("Signaling OR Tone", 4)]
     POWER_LEVELS = [chirp_common.PowerLevel("Low", watts=5.00),
                     chirp_common.PowerLevel("Mid2", watts=10.00),
                     chirp_common.PowerLevel("Mid1", watts=20.00),
@@ -449,14 +452,32 @@ class TYTTH9800Base(chirp_common.Radio):
         scramb.set_doc("Frequency inversion Scramble")
         mem.extra.append(scramb)
 
-        if self.MODEL == "MA1":
-            hsdtype = RadioSetting(
-                "hsdtype", "Option Signaling",
-                RadioSettingValueList(
-                    HSDTYPE, current_index=_mem.hsdtype))
-            hsdtype.set_doc("Option Signaling")
-            mem.extra.append(hsdtype)
+        hsdtype = RadioSetting(
+            "hsdtype", "Option Signaling",
+            RadioSettingValueList(HSDTYPE, current_index=_mem.hsdtype))
+        hsdtype.set_doc("Option Signaling")
+        mem.extra.append(hsdtype)
 
+        if self.MODEL != "MA1":
+            sql = int(_mem.sqlmode)
+            options = self.SQL_MODES
+            # Automatic is a CHIRP convention. The radio stores only
+            # the resulting carrier or tone selection (see #3007).
+            if sql == self._auto_sql(mem):
+                sql = -1
+            elif sql > 4:
+                options = options + [("Unknown (%i)" % sql, sql)]
+            squelch = RadioSetting(
+                "th9800_sql", "Squelch Mode",
+                settings.RadioSettingValueMap(options, sql))
+            # Keep the source combination with the memory so even legacy
+            # combinations can be copied or renamed without modification.
+            squelch.value.original = (sql, mem.tmode, int(_mem.hsdtype))
+            squelch.set_doc("Automatic uses Tone for TSQL or DTCS and "
+                            "Carrier otherwise. Matching settings read back "
+                            "as Automatic.")
+            mem.extra.append(squelch)
+        else:
             pttid_mode = RadioSetting(
                 "pttid_mode", "PTTID Mode",
                 RadioSettingValueList(
@@ -465,6 +486,36 @@ class TYTTH9800Base(chirp_common.Radio):
             mem.extra.append(pttid_mode)
 
         return mem
+
+    @staticmethod
+    def _auto_sql(mem):
+        return int(mem.tmode in ("TSQL", "DTCS"))
+
+    def validate_memory(self, mem):
+        msgs = super().validate_memory(mem)
+        if self.MODEL == "MA1" or mem.empty:
+            return msgs
+
+        extras = {s.get_name(): s.value for s in mem.extra}
+        if "th9800_sql" not in extras:
+            return msgs
+        squelch = extras["th9800_sql"]
+        sql = int(squelch)
+        signaling = int(extras.get("hsdtype", 0))
+        if (sql, mem.tmode, signaling) == getattr(squelch, "original", None):
+            return msgs
+
+        if sql > 4:
+            msgs.append(chirp_common.ValidationError(
+                "Select a known Squelch Mode before changing tone mode "
+                "or signaling"))
+        if sql in (1, 3, 4) and not self._auto_sql(mem):
+            msgs.append(chirp_common.ValidationError(
+                "Tone squelch requires TSQL or DTCS"))
+        if sql in (2, 3, 4) and not signaling:
+            msgs.append(chirp_common.ValidationError(
+                "Signaling squelch requires Option Signaling"))
+        return msgs
 
     def set_memory(self, mem):
         _mem = self._memobj.memory[mem.number - 1]
@@ -505,12 +556,11 @@ class TYTTH9800Base(chirp_common.Radio):
             self.encode_tone(_mem.rx_tone, rxmode, rxtone, rxpol,
                              _mem.rx_tmode)
         else:
-            # The CPS can set squelch independently of tone mode.
-            # Preserve all three squelch bits on unrelated edits.
-            tmode = self.TMODES.index(mem.tmode)
-            if not _prev_active or tmode != _mem.tmode:
-                _mem.sqlmode = int(mem.tmode in ("TSQL", "DTCS"))
-            _mem.tmode = tmode
+            # Start from the same defaults on empty and occupied slots.
+            # Same-model pastes carry both selections in mem.extra.
+            _mem.tmode = self.TMODES.index(mem.tmode)
+            _mem.sqlmode = self._auto_sql(mem)
+            _mem.hsdtype = 0
             _mem.ctcss = mem.rtone * 10
             _mem.dtcs = mem.dtcs
             _mem.dtcs_pol = DTCS_POLARITY.index(mem.dtcs_polarity)
@@ -520,12 +570,6 @@ class TYTTH9800Base(chirp_common.Radio):
 
         if not self.MODEL == "MA1":
             # autoset display to name if filled, else show frequency
-            if mem.extra:
-                # mem.extra only seems to be populated when called from edit
-                # panel
-                display = mem.extra["display"]
-            else:
-                display = None
             if mem.name:
                 _mem.display = True
             else:
@@ -585,7 +629,12 @@ class TYTTH9800Base(chirp_common.Radio):
 
         for setting in mem.extra:
             LOG.debug("@set_mem: %s %s", setting.get_name(), setting.value)
-            setattr(_mem, setting.get_name(), setting.value)
+            if setting.get_name() == "th9800_sql":
+                sql = int(setting.value)
+                if sql != -1:
+                    _mem.sqlmode = sql
+            else:
+                setattr(_mem, setting.get_name(), setting.value)
 
     def get_settings(self):
         _settings = self._memobj.settings
