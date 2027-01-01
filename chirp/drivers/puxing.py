@@ -40,15 +40,20 @@ def _puxing_prep(radio):
     if radio.pipe.read(1) != b"\x06":
         raise Exception("Radio did not ACK ident")
 
+    return ident
 
-def puxing_prep(radio):
-    """Do the Puxing PX-777 identification dance"""
+
+def puxing_prep(radio, tries=10, delay=1):
+    """Do the Puxing PX-777 identification dance
+
+    Returns the ident string sent by the radio.
+    """
     ex = None
-    for _i in range(0, 10):
+    for _i in range(0, tries):
         try:
             return _puxing_prep(radio)
         except Exception as e:
-            time.sleep(1)
+            time.sleep(delay)
             ex = e
 
     raise ex
