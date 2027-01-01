@@ -18,6 +18,7 @@
 
 from chirp import bitwise, chirp_common, directory, errors, util, memmap
 import struct
+from chirp.settings import InvalidValueError, RadioSettingSubGroup
 from chirp.settings import RadioSetting, RadioSettingGroup, \
     RadioSettingValueInteger, RadioSettingValueList, \
     RadioSettingValueBoolean, RadioSettingValueString, \
@@ -138,6 +139,138 @@ STEPS = [2.5, 5.0, 6.25, 7.5, 8.33, 10.0, 12.5,
          15.0, 20.0, 25.0, 30.0, 50.0, 100.0]
 HSDTYPE = ["Off", "2 Tone", "5 Tone", "DTMF"]
 PTTIDMODE = ["Off", "PTTID1", "PTTID2", "PTTID3", "PTTID4", "5 Tone"]
+
+DTMF_CHARS = "0123456789ABCD*#"
+AUTODIAL_FORMAT = """
+#seekto 0xD5C5;
+u8 delimiter;
+#seekto 0xD670;
+struct {
+    u8 number[16];
+    char alias[6];
+    u8 unknown;
+    u8 kind;
+} slots[16];
+"""
+
+
+class _AutodialSlot(RadioSettingSubGroup):
+    """Keep only values here. The UI deep-copies settings on every edit."""
+
+    def __init__(self, index, record, delimiter):
+        name = "dial%02i" % index
+        super().__init__(name, "Memory %02i" % index)
+        self.index = index
+        self._delimiter = delimiter
+        self._empty = record.get_raw() == b"\xff" * 24
+        digits = record.number.get_raw().rstrip(b"\xff")
+        alias = record.alias.get_raw().rstrip(b"\xff")
+        if not self._empty and (int(record.kind) not in (0, 1) or
+                                not digits or max(digits) >= len(DTMF_CHARS) or
+                                not alias or not alias.isascii() or
+                                not alias.decode().isprintable()):
+            status = RadioSettingValueString(0, 32, "Unrecognized record",
+                                             autopad=False)
+            status.set_mutable(False)
+            self.append(RadioSetting(name + "_status", "Status", status))
+            return
+
+        number = "".join(DTMF_CHARS[d] for d in digits)
+        self._number = RadioSettingValueString(
+            0 if self._empty else 1, 16, number, autopad=False,
+            charset=DTMF_CHARS)
+        rs = RadioSetting(name + "_number", "Number", self._number)
+        self.append(rs)
+        if self._empty:
+            # One field per UI commit. Never invent a number.
+            rs.set_doc("Enter a number to create a None entry with alias "
+                       "DTMF%02i, then edit its type or alias." % index)
+            rs.set_volatile(True)
+            return
+
+        if delimiter in range(10, 16):
+            rs.set_doc("Use 0-9, A-D, * and #. ANI numbers must omit "
+                       "delimiter %s." % DTMF_CHARS[delimiter])
+        else:
+            rs.set_doc("Unknown delimiter. ANI number edits are disabled.")
+        self._kind = RadioSettingValueList(["None", "ANI"],
+                                           current_index=int(record.kind))
+        self._alias = RadioSettingValueString(1, 6, alias.decode(),
+                                              autopad=False)
+        self.append(RadioSetting(name + "_type", "Type", self._kind))
+        label = RadioSetting(name + "_alias", "Alias", self._alias)
+        label.set_doc("Use uppercase letters, digits and spaces.")
+        self.append(label)
+        self._alias.set_validate_callback(self._validate_alias)
+        # Reject invalid changes in the editor so its value is rolled back.
+        self._number.set_validate_callback(self._validate_number)
+        self._kind.set_validate_callback(self._validate_kind)
+        self._clear = RadioSettingValueBoolean(False)
+        clear = RadioSetting(name + "_clear", "Clear memory", self._clear)
+        clear.set_volatile(True)
+        clear.set_warning("Clear DTMF memory %02i and its alias?" % index)
+        self.append(clear)
+
+    def _check_ani(self, number, delimiter):
+        if delimiter not in range(10, 16):
+            raise InvalidValueError(
+                "Unknown ANI delimiter for DTMF memory %i" % self.index)
+        if DTMF_CHARS[delimiter] in number:
+            raise InvalidValueError(
+                "DTMF memory %i cannot use delimiter %s in ANI" %
+                (self.index, DTMF_CHARS[delimiter]))
+
+    def _validate_number(self, number):
+        if self._kind == "ANI" and number != str(self._number):
+            self._check_ani(number, self._delimiter)
+        return number
+
+    def _validate_kind(self, kind):
+        if kind == "ANI" and self._kind != kind:
+            self._check_ani(str(self._number), self._delimiter)
+        return kind
+
+    def _validate_alias(self, alias):
+        if alias != str(self._alias) and any(
+                c not in chirp_common.CHARSET_UPPER_NUMERIC for c in alias):
+            raise InvalidValueError("Use uppercase letters, digits and spaces")
+        return alias
+
+    def prepare(self, record, delimiter):
+        if not any(field.changed() for field in self):
+            return
+        raw = record.get_raw()
+        if self._empty:
+            if not self._number or raw != b"\xff" * 24:
+                return
+            data = bytearray(raw)
+            data[16:22] = b"DTMF%02i" % self.index
+            data[23] = 0
+        else:
+            # Merge only edited fields into the current image. Another
+            # settings snapshot may have updated the same slot.
+            if self._clear and raw == b"\xff" * 24:
+                return
+            if raw[23] not in (0, 1):
+                raise InvalidValueError("Reload DTMF memory %i" % self.index)
+            if self._clear:
+                if record.unknown != 0xff:
+                    raise InvalidValueError(
+                        "DTMF memory %i contains unknown data" % self.index)
+                return b"\xff" * 24
+            data = bytearray(raw)
+            if self._alias.changed():
+                data[16:22] = str(self._alias).encode().ljust(6, b"\xff")
+            if self._kind.changed():
+                data[23] = int(self._kind)
+        if self._number.changed():
+            digits = bytes(DTMF_CHARS.index(c) for c in str(self._number))
+            data[:16] = digits.ljust(16, b"\xff")
+        if data[23] == 1 and (data[:16] != raw[:16] or data[23] != raw[23]):
+            number = "".join(DTMF_CHARS[d] for d in data[:16].rstrip(b"\xff"))
+            self._check_ani(number, delimiter)
+        if data != raw:
+            return bytes(data)
 
 
 def isValidDate(month, day, year):
@@ -261,6 +394,9 @@ class TYTTH9800Base(chirp_common.Radio):
                    self._chan_active_offset,
                    self._info_offset
                    ), self._mmap)
+        if self.MODEL == "TH-9800":
+            # Radio addresses D6B5 and D760, minus the clone's 0xF0 bias.
+            self._autodial = bitwise.parse(AUTODIAL_FORMAT, self._mmap)
 
     def get_active(self, banktype, num):
         """get active flag for channel active,
@@ -930,13 +1066,33 @@ class TYTTH9800Base(chirp_common.Radio):
             rs = RadioSetting(objname, objnamepp, rsv)
             info.append(rs)
 
+        if self.MODEL == "TH-9800":
+            dtmf = RadioSettingGroup("autodial", "DTMF Autodial")
+            for i, record in enumerate(self._autodial.slots, 1):
+                dtmf.append(_AutodialSlot(i, record,
+                                          int(self._autodial.delimiter)))
+            top.append(dtmf)
         return top
 
     def set_settings(self, settings):
         _settings = self._memobj.settings
         _info = self._memobj.info
         _bandlimits = self._memobj.bandlimits
+        # Validate all slots before changing any part of the image.
+        if isinstance(settings, RadioSettingGroup) and \
+                settings.get_name() == "autodial":
+            settings = [settings]
+        pending = []
         for element in settings:
+            if element.get_name() == "autodial":
+                for slot in element:
+                    record = self._autodial.slots[slot.index - 1]
+                    data = slot.prepare(record, int(self._autodial.delimiter))
+                    if data is not None:
+                        pending.append((record, data))
+        for element in settings:
+            if element.get_name() == "autodial":
+                continue
             if not isinstance(element, RadioSetting):
                 self.set_settings(element)
                 continue
@@ -958,6 +1114,8 @@ class TYTTH9800Base(chirp_common.Radio):
             except Exception:
                 LOG.debug(element.get_name())
                 raise
+        for record, data in pending:
+            record.set_raw(data)
 
 
 @directory.register
