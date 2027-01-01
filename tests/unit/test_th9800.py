@@ -46,6 +46,7 @@ class TestTH9800(base.RadioTest):
                     image[0x24] = 0x40  # 2-Tone signaling
                     mem = self.radio.get_memory(1)
                     mem.mode = 'NFM'
+                    self.assertEqual([], self.radio.validate_memory(mem))
                     self.radio.set_memory(mem)
                     self.assertEqual(bytes([0x88 | sql]), image[0x1D])
 
@@ -70,6 +71,75 @@ class TestTH9800(base.RadioTest):
                 self.assertEqual(tone, self.radio.get_memory(1).tmode)
                 self.assertEqual(int(tone in ('TSQL', 'DTCS')),
                                  image[0x1D][0] & 7)
+
+    def test_paste_squelch(self):
+        image = self.radio.get_mmap()
+        image[0x1D] = 0x0C  # Signaling OR Tone
+        image[0x1F] = 2     # TSQL
+        image[0x24] = 0x40  # 2 Tone
+        mem = self.radio.get_memory(1)
+        self.assertEqual("Signaling OR Tone",
+                         str(mem.extra["th9800_sql"].value))
+        self.assertEqual("2 Tone", str(mem.extra["hsdtype"].value))
+        # Paste unchanged extras to an empty and an occupied slot.
+        mem.number = 3
+        self.radio.set_memory(mem)
+        self.assertEqual(4, image[0x5D][0] & 7)
+        self.assertEqual(0x40, image[0x64][0] & 0xC0)
+        image[0x5D] = 0x09
+        image[0x64] = 0xA0
+        self.radio.set_memory(mem)
+        self.assertEqual(4, image[0x5D][0] & 7)
+        self.assertEqual(0x60, image[0x64][0])
+
+        # An import without extras must not inherit either setting.
+        mem.extra = []
+        self.radio.set_memory(mem)
+        self.assertEqual(1, image[0x5D][0] & 7)
+        self.assertEqual(0x20, image[0x64][0])
+
+    def test_squelch_choices(self):
+        mem = self.radio.get_memory(1)
+        mem.tmode = ""
+        mem.extra["th9800_sql"].value = "Signaling AND Tone"
+        mem.extra["hsdtype"].value = "Off"
+        self.assertEqual(2, len(self.radio.validate_memory(mem)))
+        mem.extra["hsdtype"].value = "DTMF"
+        self.assertEqual(1, len(self.radio.validate_memory(mem)))
+        mem.tmode = "TSQL"
+        self.assertEqual([], self.radio.validate_memory(mem))
+        self.radio.set_memory(mem)
+        image = self.radio.get_mmap()
+        self.assertEqual(3, image[0x1D][0] & 7)
+        self.assertEqual(0xC0, image[0x24][0] & 0xC0)
+        mem.extra["th9800_sql"].value = "Automatic"
+        self.radio.set_memory(mem)
+        self.assertEqual(1, image[0x1D][0] & 7)
+        saved = self.radio.get_memory(1)
+        self.assertEqual("Automatic", str(saved.extra["th9800_sql"].value))
+
+    def test_unknown_squelch(self):
+        image = self.radio.get_mmap()
+        image[0x1D] = 0x0D
+        image[0x1F] = 2
+        mem = self.radio.get_memory(1)
+        sql = mem.extra["th9800_sql"]
+        self.assertEqual("Unknown (5)", str(sql.value))
+        mem.tmode = ""
+        self.assertTrue(self.radio.validate_memory(mem))
+        sql.value = "Carrier"
+        self.assertEqual([], self.radio.validate_memory(mem))
+
+        # A partial import can lack the source tuple and other extras.
+        del sql.value.original
+        mem.extra = [sql]
+        sql.value = "Signaling"
+        self.assertTrue(self.radio.validate_memory(mem))
+        sql.value = "Automatic"
+        self.assertEqual([], self.radio.validate_memory(mem))
+        self.radio.set_memory(mem)
+        self.assertEqual(0, image[0x1D][0] & 7)
+        self.assertEqual(0, image[0x24][0] & 0xC0)
 
     def test_identify(self):
         f = Fake9800()
